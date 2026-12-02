@@ -1,21 +1,76 @@
 # Morpho
 
-A mobile-first, cross-platform UI framework for Rust.
+**Build native-feeling mobile apps in Rust, with a UI that reads like SwiftUI and lays out like Jetpack Compose.**
 
-Morpho renders with Skia on Android and iOS in V1, with a design that leaves room for native controls later through MAUI-style handlers. Apps are written in a SwiftUI-style DSL with Jetpack Compose's layout model and smart recomposition.
+Morpho is a mobile-first, cross-platform UI framework for Rust. You write your interface once as plain Rust functions. Morpho draws it on Android and iOS with Skia, using Material on Android and Cupertino on iOS.
 
-> **Status:** design phase. There is no code yet; the design documents below are the plan the implementation will follow.
+> **Status: design phase.** There is no code yet. The design documents in [`docs/`](docs) are the plan the implementation will follow, and they are open for feedback.
+
+```rust
+#[component]
+fn counter() -> impl View {
+    let count = state(0);
+
+    vstack((
+        text(format!("Taps: {}", count.get())),
+        button("Tap", move || count.inc()),
+        (count.get() >= 10).then(|| text("Ten taps!")),
+    ))
+    .padding(16)
+}
+```
+
+## Why Morpho
+
+- **Declarative UI in plain Rust.** Components are ordinary functions. State, `if`, `match` and iterators work the way you already know.
+- **Smart recomposition.** When state changes, only the components that read it run again. Components with equal parameters are skipped, and only changed properties reach the screen.
+- **A familiar vocabulary.** SwiftUI names (`VStack`, `HStack`, `ZStack`, `Text`, `Button`) and chained modifiers (`.padding(16).background(..).corner_radius(12)`).
+- **Predictable layout.** Constraints go down, sizes come up, and each child is measured once, as in Jetpack Compose.
+- **Text and keyboard input done properly.** Text rendering, editing and IME support are the main focus of V1, including languages such as Japanese.
+- **Right look on each platform.** Material on Android and Cupertino on iOS are chosen automatically.
+- **Made to grow.** V1 renders everything with Skia. The design already leaves room for real native controls later, through MAUI-style handlers and property mappers, without changing app code.
+- **Small and fast by design.** Size and memory budgets are part of the plan and are checked in CI.
+
+## Planned architecture
+
+| Crate | Role |
+|---|---|
+| `morpho-core` | Reactive runtime, control tree, layout, editing model. Compiles without Skia or any platform crate |
+| `morpho-skia` | Skia painting, text layout, Material and Cupertino styles |
+| `morpho-android` / `morpho-ios` | Platform hosts: lifecycle, surfaces, input, IME |
+| `morpho-desktop` | Preview and test host for Windows and macOS |
+| `morpho-ui` | The umbrella crate you depend on: `use morpho::prelude::*` |
+| `morpho-http`, `morpho-sqlite` | Optional networking and local storage |
+| `morpho-cli` | `morpho new / run / build / preview` |
+
+## Roadmap
+
+| Milestone | Goal |
+|---|---|
+| **M0** Surfaces | A Skia surface and frame loop on Android and desktop |
+| **M1** Core | Reactive runtime, layout, basic controls, touch. The counter example runs on Android |
+| **M1i** iOS surfaces | The same on the iOS simulator |
+| **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS |
+| **M2.5** Seam spike | Prove native controls can plug in without changing app code |
+| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite |
+| **M4** Polish | Material and Cupertino styling, CLI, experimental release |
+
+Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 
 ## Design documents
 
-| Document | Contents |
+| Document | What it covers |
 |---|---|
-| [docs/dsl.md](docs/dsl.md) | The public API: components, state, modifiers, layout, async, business decisions |
-| [docs/architecture.md](docs/architecture.md) | Crates, recomposition runtime, handlers, layout, rendering, threading, milestones |
+| [docs/dsl.md](docs/dsl.md) | The public API: components, state, modifiers, layout, async |
+| [docs/architecture.md](docs/architecture.md) | Crates, recomposition runtime, handlers, layout, rendering, threading |
 | [docs/hosts.md](docs/hosts.md) | Android, iOS and desktop hosts: startup, surfaces, lifecycle, insets |
 | [docs/text-ime.md](docs/text-ime.md) | Text editing, keyboards and IME on Android and iOS |
 | [docs/controls.md](docs/controls.md) | The V1 control catalogue with Material and Cupertino looks |
-| [docs/preview.md](docs/preview.md) | Previews docked in VS Code |
+| [docs/preview.md](docs/preview.md) | Live previews docked in VS Code |
+
+## Contributing
+
+Morpho is at the stage where feedback on the design matters most. If something in the API or architecture looks wrong, open an issue.
 
 ## License
 
