@@ -1,0 +1,316 @@
+# Morpho hosts — V1 design
+
+Status: **Draft for review** · Date: 2026-12-02 · Expands §15 of [architecture.md](architecture.md). Text input details (IME commands, UTF-16 offsets) are in [text-ime.md](text-ime.md); this document only defines where the IME bridge plugs in.
+
+A **host** is the only part of Morpho that talks to an operating system. It starts the app, owns the window and GPU surface, drives frames, and turns OS callbacks into platform-neutral events. Everything above it (core, Skia backend, app code) is identical on every platform.
+
+V1 has three hosts:
+
+| Host | Crate | Purpose |
+|---|---|---|
+| Android | `morpho-android` | Shipping target, developed on Windows |
+| iOS | `morpho-ios` | Shipping target, developed on the Mac |
+| Desktop | `morpho-desktop` | Previews and device simulation on Windows and Mac; not a shipping target |
+
+Plus one for tests: `TestHost` in `morpho-core`, with no window and no GPU.
+
+---
+
+## 1. Responsibilities
+
+| Area | Host does | Host does not |
+|---|---|---|
+| Startup | Load the Rust library, create the app, hand over the window | Decide what the UI is |
+| Surface and GPU | Create, resize and release the native surface and GPU context | Draw anything (the Skia backend draws) |
+| Frames | Turn vsync into `Frame` events; request frames only when asked | Decide what is dirty |
+| Input | Convert touch, keys and mouse into `PointerEvent` / `KeyEvent` | Hit-test or recognise gestures |
+| IME | Bridge the platform keyboard protocol to edit commands | Hold text or selection state |
+| Environment | Report size, density, insets, dark mode, font scale, locale, layout direction, reduced motion | Apply them (core turns them into environment signals) |
+| Lifecycle | Report resumed / inactive / background / terminating, memory warnings | Decide what to free (core and backend do) |
+| Services | Clipboard, paths, open URL, haptics, logging, executor wake-ups | Networking, storage (those are optional crates) |
+
+## 2. The contract
+
+Communication is two one-way channels: **events in** and **requests out**.
+
+```
+           HostEvent (queue)
+   OS ──► Host ─────────────────────► App runtime (core)
+           ▲                                 │
+           │         HostRequest (outbox)    │
+           └─────────────────────────────────┘
+```
+
+### Events in
+
+```rust
+pub enum HostEvent {
+    // Lifecycle
+    Lifecycle(LifecycleState),               // see §6
+    MemoryWarning(MemoryLevel),              // Moderate | Critical
+
+    // Surface
+    SurfaceCreated(SurfaceInfo),             // native handle, size in px, scale
+    SurfaceResized(SurfaceInfo),
+    SurfaceDestroyed,
+
+    // Frames
+    Frame { vsync_time: Instant, deadline: Instant },
+
+    // Input
+    Pointer(PointerEvent),                   // down / move / up / cancel, id, pos (logical), pressure, tool
+    Scroll(ScrollEvent),                     // mouse wheel / trackpad (desktop, iPad pointer)
+    Key(KeyEvent),                           // hardware keys only
+    Ime(ImeEvent),                           // defined in text-ime.md
+
+    // Environment
+    Insets(Insets),                          // safe area + keyboard, logical units
+    Display(DisplayInfo),                    // logical size, scale, refresh rate, orientation
+    Appearance(Appearance),                  // dark mode, font scale, locale, direction, reduced motion, high contrast
+
+    // System
+    BackRequested,                           // Android back gesture / button
+    OpenUrl(String),                         // deep links
+    ExecutorWake,                            // a background future resolved
+}
+```
+
+### Requests out
+
+```rust
+pub enum HostRequest {
+    RequestFrame,
+    ShowKeyboard(KeyboardConfig),
+    HideKeyboard,
+    ImeUpdate(ImeUpdate),                    // defined in text-ime.md
+    SetClipboard(ClipboardContent),
+    OpenUrl(String),
+    Haptic(HapticKind),                      // light / medium / selection / success / error
+    SetStatusBarStyle(StatusBarStyle),       // light / dark content
+    BackHandled(bool),                       // tell Android whether Morpho consumed back
+    Exit,                                    // finish the activity (Android only)
+}
+```
+
+Synchronous queries that cannot wait (reading the clipboard, the IME asking for text) go through a small `HostServices` trait instead of the outbox:
+
+```rust
+pub trait HostServices {
+    fn clipboard_text(&self) -> Option<String>;
+    fn paths(&self) -> &Paths;               // data_dir, cache_dir, temp_dir
+    fn platform(&self) -> Platform;          // Android { api_level } | Ios { version } | Desktop
+}
+```
+
+### Why a queue and an outbox
+
+Calls between Rust and the platform can re-enter. Example: Rust calls Android's `InputMethodManager.updateSelection(..)`, and the keyboard immediately calls back into the `InputConnection`, which calls Rust again while Rust is still in the middle of its own call. With shared mutable state that is a crash (`RefCell` already borrowed) or a subtle bug.
+
+The rule that prevents it:
+
+1. **Events are queued.** Hosts push `HostEvent`s; the runtime drains the queue at well-defined points (start of a frame, or immediately when idle). A host never calls into the runtime while the runtime is running.
+2. **Requests are batched.** The runtime writes `HostRequest`s to an outbox; the host performs them after the runtime returns.
+3. **One exception — IME queries.** iOS's `UITextInput` and Android's `InputConnection` ask questions that need an answer *now* (text before the cursor, the caret rectangle). The editing model is kept in its own small cell, separate from the rest of the runtime, so it can answer these synchronously. Details in [text-ime.md](text-ime.md) §7.
+
+## 3. Startup
+
+App code is the same on every platform:
+
+```rust
+#[morpho::main]
+fn app() -> App {
+    App::new(|| navigation_stack(home()))
+        .provide(Db::open("app.db"))
+}
+```
+
+`#[morpho::main]` generates the platform entry points, so app authors never write JNI or Objective-C.
+
+### Android
+
+1. The template's `AndroidManifest.xml` points to `dev.morpho.MorphoActivity` (shipped in the Morpho library, not in the template).
+2. `MorphoActivity.onCreate` calls `System.loadLibrary("app")`. `JNI_OnLoad` (generated) caches the `JavaVM` and the Kotlin classes Morpho calls.
+3. `nativeCreate(activity)` builds the `App`, installs the panic hook and logger, and creates the runtime on the main thread.
+4. The activity sets a `MorphoSurfaceView` and a `MorphoInputView` as its content; surface callbacks start arriving.
+
+**Configuration changes** (rotation, screen size, dark mode, font scale, locale, keyboard, density) are declared in `android:configChanges`, so Android does **not** destroy and recreate the activity. The Rust state survives rotation and dark-mode switches; the host just sends `Display` / `Appearance` events.
+
+### iOS
+
+1. The template contains a minimal Swift `AppDelegate` and `SceneDelegate`, so apps can add SDKs (Firebase, payments) in Swift as they normally would.
+2. `SceneDelegate.scene(_:willConnectTo:)` calls one C function, `morpho_start(windowScene)`, exported by the generated entry point.
+3. Rust (via `objc2`) creates the `UIWindow`, a `MorphoViewController`, a Metal-backed `MorphoView`, and the `UITextInput` view. These classes are defined in Rust inside `morpho-ios`, so there is no Swift or Objective-C glue to keep in sync.
+
+### Desktop
+
+`morpho preview` or `cargo run --features desktop` opens a `winit` window (§9).
+
+## 4. Surface, GPU and frames
+
+| | Android | iOS | Desktop |
+|---|---|---|---|
+| Native surface | `SurfaceView` → `ANativeWindow` | `CAMetalLayer` (view's `layerClass`) | `winit` window |
+| GPU API | OpenGL ES 3 via EGL | Metal | OpenGL (Windows), Metal (Mac) |
+| Skia context | Ganesh GL | Ganesh Metal | Ganesh GL / Metal; CPU raster for headless |
+| Vsync source | NDK `AChoreographer` (no JNI per frame) | `CADisplayLink` | `winit` redraw requests |
+| High refresh rate | `Surface.setFrameRate` (API 30+) | `preferredFrameRateRange` + `CADisableMinimumFrameDurationOnPhone` in Info.plist | Monitor rate |
+
+Rules:
+
+- **Frames only on request.** The host registers for the next vsync only after `RequestFrame`. An idle app gets no callbacks and uses no CPU.
+- **Surface lost ≠ app lost.** On Android the `SurfaceView`'s surface is destroyed when the app goes to the background. The host sends `SurfaceDestroyed`; the backend drops the EGL surface and purges GPU caches, but the control tree and state stay. On `SurfaceCreated` the next frame repaints everything.
+- **GPU context loss** (rare on Android) is handled the same way: recreate the context, re-upload images from the image cache or source, repaint.
+- **The raster thread owns the GPU** ([architecture.md](architecture.md) §8, §11). Surface callbacks arrive on the main thread; the host passes the native surface (`ANativeWindow`, `CAMetalLayer`) to the raster thread, which creates the EGL surface or Metal drawables and presents frames. Vsync still arrives on the main thread, which records the frame and hands its display list over.
+- **Surface changes are synchronised:** on `SurfaceResized` and `SurfaceDestroyed` the host blocks the main thread until the raster thread has finished with the old surface. Android requires that a `SurfaceView`'s surface is no longer used when `surfaceDestroyed` returns.
+- **Sizes:** the host reports physical pixels and a scale factor. Everything above the host works in logical units (Android dp, iOS points).
+
+## 5. Insets and edge-to-edge
+
+- Android apps run **edge-to-edge** (required when targeting Android 15+). The host reads `WindowInsetsCompat` for system bars, display cutouts and the IME, and sends one `Insets` event in logical units.
+- iOS uses `safeAreaInsets` plus the keyboard frame from `keyboardWillChangeFrame`, including its animation duration and curve, so content can move up in sync with the keyboard.
+- Core exposes insets as environment values. `navigation_stack` and scroll containers respect the safe area by default; `.ignores_safe_area()` opts out (for full-screen images, maps).
+
+## 6. Lifecycle
+
+```
+            ┌──────────────┐
+  launch ──►│   Resumed    │◄──────────────┐
+            └──────┬───────┘               │
+                   │ focus lost            │ focus back
+            ┌──────▼───────┐               │
+            │   Inactive   │───────────────┘
+            └──────┬───────┘
+                   │ not visible
+            ┌──────▼───────┐
+            │  Background  │  (surface released, GPU caches purged, tasks keep running briefly)
+            └──────┬───────┘
+                   │ OS kills or user quits
+            ┌──────▼───────┐
+            │ Terminating  │  (best effort; may never arrive)
+            └──────────────┘
+```
+
+| Morpho state | Android | iOS |
+|---|---|---|
+| `Resumed` | `onResume` + window focus | `sceneDidBecomeActive` |
+| `Inactive` | `onPause` or window focus lost (dialogs, multi-window) | `sceneWillResignActive` (control centre, incoming call) |
+| `Background` | `onStop` | `sceneDidEnterBackground` |
+| `Terminating` | `onDestroy` with `isFinishing` | `applicationWillTerminate` |
+
+- App code can react through an environment signal (`use_lifecycle()`) or a `.on_lifecycle(..)` modifier, e.g. to save a draft when going to the background.
+- **Process death** (Android kills a background app; iOS evicts it) loses all in-memory state in V1. Saving and restoring navigation and field state is post-V1.
+- Memory warnings map to `MemoryWarning(Moderate | Critical)` from Android `onTrimMemory` levels and iOS `didReceiveMemoryWarning`.
+
+## 7. Back navigation (Android)
+
+- The host registers an `OnBackPressedCallback` that is **enabled only while Morpho has something to close** (a sheet, a pushed screen, a focused field with the keyboard open). Core tells the host through `BackHandled(bool)` after every navigation change.
+- When disabled, Android handles back itself (closes the app), which keeps the system's predictive-back animation for leaving the app.
+- Predictive-back animations *inside* Morpho's navigation stack are post-V1.
+- iOS's swipe-from-edge back gesture is implemented by `navigation_stack` itself (a gesture recogniser in core), not by the host.
+
+## 8. Logging, panics and crashes
+
+- The `log` crate is routed to Logcat on Android (tag = app name), `os_log` on iOS, and stderr on desktop.
+- A panic hook logs the message and backtrace, then **aborts**, so Firebase Crashlytics, Sentry and the platforms' own crash reporters record a normal native crash.
+- Debug builds show a red error screen with the panic message instead of closing instantly (like Flutter's red screen), so problems are visible on a device.
+
+## 9. Desktop host (preview and simulation)
+
+> The desktop host also runs headless behind the VS Code preview panel, streaming frames to the editor; see [preview.md](preview.md).
+
+The desktop host exists to make development fast on Windows and Mac. It is never shipped in an app.
+
+- **Device profiles:** phone and tablet sizes with matching scale factors and safe areas (notch, home indicator, Android navigation bar).
+- **Platform look:** switch Material ↔ Cupertino, light ↔ dark, font scale, right-to-left, at runtime.
+- **Simulated keyboard:** a fake keyboard panel that animates in, produces the keyboard inset, and feeds the desktop OS's own IME into the editing model.
+- **Touch simulation:** mouse acts as one finger; a modifier key adds a second finger for pinch testing.
+- **Previews:** collects `#[preview]` functions and shows them in a grid.
+- **Headless mode:** CPU raster rendering to PNG for snapshot tests in CI.
+
+## 10. Test host
+
+`TestHost` in `morpho-core` implements the same contract with no window or GPU:
+
+```rust
+let mut t = TestHost::new(Device::PHONE).with_appearance(Appearance::DARK);
+t.mount(counter);
+t.tap(t.find_text("Tap"));
+t.frame();
+assert_eq!(t.find_text("Taps: 1").count(), 1);
+assert!(t.requests().contains(&HostRequest::RequestFrame));
+```
+
+It drives events, advances frames and time manually, and records every `HostRequest`. Core, gestures, layout and the editing model are tested with it on any machine.
+
+## 11. Escape hatches
+
+Until platform plugins exist, real apps will need to call platform APIs directly (permissions, SDKs, share sheets). Hosts expose the raw objects, behind platform-specific modules:
+
+```rust
+#[cfg(target_os = "android")]
+morpho::android::with_activity(|env: &mut JNIEnv, activity: &JObject| { /* call Java */ });
+
+#[cfg(target_os = "ios")]
+morpho::ios::with_view_controller(|vc: &UIViewController| { /* call UIKit */ });
+```
+
+These run on the main thread between frames. The future plugin system will be built on the same hooks.
+
+## 12. Distribution of the platform glue
+
+| Platform | Where the glue lives | How the app gets it |
+|---|---|---|
+| Android | Kotlin classes (`MorphoActivity`, `MorphoSurfaceView`, `MorphoInputView`, JNI bridge), package `dev.morpho` | Inside the `morpho-android` crate, in its `android/` folder (a Gradle library module). Cargo downloads it with the Rust code; the app's Gradle build includes it as a module. |
+| iOS | Rust only (`objc2`-defined classes) | Nothing extra: it is inside the Rust static library |
+
+### How Gradle finds the Kotlin module
+
+The app's `settings.gradle.kts`, generated once by `morpho new`, asks Cargo where the `morpho-android` crate is and includes its `android/` folder:
+
+```kotlin
+// settings.gradle.kts
+val morphoDir = morphoAndroidDir()   // runs `cargo metadata`, finds the morpho-android crate's folder
+include(":morpho")
+project(":morpho").projectDir = file("$morphoDir/android")
+```
+```kotlin
+// app/build.gradle.kts
+dependencies {
+    implementation(project(":morpho"))
+}
+```
+
+`morphoAndroidDir()` is a small function in the same file: it runs `cargo metadata --format-version 1` from the app's Rust folder and returns the directory of the `morpho-android` package.
+
+Consequences:
+
+- **Versions cannot drift.** The Kotlin code is always the copy that shipped with the Rust crate the app depends on.
+- **One release channel.** Publishing to crates.io is enough; there is no Maven Central account, namespace or signing key.
+- **Offline builds** work once Cargo has downloaded the crates.
+- **Cargo is required to open the project in Android Studio**, because Gradle sync calls `cargo metadata`. Morpho developers have Rust installed anyway; the error message when Cargo is missing must say so clearly.
+- **The lookup function lives in the app's own `settings.gradle.kts`.** If it ever needs changing, `morpho upgrade` updates it.
+- Maven Central can still be added later as an alternative; apps would change one dependency line.
+
+**Version check:** kept as a safety net. At startup the Kotlin side passes its version to Rust; a mismatch (for example a stale Gradle cache) stops the app with a clear message instead of a mysterious JNI crash.
+
+## 13. Scope for V1
+
+| In V1 | Post-V1 |
+|---|---|
+| One window, rotation without recreation | Multiple windows (iPad multitasking scenes, Android multi-window beyond resize) |
+| Resizable window (split screen, foldables, iPad) | Foldable posture (hinge) awareness |
+| Basic back handling | Predictive-back animations inside Morpho |
+| Lifecycle + memory warnings | State restoration after process death |
+| Escape hatches | Plugin system for platform APIs |
+| Phones and tablets | Android TV, watchOS, CarPlay, desktop as a target |
+
+## 14. Decisions
+
+Settled on 2026-12-02.
+
+| Question | Decision |
+|---|---|
+| Android glue distribution | **Shipped inside the `morpho-android` crate** and included by Gradle as a module found through `cargo metadata` (§12). Replaces the earlier Maven Central plan. |
+| iOS template | **Minimal Swift** `AppDelegate` / `SceneDelegate` calling `morpho_start` (§3) |
+| Debug panics | **Red error screen** in debug builds; release builds always abort (§8) |
+| Kotlin package | **`dev.morpho`**. No Maven group ID is needed, since nothing is published to Maven Central. |
