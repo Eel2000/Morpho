@@ -16,3 +16,7 @@ Morpho renders with Skia on Android and iOS in V1, with a design that leaves roo
 | [docs/text-ime.md](docs/text-ime.md) | Text editing, keyboards and IME on Android and iOS |
 | [docs/controls.md](docs/controls.md) | The V1 control catalogue with Material and Cupertino looks |
 | [docs/preview.md](docs/preview.md) | Previews docked in VS Code |
+
+## License
+
+The Morpho core is released under the [MIT License](LICENSE). Paid developer tools and support are planned separately (see [docs/dsl.md](docs/dsl.md) §18).
