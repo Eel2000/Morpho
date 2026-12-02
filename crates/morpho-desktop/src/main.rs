@@ -72,7 +72,8 @@ impl ApplicationHandler for App {
                     morpho_skia::render_bgra(&scene, size.width as i32, size.height as i32)
                 {
                     let mut buffer = surface.buffer_mut().expect("buffer");
-                    for (dst, px) in buffer.iter_mut().zip(bgra.chunks_exact(4)) {
+                    let (pixels, _) = bgra.as_chunks::<4>();
+                    for (dst, px) in buffer.iter_mut().zip(pixels) {
                         *dst = u32::from_le_bytes([px[0], px[1], px[2], 0]);
                     }
                     buffer.present().expect("present");
