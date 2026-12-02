@@ -1,13 +1,2 @@
-/target/
-**/target/
-Cargo.lock.bak
-*.swp
+target/
 .DS_Store
-.idea/
-.vscode/
-/build/
-.gradle/
-local.properties
-*.iml
-xcuserdata/
-DerivedData/

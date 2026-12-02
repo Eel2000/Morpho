@@ -1,0 +1,10 @@
+[package]
+name = "morpho-skia"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+morpho-core = { version = "0.0.1", path = "../morpho-core" }
+skia-safe = { version = "0.158.0", features = ["textlayout"] }

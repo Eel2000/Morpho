@@ -1,0 +1,12 @@
+[package]
+name = "morpho-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+softbuffer = "0.4.8"
+winit = "0.30.13"
+morpho-core = { path = "../morpho-core" }
+morpho-skia = { path = "../morpho-skia" }
