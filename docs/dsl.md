@@ -17,7 +17,7 @@ Morpho is a mobile-first, cross-platform UI framework for Rust.
 | V1 rendering | Skia only (one GPU surface per window) |
 | V1 focus | Text rendering, text editing, IME |
 | Later | MAUI-style handlers and property mappers for native controls |
-| Platforms | Android (developed on Windows) and iOS (developed on Mac), in parallel |
+| Platforms | Android and iOS, both developed on a Mac (Windows also works for Android and desktop previews) |
 | Android host | A small Kotlin `Activity` and IME view; Rust does the real work |
 | Reactivity | Smart recomposition (Compose / SwiftUI style) with skipping and typed rebuilds over a retained control tree; fine-grained deferred reads (`rx!`) as a fast path |
 | Naming | SwiftUI names: `VStack`, `HStack`, `ZStack`, `Text`, `Button` |

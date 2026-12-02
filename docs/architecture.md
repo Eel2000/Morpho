@@ -510,18 +510,18 @@ pub trait Host {
 | Unit | Reactive runtime, layout protocol, editing model, UTF-16 conversions | Desktop CI |
 | IME replay | Recorded keyboard sequences (§10) | Desktop CI |
 | Snapshot | Headless Skia renders of previews compared to reference PNGs | Desktop CI |
-| Device | Sample apps on Android emulator and iOS simulator; scripted UI tests | Windows (Android), Mac (iOS) |
+| Device | Sample apps on Android emulator and iOS simulator; scripted UI tests | Mac (Android and iOS), Windows (Android) |
 | Budgets | App size, memory after start, frame time on a mid-range device | Release checklist |
 
 ## 17. Milestones
 
-Android work happens on Windows, iOS on the Mac, in parallel after M1.
+Android and iOS can both be developed on a Mac (iOS requires one); Windows works for Android and desktop previews. The two platforms proceed in parallel after M1.
 
 | Milestone | Content | Done when |
 |---|---|---|
 | **M0** Surfaces | Workspace; Android and desktop hosts; Skia surface; frame loop | A coloured rectangle renders on the emulator and on desktop; size and memory measured against §13 |
 | **M1** Core | Reactive runtime, control tree, layout protocol, `vstack/hstack/zstack/text/button/image`, touch and gestures, desktop previews | The counter example runs on Android and in preview |
-| **M1i** iOS surfaces | iOS host, Metal surface, touch (on the Mac) | The counter example runs on the iOS simulator |
+| **M1i** iOS surfaces | iOS host, Metal surface, touch | The counter example runs on the iOS simulator |
 | **M2** Text | Editing model, `TextLayout`, `text_field`, Android IME bridge, selection UI, keyboard avoidance | The V1 text checklist passes on Android with Gboard |
 | **M2i** iOS text | `UITextInput` bridge | The same checklist passes on iOS, including Japanese input |
 | **M2.5** Seam spike | Throwaway native `Button` and `TextField` handlers on Android | Counter and login screens run with native controls and unchanged app code |

@@ -8,8 +8,8 @@ V1 has three hosts:
 
 | Host | Crate | Purpose |
 |---|---|---|
-| Android | `morpho-android` | Shipping target, developed on Windows |
-| iOS | `morpho-ios` | Shipping target, developed on the Mac |
+| Android | `morpho-android` | Shipping target, developed on Mac or Windows |
+| iOS | `morpho-ios` | Shipping target, developed on the Mac (requires Xcode) |
 | Desktop | `morpho-desktop` | Previews and device simulation on Windows and Mac; not a shipping target |
 
 Plus one for tests: `TestHost` in `morpho-core`, with no window and no GPU.

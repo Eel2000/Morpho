@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo-wordmark.svg" alt="Morpho" width="320">
+</p>
+
 # Morpho
 
 **Build native-feeling mobile apps in Rust, with a UI that reads like SwiftUI and lays out like Jetpack Compose.**
