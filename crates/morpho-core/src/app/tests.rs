@@ -265,3 +265,110 @@ fn components_read_the_safe_area() {
     assert!(app.needs_frame());
     assert_eq!(texts(&app.frame())[0].0, "top 24");
 }
+
+#[test]
+fn not_partial_eq_props_are_reported() {
+    let mut app = app(component(|| {
+        let b = state(0);
+        vstack((
+            opaque(Opaque(1)),
+            button("b", move || b.update(|v| *v += 1)),
+            text(format!("b {}", b.get())),
+        ))
+    }));
+    let button = texts(&app.frame())[1].1;
+    tap(&mut app, button);
+    app.frame();
+    let reported = crate::view::not_skippable();
+    assert_eq!(reported.len(), 1, "{reported:?}");
+    assert!(reported[0].ends_with("::opaque: `value`"), "{reported:?}");
+}
+
+thread_local! {
+    static COMPARISONS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts value comparisons, to see whether a pointer check came first.
+struct Counted(i32);
+
+impl PartialEq for Counted {
+    fn eq(&self, other: &Self) -> bool {
+        COMPARISONS.with(|c| c.set(c.get() + 1));
+        self.0 == other.0
+    }
+}
+
+#[component]
+fn shared(value: Rc<Counted>) -> impl View {
+    count_run();
+    text(format!("shared {}", value.0))
+}
+
+#[test]
+fn rc_props_compare_by_pointer_first() {
+    let same = Rc::new(Counted(1));
+    let mut app = app(component(move || {
+        let b = state(0);
+        let fresh = b.get() >= 2;
+        vstack((
+            shared(if fresh {
+                Rc::new(Counted(1))
+            } else {
+                same.clone()
+            }),
+            button("b", move || b.update(|v| *v += 1)),
+            text(format!("b {}", b.get())),
+        ))
+    }));
+    let button = texts(&app.frame())[1].1;
+
+    tap(&mut app, button);
+    app.frame();
+    assert_eq!(runs(), 1, "same Rc: skipped");
+    assert_eq!(COMPARISONS.with(|c| c.get()), 0, "without comparing values");
+
+    tap(&mut app, button);
+    app.frame();
+    assert_eq!(runs(), 1, "a new Rc with an equal value: still skipped");
+    assert_eq!(
+        COMPARISONS.with(|c| c.get()),
+        1,
+        "after one value comparison"
+    );
+}
+
+#[component]
+fn shown<T: std::fmt::Display + Clone + PartialEq + 'static>(value: T, items: Vec<T>) -> impl View {
+    count_run();
+    text(format!("{value} of {}", items.len()))
+}
+
+#[component]
+fn empty_of<T: 'static>() -> impl View {
+    text(
+        std::any::type_name::<T>()
+            .rsplit("::")
+            .next()
+            .unwrap_or("")
+            .to_string(),
+    )
+}
+
+#[test]
+fn generic_components_skip_too() {
+    let mut app = app(component(|| {
+        let b = state(0);
+        vstack((
+            shown("x".to_string(), vec!["a".to_string()]),
+            button("b", move || b.update(|v| *v += 1)),
+            text(format!("b {}", b.get())),
+            empty_of::<Counted>(),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[0].0, "x of 1");
+    assert_eq!(drawn[3].0, "Counted");
+    tap(&mut app, drawn[1].1);
+    app.frame();
+    assert_eq!(runs(), 1);
+}

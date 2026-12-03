@@ -25,6 +25,12 @@ use syn::{
 ///   Parameters whose type is not `PartialEq` count as changed every time.
 /// - `impl Fn(..)` parameters are callbacks: they never count as a change, and
 ///   calling one always calls the closure the parent passed last.
+/// - `Rc` and `Arc` parameters compare by pointer first, then by value.
+/// - Debug builds report parameters that cannot be compared once, through
+///   `morpho_core::view::not_skippable()` and stderr.
+/// - Generic components work; type parameters need `'static`, and a
+///   parameter of a generic type is compared when the declared bounds make it
+///   `PartialEq` (`T: PartialEq` for `Vec<T>`).
 /// - Parameters are owned (`String`, not `&str`) and `Clone`: the body may run
 ///   again later, from state changes, and gets its own copy each time.
 /// - State the body reads makes it run again as before.
@@ -60,10 +66,10 @@ enum Kind {
 
 fn expand(mut func: ItemFn) -> syn::Result<TokenStream2> {
     let sig = &func.sig;
-    if !sig.generics.params.is_empty() || sig.generics.where_clause.is_some() {
+    if let Some(lt) = sig.generics.lifetimes().next() {
         return Err(Error::new(
-            sig.generics.span(),
-            "#[component] functions cannot be generic yet",
+            lt.span(),
+            "#[component] functions cannot take lifetime parameters: parameters are kept              after the call returns, so they must be owned",
         ));
     }
     if let Some(t) = &sig.asyncness {
@@ -97,7 +103,23 @@ fn expand(mut func: ItemFn) -> syn::Result<TokenStream2> {
         }
     }
 
+    let sig = &func.sig;
     let core = quote!(::morpho_core::view);
+    // The props struct declares its own copy of the function's type
+    // parameters (an item inside a function cannot use the outer ones).
+    let (impl_generics, ty_generics, where_clause) = sig.generics.split_for_impl();
+    let generics = &sig.generics;
+    let static_bound = quote!(__Props #ty_generics: ::core::clone::Clone + 'static);
+    let props_where = match where_clause {
+        Some(w) => quote!(#w, #static_bound),
+        None => quote!(where #static_bound),
+    };
+    let fn_name = sig.ident.to_string();
+    // Keeps type parameters used only outside the parameters (the return
+    // type, the body) valid on the struct.
+    let type_params: Vec<_> = sig.generics.type_params().map(|t| &t.ident).collect();
+    let phantom_field = quote!(__phantom: ::core::marker::PhantomData<fn() -> (#(#type_params,)*)>);
+    let phantom_init = quote!(__phantom: ::core::marker::PhantomData);
     let fields = params.iter().map(|p| {
         let name = &p.name;
         match &p.kind {
@@ -111,7 +133,9 @@ fn expand(mut func: ItemFn) -> syn::Result<TokenStream2> {
         let name = &p.name;
         match &p.kind {
             Kind::Value(_) => quote! {
-                if !(&#core::__private::EqProbe(&self.#name, &__new.#name)).probe_eq() {
+                if !(&&#core::__private::EqProbe(&self.#name, &__new.#name)).probe_eq(
+                    ::core::concat!(::core::module_path!(), "::", #fn_name, ": `", ::core::stringify!(#name), "`"),
+                ) {
                     self.#name = __new.#name;
                     __changed = true;
                 }
@@ -151,15 +175,25 @@ fn expand(mut func: ItemFn) -> syn::Result<TokenStream2> {
         }
     });
 
+    let clones = params.iter().map(|p| {
+        let name = &p.name;
+        quote!(#name: ::core::clone::Clone::clone(&self.#name))
+    });
     let block = &func.block;
     let body = quote! {{
-        #[derive(Clone)]
-        struct __Props { #(#fields,)* }
+        struct __Props #generics #where_clause { #(#fields,)* #phantom_field }
 
-        impl #core::Props for __Props {
+        // By hand: a derive would require `Clone` of every type parameter.
+        impl #impl_generics ::core::clone::Clone for __Props #ty_generics #where_clause {
+            fn clone(&self) -> Self {
+                Self { #(#clones,)* #phantom_init }
+            }
+        }
+
+        impl #impl_generics #core::Props for __Props #ty_generics #props_where {
             fn update(&mut self, __new: Self) -> bool {
                 #[allow(unused_imports)]
-                use #core::__private::{ViaFallback as _, ViaPartialEq as _};
+                use #core::__private::{ViaFallback as _, ViaPartialEq as _, ViaPointer as _};
                 #[allow(unused_mut)]
                 let mut __changed = false;
                 #(#updates)*
@@ -168,8 +202,8 @@ fn expand(mut func: ItemFn) -> syn::Result<TokenStream2> {
         }
 
         #core::component_with(
-            __Props { #(#inits,)* },
-            |__props: &__Props| {
+            __Props { #(#inits,)* #phantom_init },
+            |__props: &__Props #ty_generics| {
                 #(#lets)*
                 #block
             },

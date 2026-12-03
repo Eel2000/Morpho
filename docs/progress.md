@@ -4,9 +4,9 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 ## Pull requests
 
-Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping, #10 edge-to-edge with safe-area insets and a dark-mode launch screen (all three squash-merged).
+Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping, #10 edge-to-edge with safe-area insets and a dark-mode launch screen (#8 to #10 squash-merged).
 
-Open: none.
+Open: `feat/component-followups`, generic components, `Rc` / `Arc` compared by pointer first, and the debug report of parameters that cannot be compared.
 
 ## Done
 
@@ -16,7 +16,7 @@ Open: none.
 - **Layout:** `Constraints`, modifiers (padding, size, fill_max, offset, weight, align, match_parent_size), `vstack` / `hstack` / `zstack` / `spacer`, arrangements, relayout boundaries, single-measure rule.
 - **Counter sample (`examples/counter`):** runs on an Android phone and in a desktop window from one source. `cargo xtask android run` (the default `--app` is `counter`), `cargo run -p counter`.
   - **Views** (`morpho_core::view`): the `View` trait with build / rebuild / teardown and `node()`, tuples of children, `Option<V>` branches, `text`, `button`, `spacer`, stacks, and `ViewExt` modifiers that chain into one flat list.
-  - **Components:** `#[component] fn name(params) -> impl View` (crate `morpho-macros`, re-exported by `morpho_core::prelude`) makes a recomposition scope whose parameters are props. When a parent rebuilds and every parameter is `PartialEq` and equal, the child's body is skipped; other parameters count as changed every time. `impl Fn(..)` parameters are callbacks kept in a `Handler` slot: a new closure is not a change, and calls go to the latest one. Parameters must be owned and `Clone`. `component(|| ..)` is still there for inline scopes (always re-runs with its parent). `remember` and `state` keep values by call order.
+  - **Components:** `#[component] fn name(params) -> impl View` (crate `morpho-macros`, re-exported by `morpho_core::prelude`) makes a recomposition scope whose parameters are props. When a parent rebuilds and every parameter is `PartialEq` and equal, the child's body is skipped; other parameters count as changed every time. `impl Fn(..)` parameters are callbacks kept in a `Handler` slot: a new closure is not a change, and calls go to the latest one. Parameters must be owned and `Clone`. `Rc` / `Arc` parameters compare by pointer first, then by value. Generic functions work (type parameters need `'static`; a parameter of a generic type is compared when the declared bounds make it `PartialEq`). Debug builds report each parameter that is not `PartialEq` once on stderr and in `morpho_core::view::not_skippable()` (the "debug lint" of architecture.md §4). `component(|| ..)` is still there for inline scopes (always re-runs with its parent). `remember` and `state` keep values by call order.
   - **Drawing:** `background`, `border` and `corner_radius` modifiers drawn on the exact box of the layer they wrap; text measured and drawn through the `TextSystem` trait (Skia paragraph layout in `morpho-skia`); display lists in logical pixels, scaled to device pixels by the renderer.
   - **Input:** `App` hit-tests taps (down and up on the same control). The Android host feeds touch events and density; the desktop host feeds the mouse and scale factor.
   - **Hosts:** `morpho_android::main!(app)` and `morpho_desktop::run(app)`. The iOS host still shows the M0 scene.
@@ -36,17 +36,16 @@ Open: none.
    - Install the Gradle release AAB on the phone once (`bundletool`, a download) to confirm R8 keeps the JNI bridge, `nativeInsets` included.
    - Watch the dark launch screen on a slower start: on the Note20 (Android 13) the first frame comes before a screenshot can catch the splash. The APK resolves `@color/morpho_window` to `#121212` under `night` and the `night-v31` theme uses it (checked with `aapt2 dump resources`).
    - Keyboard (IME) insets come with text input (M2); bar icon colours with theming.
-1. **`#[component]` follow-ups** (#9 ran on a Galaxy Note20, SM-N981B: 10 taps, the branch appears, no errors): generic components, `Rc` / `Arc` compared by pointer first, and the debug lint for components whose parameters are not `PartialEq` (architecture.md §4).
-2. **iOS host in Rust (`objc2`)**, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) §3, §4, §12). Needs the Mac.
+1. **iOS host in Rust (`objc2`)**, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) §3, §4, §12). Needs the Mac.
    - `morpho-ios` defines `MorphoViewController`, `MorphoView` (backed by a `CAMetalLayer`, CPU raster copied in until the Metal backend lands) and later the `UITextInput` view, as `objc2` classes. No Swift or Objective-C glue to keep in sync.
    - The Swift template shrinks to an `AppDelegate` / `SceneDelegate` whose only job is to call `morpho_start(windowScene)`. Apps can still add SDKs in Swift. `ios/main.swift` and `morpho_render_bgra` go away.
    - `morpho_ios::main!(app)` generates `morpho_start`, so app code is the same as on Android.
    - Frames through `CADisplayLink`, registered only when a frame is requested. Touches from `touchesBegan` / `Ended` / `Cancelled` go to `App`, in points, with `contentScaleFactor` as the scale. Rotation, safe-area insets, and background / foreground, with no drawing while in the background.
    - Panic hook to `os_log`.
    - `cargo xtask ios run` builds and launches `examples/counter` on the simulator. Then test on an iPhone.
-3. Remaining reactive items: `derived`, `rx!`, owners and disposal (state created by `state(..)` is not freed when its component leaves the tree yet).
-4. Layout leftovers: intrinsics, pixel snapping, scroll containers, `layout(children, policy)`.
-5. `image`, pressed state for buttons, gestures beyond taps.
+2. Remaining reactive items: `derived`, `rx!`, owners and disposal (state created by `state(..)` is not freed when its component leaves the tree yet).
+3. Layout leftovers: intrinsics, pixel snapping, scroll containers, `layout(children, policy)`.
+4. `image`, pressed state for buttons, gestures beyond taps.
 
 ## Resume on another machine
 
@@ -68,4 +67,4 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Known gaps
 
-CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view until `navigation_stack` and scroll containers exist; the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no generic functions, no `&T` parameters, `impl Trait` parameters only for `Fn(..)`; `Rc` / `Arc` parameters compare by value through `PartialEq` (std short-cuts on the pointer only for `Eq` types); no debug lint yet for parameters without `PartialEq`. An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.
+CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view until `navigation_stack` and scroll containers exist; the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no lifetime parameters or `&T` parameters, `impl Trait` parameters only for `Fn(..)`; the not-`PartialEq` report goes to stderr, which Android does not show (a Logcat hook can come with the host's logging). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.

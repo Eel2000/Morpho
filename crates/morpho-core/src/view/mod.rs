@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 #[doc(hidden)]
 pub use component::private as __private;
-pub use component::{component, component_with, Component, Handler, Props};
+pub use component::{component, component_with, not_skippable, Component, Handler, Props};
 pub use leaf::{button, spacer, text, Button, Spacer, Text};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;

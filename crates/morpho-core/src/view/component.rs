@@ -210,31 +210,87 @@ impl<V: View, P: Props> View for Component<V, P> {
 /// Support code for `#[component]`. Not part of the public API.
 #[doc(hidden)]
 pub mod private {
-    /// Compares two parameter values if their type is `PartialEq`, and
-    /// otherwise reports them as different (so the component re-runs).
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    /// Compares two values of a parameter: `(&&EqProbe(a, b)).probe_eq(name)`.
     ///
-    /// Autoref specialisation: `(&EqProbe(a, b)).probe_eq()` finds
-    /// [`ViaPartialEq`] on `EqProbe` by value when `T: PartialEq`, and only
-    /// then falls back to [`ViaFallback`] on `&EqProbe`.
+    /// Autoref specialisation picks, in this order:
+    /// 1. [`ViaPointer`] (on `&EqProbe`): `Rc` / `Arc` of a `PartialEq` type,
+    ///    equal when they point to the same value, else compared by value;
+    /// 2. [`ViaPartialEq`] (on `&&EqProbe`): any `PartialEq` type;
+    /// 3. [`ViaFallback`] (on `EqProbe`): anything else, never equal, so the
+    ///    component re-runs; debug builds report the parameter once.
     pub struct EqProbe<'a, T>(pub &'a T, pub &'a T);
 
-    pub trait ViaPartialEq {
-        fn probe_eq(&self) -> bool;
+    pub trait ViaPointer {
+        fn probe_eq(&self, name: &'static str) -> bool;
     }
 
-    impl<T: PartialEq> ViaPartialEq for EqProbe<'_, T> {
-        fn probe_eq(&self) -> bool {
+    impl<T: ?Sized + PartialEq> ViaPointer for &EqProbe<'_, Rc<T>> {
+        fn probe_eq(&self, _: &'static str) -> bool {
+            Rc::ptr_eq(self.0, self.1) || self.0 == self.1
+        }
+    }
+
+    impl<T: ?Sized + PartialEq> ViaPointer for &EqProbe<'_, Arc<T>> {
+        fn probe_eq(&self, _: &'static str) -> bool {
+            Arc::ptr_eq(self.0, self.1) || self.0 == self.1
+        }
+    }
+
+    pub trait ViaPartialEq {
+        fn probe_eq(&self, name: &'static str) -> bool;
+    }
+
+    impl<T: PartialEq> ViaPartialEq for &&EqProbe<'_, T> {
+        fn probe_eq(&self, _: &'static str) -> bool {
             self.0 == self.1
         }
     }
 
     pub trait ViaFallback {
-        fn probe_eq(&self) -> bool;
+        fn probe_eq(&self, name: &'static str) -> bool;
     }
 
-    impl<T> ViaFallback for &EqProbe<'_, T> {
-        fn probe_eq(&self) -> bool {
+    impl<T> ViaFallback for EqProbe<'_, T> {
+        fn probe_eq(&self, name: &'static str) -> bool {
+            super::note_not_skippable(name);
             false
         }
     }
+}
+
+// The initialiser is const; the lint misfires on some targets.
+#[allow(clippy::missing_const_for_thread_local)]
+mod tls {
+    use std::cell::RefCell;
+    thread_local! {
+        pub(super) static NOT_SKIPPABLE: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    }
+}
+use tls::NOT_SKIPPABLE;
+
+/// Debug builds: records a parameter that cannot be compared, and prints it
+/// the first time.
+fn note_not_skippable(name: &'static str) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    NOT_SKIPPABLE.with_borrow_mut(|seen| {
+        if !seen.contains(&name) {
+            seen.push(name);
+            eprintln!(
+                "morpho: {name} is not PartialEq, so this component re-runs whenever its \
+                 parent does. Derive PartialEq on its type to let it be skipped."
+            );
+        }
+    });
+}
+
+/// Debug builds: the component parameters seen so far that are not
+/// `PartialEq`, as `module::component: `param``. Each makes its component
+/// re-run with its parent (docs/architecture.md §4). Empty in release builds.
+pub fn not_skippable() -> Vec<&'static str> {
+    NOT_SKIPPABLE.with_borrow(|seen| seen.clone())
 }
