@@ -1,0 +1,301 @@
+//! The retained control tree and its layout pass.
+//!
+//! Nodes live in an arena and are addressed by [`NodeId`]. Layout follows
+//! `docs/architecture.md` §7: constraints down, sizes up, one measurement per
+//! node per pass, with cached results and relayout boundaries.
+
+mod measure;
+#[cfg(test)]
+mod tests;
+
+use crate::layout::{Align, Alignment, Arrangement, Constraints, Modifier};
+use crate::{Rect, Size};
+
+pub use measure::{Axis, LayoutError};
+
+/// Handle to a node. Stale handles (removed nodes) are detected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NodeId {
+    index: u32,
+    generation: u32,
+}
+
+/// Measures a leaf control (text, image, ...). In V1 backends provide these.
+pub trait Measure {
+    /// Must return a size that satisfies `constraints`.
+    fn measure(&self, constraints: Constraints) -> Size;
+}
+
+impl<F: Fn(Constraints) -> Size> Measure for F {
+    fn measure(&self, constraints: Constraints) -> Size {
+        self(constraints)
+    }
+}
+
+/// Stack configuration shared by `vstack` and `hstack`.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct StackProps {
+    /// Gap between children (ignored by the `Space*` arrangements).
+    pub spacing: f32,
+    pub arrangement: Arrangement,
+    /// Default alignment of children on the cross axis.
+    pub cross: Align,
+}
+
+/// What a node is.
+pub enum Kind {
+    VStack(StackProps),
+    HStack(StackProps),
+    ZStack {
+        alignment: Alignment,
+    },
+    /// Empty, weighted child (`weight` 1 by default).
+    Spacer,
+    Leaf(Box<dyn Measure>),
+}
+
+#[derive(Clone, Copy)]
+struct LayoutCache {
+    /// Constraints of the last measurement (`None` = never measured).
+    constraints: Option<Constraints>,
+    /// Outer size, after all modifiers.
+    size: Size,
+    /// Offset from the node's outer origin to its content origin
+    /// (padding and `offset` modifiers).
+    content_offset: (f32, f32),
+    /// Position of the outer box inside the parent's content area.
+    position: (f32, f32),
+    /// The control itself was measured with tight constraints on both axes,
+    /// so its size cannot depend on its content: a relayout boundary.
+    content_tight: bool,
+}
+
+struct Node {
+    kind: Kind,
+    modifiers: Vec<Modifier>,
+    children: Vec<NodeId>,
+    parent: Option<NodeId>,
+    layout: LayoutCache,
+    /// This node's own size could change.
+    dirty: bool,
+    /// A descendant is dirty, so the measure body must run again.
+    child_dirty: bool,
+    measured_pass: u64,
+}
+
+struct Slot {
+    generation: u32,
+    node: Option<Node>,
+}
+
+/// Counters used by tests and benchmarks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    /// Nodes whose measure actually ran (cache misses).
+    pub measures: u64,
+}
+
+/// The retained control tree.
+#[derive(Default)]
+pub struct Tree {
+    slots: Vec<Slot>,
+    free: Vec<u32>,
+    pass: u64,
+    relayout_roots: Vec<NodeId>,
+    errors: Vec<LayoutError>,
+    stats: Stats,
+}
+
+impl Tree {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    /// Creates a detached node.
+    pub fn insert(&mut self, kind: Kind) -> NodeId {
+        let mut node = Node {
+            kind,
+            modifiers: Vec::new(),
+            children: Vec::new(),
+            parent: None,
+            layout: LayoutCache {
+                constraints: None,
+                size: Size::default(),
+                content_offset: (0.0, 0.0),
+                position: (0.0, 0.0),
+                content_tight: false,
+            },
+            dirty: true,
+            child_dirty: false,
+            measured_pass: 0,
+        };
+        if matches!(node.kind, Kind::Spacer) {
+            node.modifiers.push(Modifier::Weight(1.0));
+        }
+        if let Some(index) = self.free.pop() {
+            let slot = &mut self.slots[index as usize];
+            slot.node = Some(node);
+            NodeId {
+                index,
+                generation: slot.generation,
+            }
+        } else {
+            self.slots.push(Slot {
+                generation: 0,
+                node: Some(node),
+            });
+            NodeId {
+                index: (self.slots.len() - 1) as u32,
+                generation: 0,
+            }
+        }
+    }
+
+    /// A leaf of a fixed size (clamped by constraints).
+    pub fn fixed(&mut self, width: f32, height: f32) -> NodeId {
+        let size = Size::new(width, height);
+        self.insert(Kind::Leaf(Box::new(move |c: Constraints| {
+            c.constrain(size)
+        })))
+    }
+
+    pub fn contains(&self, id: NodeId) -> bool {
+        self.slots
+            .get(id.index as usize)
+            .is_some_and(|s| s.generation == id.generation && s.node.is_some())
+    }
+
+    pub fn children(&self, id: NodeId) -> &[NodeId] {
+        &self.node(id).children
+    }
+
+    pub fn parent(&self, id: NodeId) -> Option<NodeId> {
+        self.node(id).parent
+    }
+
+    /// Appends `child` (which must be detached) to `parent`.
+    pub fn append_child(&mut self, parent: NodeId, child: NodeId) {
+        assert!(
+            self.node(child).parent.is_none(),
+            "child already has a parent"
+        );
+        assert_ne!(parent, child, "a node cannot contain itself");
+        self.node_mut(child).parent = Some(parent);
+        self.node_mut(parent).children.push(child);
+        self.invalidate(parent);
+    }
+
+    /// Adds a modifier in DSL order: it wraps everything added before it.
+    pub fn modify(&mut self, id: NodeId, modifier: Modifier) {
+        self.node_mut(id).modifiers.push(modifier);
+        self.invalidate_from(id, false);
+    }
+
+    /// Replaces the whole modifier list.
+    pub fn set_modifiers(&mut self, id: NodeId, modifiers: Vec<Modifier>) {
+        if self.node(id).modifiers != modifiers {
+            self.node_mut(id).modifiers = modifiers;
+            self.invalidate_from(id, false);
+        }
+    }
+
+    /// Replaces a node's kind (properties changed, for example spacing).
+    pub fn set_kind(&mut self, id: NodeId, kind: Kind) {
+        self.node_mut(id).kind = kind;
+        self.invalidate(id);
+    }
+
+    /// Removes `id` and its whole subtree, freeing the slots.
+    pub fn remove(&mut self, id: NodeId) {
+        if let Some(parent) = self.node(id).parent {
+            self.node_mut(parent).children.retain(|c| *c != id);
+            self.invalidate(parent);
+        }
+        let mut stack = vec![id];
+        while let Some(cur) = stack.pop() {
+            let slot = &mut self.slots[cur.index as usize];
+            if let Some(node) = slot.node.take() {
+                stack.extend(node.children);
+                slot.generation += 1;
+                self.free.push(cur.index);
+            }
+            self.relayout_roots.retain(|r| *r != cur);
+        }
+    }
+
+    /// Marks a node's content as possibly changed (text, props, children).
+    ///
+    /// Marking walks up to the nearest relayout boundary: a node whose control
+    /// was measured with tight constraints on both axes cannot change its own
+    /// size, so its parents need not run again.
+    pub fn invalidate(&mut self, id: NodeId) {
+        self.invalidate_from(id, true);
+    }
+
+    /// `check_self` is false when the node's own outer size can change
+    /// (its modifiers changed), so it cannot act as a boundary for itself.
+    fn invalidate_from(&mut self, id: NodeId, check_self: bool) {
+        self.node_mut(id).dirty = true;
+        let mut cur = id;
+        let mut first = true;
+        loop {
+            let skip = first && !check_self;
+            first = false;
+            if !skip && self.is_boundary(cur) {
+                if !self.relayout_roots.contains(&cur) {
+                    self.relayout_roots.push(cur);
+                }
+                return;
+            }
+            let Some(parent) = self.node(cur).parent else {
+                return;
+            };
+            if self.node(parent).child_dirty {
+                return;
+            }
+            self.node_mut(parent).child_dirty = true;
+            cur = parent;
+        }
+    }
+
+    fn is_boundary(&self, id: NodeId) -> bool {
+        let n = self.node(id);
+        n.layout.content_tight && n.parent.is_some()
+    }
+
+    /// Absolute frame of a node after layout, in logical pixels.
+    pub fn frame(&self, id: NodeId) -> Rect {
+        let (mut x, mut y) = (0.0, 0.0);
+        let mut cur = id;
+        while let Some(parent) = self.node(cur).parent {
+            let p = self.node(parent);
+            let pos = self.node(cur).layout.position;
+            x += pos.0 + p.layout.content_offset.0;
+            y += pos.1 + p.layout.content_offset.1;
+            cur = parent;
+        }
+        let size = self.node(id).layout.size;
+        Rect::new(x, y, size.width, size.height)
+    }
+
+    /// Measured outer size from the last layout.
+    pub fn size(&self, id: NodeId) -> Size {
+        self.node(id).layout.size
+    }
+
+    fn node(&self, id: NodeId) -> &Node {
+        let slot = &self.slots[id.index as usize];
+        assert_eq!(slot.generation, id.generation, "stale NodeId");
+        slot.node.as_ref().expect("stale NodeId")
+    }
+
+    fn node_mut(&mut self, id: NodeId) -> &mut Node {
+        let slot = &mut self.slots[id.index as usize];
+        assert_eq!(slot.generation, id.generation, "stale NodeId");
+        slot.node.as_mut().expect("stale NodeId")
+    }
+}
