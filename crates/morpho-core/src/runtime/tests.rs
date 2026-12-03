@@ -178,3 +178,96 @@ fn reused_slot_does_not_alias_old_handle() {
     let result = std::panic::catch_unwind(|| old.get());
     assert!(result.is_err(), "stale handle must not read the new value");
 }
+
+// Owners: a scope frees the state created while it ran.
+
+#[test]
+fn dropping_a_scope_frees_its_state() {
+    let made: Rc<Cell<Option<State<i32>>>> = Rc::new(Cell::new(None));
+    let m = made.clone();
+    let scope = Scope::new(move || m.set(Some(state(5))));
+    let s = made.get().unwrap();
+    assert!(s.is_alive());
+    let outside = State::new(1); // no scope running: nobody owns it
+    drop(scope);
+    assert!(!s.is_alive(), "freed with its owner");
+    assert!(outside.is_alive());
+}
+
+#[test]
+fn remembered_values_are_dropped_with_the_scope() {
+    struct Flag(Rc<Cell<bool>>);
+    impl Drop for Flag {
+        fn drop(&mut self) {
+            self.0.set(true);
+        }
+    }
+    let dropped = Rc::new(Cell::new(false));
+    let d = dropped.clone();
+    let scope = Scope::new(move || {
+        let d = d.clone();
+        remember(move || Rc::new(Flag(d)));
+    });
+    assert!(!dropped.get());
+    drop(scope);
+    assert!(dropped.get());
+}
+
+// derived: cached, readers re-run only when the result changes, same frame.
+
+#[test]
+fn derived_readers_rerun_only_when_the_result_changes() {
+    let n = State::new(1);
+    let (runs, _) = counter();
+    let r = runs.clone();
+    let seen = Rc::new(Cell::new(false));
+    let s = seen.clone();
+    let _reader = Scope::new(move || {
+        let even = derived(move || n.get() % 2 == 0);
+        s.set(even.get());
+        r.set(r.get() + 1);
+    });
+    assert_eq!((runs.get(), seen.get()), (1, false));
+
+    n.set(3); // still odd
+    recompose();
+    assert_eq!(runs.get(), 1, "same result: the reader does not run");
+
+    n.set(4);
+    recompose();
+    assert_eq!(
+        (runs.get(), seen.get()),
+        (2, true),
+        "a new result, in the same frame"
+    );
+    assert!(!has_invalid_scopes());
+}
+
+#[test]
+fn derived_of_derived_settles_in_one_frame() {
+    let n = State::new(1);
+    let seen = Rc::new(Cell::new(0));
+    let s = seen.clone();
+    let _reader = Scope::new(move || {
+        let double = derived(move || n.get() * 2);
+        let plus_one = derived(move || double.get() + 1);
+        s.set(plus_one.get());
+    });
+    assert_eq!(seen.get(), 3);
+    n.set(5);
+    recompose();
+    assert_eq!(seen.get(), 11);
+}
+
+#[test]
+fn derived_is_freed_with_its_component() {
+    let n = State::new(1);
+    let made: Rc<Cell<Option<Derived<i32>>>> = Rc::new(Cell::new(None));
+    let m = made.clone();
+    let scope = Scope::new(move || m.set(Some(derived(move || n.get() + 1))));
+    let d = made.get().unwrap();
+    assert_eq!(d.get(), 2);
+    drop(scope);
+    n.set(10); // the derived scope is gone: nothing runs, nothing panics
+    assert_eq!(recompose(), 0);
+}

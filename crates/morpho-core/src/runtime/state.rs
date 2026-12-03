@@ -23,9 +23,20 @@ impl<T: 'static> Clone for State<T> {
 impl<T: 'static> Copy for State<T> {}
 
 impl<T: 'static> State<T> {
-    /// Create a state slot holding `value`.
+    /// Create a state slot holding `value`. When a scope is running (a
+    /// component body), the scope owns the slot and frees it when it goes away.
     pub fn new(value: T) -> Self {
         let (index, generation) = with_inner(|rt| rt.alloc(Rc::new(RefCell::new(value))));
+        Self::from_slot(index, generation)
+    }
+
+    /// A slot that lives until disposed by hand (environment values).
+    pub(crate) fn new_unowned(value: T) -> Self {
+        let (index, generation) = with_inner(|rt| rt.alloc_unowned(Rc::new(RefCell::new(value))));
+        Self::from_slot(index, generation)
+    }
+
+    fn from_slot(index: usize, generation: u32) -> Self {
         State {
             index,
             generation,
@@ -60,6 +71,18 @@ impl<T: 'static> State<T> {
         f(&value)
     }
 
+    /// Read without registering a dependency.
+    pub fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        let cell = self.cell(false);
+        let value = cell.borrow();
+        f(&value)
+    }
+
+    /// True while the slot has not been freed (by `dispose` or its owner).
+    pub fn is_alive(&self) -> bool {
+        with_inner(|rt| rt.is_live(self.index, self.generation))
+    }
+
     /// Copy or clone the value out. Registers a dependency for the running scope.
     pub fn get(&self) -> T
     where
@@ -89,9 +112,28 @@ impl<T: 'static> State<T> {
 
     /// Free the slot. Every copy of this handle becomes invalid.
     pub fn dispose(self) {
-        with_inner(|rt| {
+        let value = with_inner(|rt| {
             self.check(rt);
-            rt.free(self.index);
+            rt.free(self.index)
         });
+        drop(value);
+    }
+}
+
+/// `format!("{count}")` reads the value (and registers a dependency), so
+/// `rx!("Taps: {count}")` works with state directly.
+impl<T: std::fmt::Display + 'static> std::fmt::Display for State<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.with(|v| v.fmt(f))
+    }
+}
+
+impl<T: std::fmt::Debug + 'static> std::fmt::Debug for State<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.is_alive() {
+            self.with_untracked(|v| f.debug_tuple("State").field(v).finish())
+        } else {
+            f.write_str("State(<disposed>)")
+        }
     }
 }

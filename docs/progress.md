@@ -4,7 +4,7 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 ## Pull requests
 
-Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping, #10 edge-to-edge with safe-area insets and a dark-mode launch screen #11 `#[component]` generics, `Rc` / `Arc` pointer-first and the not-`PartialEq` report (#8 to #11 squash-merged).
+Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping, #10 edge-to-edge with safe-area insets and a dark-mode launch screen #11 `#[component]` generics, `Rc` / `Arc` pointer-first and the not-`PartialEq` report, #12 owners, `derived` and `rx!` (#8 to #12 squash-merged).
 
 Open: none.
 
@@ -13,6 +13,9 @@ Open: none.
 - **M0 surfaces:** Skia CPU raster surface, frame scheduler, desktop host, iOS simulator host, Android emulator host. Screenshots in `docs/demo/images`.
 - **Dev loop:** `cargo xtask android|ios build|run` builds the demo app and, with `run`, boots an emulator or simulator, installs and launches it. Works on Windows, macOS and Linux (iOS on a Mac). It stands in for `morpho-cli` until M4.
 - **Reactive runtime:** `State<T>`, `Scope`, dependency tracking, once-per-frame `recompose`, frame-requester hook.
+  - **Owners:** a scope owns the state created while it runs and the values it remembers; dropping it (a component leaving the tree) frees them. Environment values are unowned.
+  - **`derived(|| ..)`:** a cached `Derived<T>` (`PartialEq`), computed by an eager scope that `recompose` settles before ordinary scopes, so readers see a new value in the same frame and re-run only when it changes.
+  - **Deferred reads:** `text(..)` takes `impl IntoReactive<String>`: a value, a `State` / `Derived`, or a closure. `rx!("Taps: {count}")` is `move || format!(..)`. A closure becomes a small effect that updates that text node only, without the component. The counter uses both: its body runs once more at 10 taps, not on every tap.
 - **Layout:** `Constraints`, modifiers (padding, size, fill_max, offset, weight, align, match_parent_size), `vstack` / `hstack` / `zstack` / `spacer`, arrangements, relayout boundaries, single-measure rule.
 - **Counter sample (`examples/counter`):** runs on an Android phone and in a desktop window from one source. `cargo xtask android run` (the default `--app` is `counter`), `cargo run -p counter`.
   - **Views** (`morpho_core::view`): the `View` trait with build / rebuild / teardown and `node()`, tuples of children, `Option<V>` branches, `text`, `button`, `spacer`, stacks, and `ViewExt` modifiers that chain into one flat list.
@@ -43,7 +46,7 @@ Open: none.
    - Frames through `CADisplayLink`, registered only when a frame is requested. Touches from `touchesBegan` / `Ended` / `Cancelled` go to `App`, in points, with `contentScaleFactor` as the scale. Rotation, safe-area insets, and background / foreground, with no drawing while in the background.
    - Panic hook to `os_log`.
    - `cargo xtask ios run` builds and launches `examples/counter` on the simulator. Then test on an iPhone.
-2. Remaining reactive items: `derived`, `rx!`, owners and disposal (state created by `state(..)` is not freed when its component leaves the tree yet).
+2. Remaining reactive items: `rx!` on more properties (modifiers such as `offset`, future `progress_value`), keyed state for loops (`key(..)`), tasks owned by components (`.task`, `spawn`), `StateSender` for other threads.
 3. Layout leftovers: intrinsics, pixel snapping, scroll containers, `layout(children, policy)`.
 4. `image`, pressed state for buttons, gestures beyond taps.
 
@@ -67,4 +70,4 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Known gaps
 
-CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view until `navigation_stack` and scroll containers exist; the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no lifetime parameters or `&T` parameters, `impl Trait` parameters only for `Fn(..)`; the not-`PartialEq` report goes to stderr, which Android does not show (a Logcat hook can come with the host's logging). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.
+CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view until `navigation_stack` and scroll containers exist; the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no lifetime parameters or `&T` parameters, `impl Trait` parameters only for `Fn(..)`; the not-`PartialEq` report goes to stderr, which Android does not show (a Logcat hook can come with the host's logging). Reactive: `derived` keeps the closure from its first run (capture state handles, like Compose); a `State` used after its component left the tree panics on read; scope entries are marked dead but not reused (ids keep creation order). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.

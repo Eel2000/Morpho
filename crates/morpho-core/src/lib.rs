@@ -28,7 +28,8 @@ pub mod prelude {
     pub use crate::app::App;
     pub use crate::env::safe_area;
     pub use crate::layout::{Align, Alignment, Arrangement, Insets};
-    pub use crate::runtime::{remember, state, State};
+    pub use crate::runtime::{derived, remember, state, Derived, State};
+    pub use crate::rx;
     pub use crate::text::TextStyle;
     pub use crate::view::{button, component, hstack, spacer, text, vstack, zstack, View, ViewExt};
     pub use crate::{Color, Size};
