@@ -1,14 +1,19 @@
 //! Reactive runtime: state, dependency tracking and recomposition scopes.
 //!
-//! See docs/architecture.md Â§4. This is the first slice: a main-thread arena of
-//! state slots, scopes that record which state they read, invalidation when
-//! state is set, and a once-per-frame `recompose` pass. Positional memory
-//! (`remember`), skipping and `#[component]` come in later changes.
+//! See docs/architecture.md §4: a main-thread arena of state slots, scopes that
+//! record which state they read, invalidation when state is set, and a
+//! once-per-frame `recompose` pass.
+//!
+//! **Owners:** a scope owns the state created while it runs (`state(..)` in a
+//! component body) and the values it remembers. Dropping the scope frees them,
+//! so state does not outlive the component that made it.
 //!
 //! The runtime is thread-local and `!Send`: it belongs to the UI thread.
 
+mod derived;
 mod state;
 
+pub use derived::{derived, Derived};
 pub use state::State;
 
 use std::any::Any;
@@ -32,6 +37,11 @@ struct ScopeEntry {
     memo: Vec<Rc<dyn Any>>,
     /// Next `memo` index while the body runs.
     cursor: usize,
+    /// State slots created while this scope ran; freed when it is dropped.
+    owned: Vec<usize>,
+    /// Settled before ordinary scopes in `recompose` (`derived` values), so
+    /// their readers see the new value in the same frame.
+    eager: bool,
     invalid: bool,
     alive: bool,
 }
@@ -54,7 +64,17 @@ pub(crate) fn with_inner<R>(f: impl FnOnce(&mut Inner) -> R) -> R {
 }
 
 impl Inner {
+    /// A new slot, owned by the running scope if there is one.
     pub(crate) fn alloc(&mut self, value: Rc<dyn Any>) -> (usize, u32) {
+        let (index, generation) = self.alloc_unowned(value);
+        if let Some(&scope) = self.current.last() {
+            self.scopes[scope].owned.push(index);
+        }
+        (index, generation)
+    }
+
+    /// A new slot that no scope frees (environment values).
+    pub(crate) fn alloc_unowned(&mut self, value: Rc<dyn Any>) -> (usize, u32) {
         if let Some(index) = self.free_slots.pop() {
             let slot = &mut self.slots[index];
             slot.value = Some(value);
@@ -111,12 +131,16 @@ impl Inner {
         }
     }
 
-    pub(crate) fn free(&mut self, index: usize) {
+    /// Frees a slot. Returns its value, to be dropped once the runtime is no
+    /// longer borrowed (dropping it may run code that uses the runtime).
+    #[must_use]
+    pub(crate) fn free(&mut self, index: usize) -> Option<Rc<dyn Any>> {
         let slot = &mut self.slots[index];
-        slot.value = None;
+        let value = slot.value.take()?;
         slot.generation = slot.generation.wrapping_add(1);
         slot.readers.clear();
         self.free_slots.push(index);
+        Some(value)
     }
 
     fn clear_deps(&mut self, scope: ScopeId) {
@@ -136,6 +160,15 @@ pub struct Scope {
 impl Scope {
     /// Create a scope and run its body once, recording the state it reads.
     pub fn new(body: impl FnMut() + 'static) -> Scope {
+        Self::with_priority(body, false)
+    }
+
+    /// A scope that `recompose` settles before ordinary ones.
+    pub(crate) fn new_eager(body: impl FnMut() + 'static) -> Scope {
+        Self::with_priority(body, true)
+    }
+
+    fn with_priority(body: impl FnMut() + 'static, eager: bool) -> Scope {
         let body: ScopeBody = Rc::new(RefCell::new(body));
         let id = with_inner(|rt| {
             rt.scopes.push(ScopeEntry {
@@ -143,6 +176,8 @@ impl Scope {
                 deps: Vec::new(),
                 memo: Vec::new(),
                 cursor: 0,
+                owned: Vec::new(),
+                eager,
                 invalid: false,
                 alive: true,
             });
@@ -214,15 +249,25 @@ pub fn state<T: 'static>(init: T) -> State<T> {
 }
 
 impl Drop for Scope {
+    /// Disposes the scope as an owner: its remembered values are dropped and
+    /// the state it created is freed.
     fn drop(&mut self) {
-        with_inner(|rt| {
+        let (body, memo, values) = with_inner(|rt| {
             rt.clear_deps(self.id);
             let scope = &mut rt.scopes[self.id];
             scope.alive = false;
             scope.invalid = false;
-            scope.body = None;
-            scope.memo.clear();
+            let body = scope.body.take();
+            let memo = std::mem::take(&mut scope.memo);
+            let owned = std::mem::take(&mut scope.owned);
+            let values: Vec<_> = owned.into_iter().filter_map(|i| rt.free(i)).collect();
+            (body, memo, values)
         });
+        // Dropped here, outside the borrow: a remembered value may be another
+        // scope (a `derived`), whose drop uses the runtime.
+        drop(memo);
+        drop(values);
+        drop(body);
     }
 }
 
@@ -245,21 +290,46 @@ fn run_scope(id: ScopeId, body: &ScopeBody) {
 /// State set during this pass invalidates scopes for the *next* frame.
 /// Returns how many scopes ran.
 pub fn recompose() -> usize {
-    let pending: Vec<(ScopeId, ScopeBody)> = with_inner(|rt| {
-        rt.scopes
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.alive && s.invalid)
-            .filter_map(|(id, s)| s.body.clone().map(|b| (id, b)))
-            .collect()
-    });
-    let mut ran = 0;
+    let mut ran = settle_eager();
+    let pending = invalid_scopes(false);
     for (id, body) in pending {
         // A scope disposed or already re-run by an earlier scope in this pass is skipped.
         let still_invalid = with_inner(|rt| rt.scopes[id].alive && rt.scopes[id].invalid);
         if still_invalid {
             run_scope(id, &body);
             ran += 1;
+        }
+    }
+    ran
+}
+
+fn invalid_scopes(eager_only: bool) -> Vec<(ScopeId, ScopeBody)> {
+    with_inner(|rt| {
+        rt.scopes
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.alive && s.invalid && (s.eager || !eager_only))
+            .filter_map(|(id, s)| s.body.clone().map(|b| (id, b)))
+            .collect()
+    })
+}
+
+/// Runs invalid eager scopes (`derived` values) until none is left, so the
+/// ordinary pass sees settled values. A derived value that depends on another
+/// settles in the next round. Bounded, in case two derived values feed each
+/// other.
+fn settle_eager() -> usize {
+    let mut ran = 0;
+    for _ in 0..64 {
+        let pending = invalid_scopes(true);
+        if pending.is_empty() {
+            break;
+        }
+        for (id, body) in pending {
+            if with_inner(|rt| rt.scopes[id].alive && rt.scopes[id].invalid) {
+                run_scope(id, &body);
+                ran += 1;
+            }
         }
     }
     ran

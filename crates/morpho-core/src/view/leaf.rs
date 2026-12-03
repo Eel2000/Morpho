@@ -1,10 +1,12 @@
 //! Leaf views: `text`, `button` and `spacer`.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
-use super::{Cx, View};
+use super::component::{queue, Pending};
+use super::{Cx, IntoReactive, Reactive, View};
 use crate::layout::{Constraints, Insets, Modifier};
+use crate::runtime::Scope;
 use crate::text::{TextStyle, TextSystem};
 use crate::tree::{Content, Kind, NodeId};
 use crate::Color;
@@ -39,14 +41,18 @@ fn set_text(cx: &mut Cx, id: NodeId, text: &str, style: TextStyle) {
 
 /// A run of text.
 pub struct Text {
-    text: String,
+    text: Reactive<String>,
     style: TextStyle,
 }
 
 /// A run of text: `text("Hello")`, `text(format!("Taps: {n}"))`.
-pub fn text(text: impl Into<String>) -> Text {
+///
+/// Given state or a closure (`text(count)`, `text(rx!("Taps: {count}"))`), the
+/// text updates by itself when that state changes, without re-running the
+/// component (a deferred read, docs/dsl.md §4).
+pub fn text(text: impl IntoReactive<String>) -> Text {
     Text {
-        text: text.into(),
+        text: text.into_reactive(),
         style: TextStyle::default(),
     }
 }
@@ -69,24 +75,123 @@ impl Text {
     }
 }
 
-impl View for Text {
-    type State = NodeId;
+pub struct TextState {
+    id: NodeId,
+    /// Present while the text is a deferred read.
+    effect: Option<Rc<TextEffect>>,
+}
 
-    fn build(&self, cx: &mut Cx) -> (NodeId, NodeId) {
-        let id = insert_text(cx, &self.text, self.style);
-        (id, id)
+/// Re-reads a deferred text when the state it read changes, and updates the
+/// node after `recompose`, without the component.
+struct TextEffect {
+    node: Cell<Option<NodeId>>,
+    read: RefCell<Rc<dyn Fn() -> String>>,
+    style: Cell<TextStyle>,
+    pending: RefCell<Option<String>>,
+    /// What the node shows now.
+    shown: RefCell<(String, TextStyle)>,
+    scope: RefCell<Option<Scope>>,
+}
+
+impl TextEffect {
+    /// Runs the closure once now and returns the effect and its first text.
+    fn start(read: Rc<dyn Fn() -> String>, style: TextStyle) -> (Rc<Self>, String) {
+        let effect = Rc::new(TextEffect {
+            node: Cell::new(None),
+            read: RefCell::new(read),
+            style: Cell::new(style),
+            pending: RefCell::new(None),
+            shown: RefCell::new((String::new(), style)),
+            scope: RefCell::new(None),
+        });
+        let weak = Rc::downgrade(&effect);
+        let scope = Scope::new(move || {
+            let Some(effect) = weak.upgrade() else { return };
+            let read = effect.read.borrow().clone();
+            *effect.pending.borrow_mut() = Some(read());
+            let queued: Weak<dyn Pending> = weak.clone();
+            queue(queued);
+        });
+        *effect.scope.borrow_mut() = Some(scope);
+        let first = effect.pending.borrow_mut().take().unwrap_or_default();
+        *effect.shown.borrow_mut() = (first.clone(), style);
+        (effect, first)
     }
 
-    fn rebuild(&self, prev: &Self, id: &mut NodeId, cx: &mut Cx) {
-        if self.text != prev.text || self.style != prev.style {
-            set_text(cx, *id, &self.text, self.style);
+    /// The parent rebuilt with a new closure: re-read now with it.
+    fn restart(&self, read: Rc<dyn Fn() -> String>, style: TextStyle, cx: &mut Cx) {
+        *self.read.borrow_mut() = read;
+        self.style.set(style);
+        if let Some(scope) = self.scope.borrow().as_ref() {
+            scope.run();
+        }
+        self.apply(cx);
+    }
+}
+
+impl Pending for TextEffect {
+    fn apply(&self, cx: &mut Cx) {
+        let (Some(node), Some(text)) = (self.node.get(), self.pending.borrow_mut().take()) else {
+            return;
+        };
+        let style = self.style.get();
+        let mut shown = self.shown.borrow_mut();
+        if shown.0 != text || shown.1 != style {
+            set_text(cx, node, &text, style);
+            *shown = (text, style);
+        }
+    }
+}
+
+impl View for Text {
+    type State = TextState;
+
+    fn build(&self, cx: &mut Cx) -> (NodeId, TextState) {
+        let state = match &self.text {
+            Reactive::Value(text) => TextState {
+                id: insert_text(cx, text, self.style),
+                effect: None,
+            },
+            Reactive::Read(read) => {
+                let (effect, first) = TextEffect::start(read.clone(), self.style);
+                let id = insert_text(cx, &first, self.style);
+                effect.node.set(Some(id));
+                TextState {
+                    id,
+                    effect: Some(effect),
+                }
+            }
+        };
+        (state.id, state)
+    }
+
+    fn rebuild(&self, prev: &Self, state: &mut TextState, cx: &mut Cx) {
+        match (&self.text, &prev.text) {
+            (Reactive::Value(text), Reactive::Value(old)) => {
+                if text != old || self.style != prev.style {
+                    set_text(cx, state.id, text, self.style);
+                }
+            }
+            (Reactive::Value(text), Reactive::Read(_)) => {
+                state.effect = None; // stops the effect
+                set_text(cx, state.id, text, self.style);
+            }
+            (Reactive::Read(read), _) => match &state.effect {
+                Some(effect) => effect.restart(read.clone(), self.style, cx),
+                None => {
+                    let (effect, first) = TextEffect::start(read.clone(), self.style);
+                    effect.node.set(Some(state.id));
+                    set_text(cx, state.id, &first, self.style);
+                    state.effect = Some(effect);
+                }
+            },
         }
     }
 
-    fn teardown(&self, _id: NodeId, _cx: &mut Cx) {}
+    fn teardown(&self, _state: TextState, _cx: &mut Cx) {}
 
-    fn node(id: &NodeId) -> NodeId {
-        *id
+    fn node(state: &TextState) -> NodeId {
+        state.id
     }
 }
 

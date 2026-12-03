@@ -372,3 +372,57 @@ fn generic_components_skip_too() {
     app.frame();
     assert_eq!(runs(), 1);
 }
+
+// Deferred reads: `text(rx!(..))` updates the text without the component.
+
+#[test]
+fn rx_text_updates_without_rerunning_the_component() {
+    let mut app = app(component(|| {
+        count_run();
+        let count = state(0);
+        vstack((
+            text(rx!("Taps: {count}")),
+            button("Tap", move || count.update(|c| *c += 1)),
+            text(count),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[0].0, "Taps: 0");
+    assert_eq!(drawn[2].0, "0");
+
+    tap(&mut app, drawn[1].1);
+    assert!(app.needs_frame());
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[0].0, "Taps: 1");
+    assert_eq!(drawn[2].0, "1");
+    assert_eq!(runs(), 1, "only the two texts re-read the state");
+}
+
+#[test]
+fn a_removed_component_frees_its_state() {
+    let made: Rc<std::cell::Cell<Option<State<i32>>>> = Rc::new(std::cell::Cell::new(None));
+    let m = made.clone();
+    let mut app = app(component(move || {
+        let show = state(true);
+        let m = m.clone();
+        vstack((
+            show.get().then(move || {
+                component(move || {
+                    let inner = state(7);
+                    m.set(Some(inner));
+                    text(inner)
+                })
+            }),
+            button("hide", move || show.set(false)),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[0].0, "7");
+    let inner = made.get().unwrap();
+    assert!(inner.is_alive());
+
+    tap(&mut app, drawn[1].1);
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn.len(), 1, "the child is gone");
+    assert!(!inner.is_alive(), "and its state with it");
+}

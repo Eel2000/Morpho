@@ -20,7 +20,8 @@ use tls::SAFE_AREA;
 fn safe_area_state() -> State<Insets> {
     SAFE_AREA.with(|slot| {
         slot.get().unwrap_or_else(|| {
-            let state = State::new(Insets::default());
+            // Unowned: the first read may happen inside a component.
+            let state = State::new_unowned(Insets::default());
             slot.set(Some(state));
             state
         })

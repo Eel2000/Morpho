@@ -9,6 +9,7 @@
 mod component;
 mod leaf;
 mod modified;
+mod reactive;
 mod seq;
 mod stack;
 
@@ -22,6 +23,7 @@ pub use component::{component, component_with, not_skippable, Component, Handler
 pub use leaf::{button, spacer, text, Button, Spacer, Text};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
+pub use reactive::{IntoReactive, Reactive};
 pub use seq::{OptionState, ViewSeq};
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
 

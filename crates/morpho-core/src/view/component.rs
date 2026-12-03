@@ -114,13 +114,18 @@ struct Inner<V: View, P> {
 }
 
 /// Something with a view value waiting to be applied to the tree.
-trait Pending {
+pub(crate) trait Pending {
     fn apply(&self, cx: &mut Cx);
 }
 
 thread_local! {
     /// Components whose body ran outside a build (during `recompose`).
     static PENDING: RefCell<Vec<Weak<dyn Pending>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Queues `pending` to be applied after this frame's `recompose`.
+pub(crate) fn queue(pending: Weak<dyn Pending>) {
+    PENDING.with(|p| p.borrow_mut().push(pending));
 }
 
 /// Applies the values of every component that recomposed, in the order they
