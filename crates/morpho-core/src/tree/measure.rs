@@ -186,7 +186,8 @@ impl Tree {
             | Modifier::MatchParentSize
             | Modifier::Background(_)
             | Modifier::Border { .. }
-            | Modifier::CornerRadius(_) => self.measure_layer(id, layer - 1, c),
+            | Modifier::CornerRadius(_)
+            | Modifier::IgnoresSafeArea => self.measure_layer(id, layer - 1, c),
         };
         (size, offset, (0.0, 0.0))
     }

@@ -6,7 +6,7 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping (both squash-merged).
 
-Open: none.
+Open: `feat/android-insets`, edge-to-edge with safe-area insets and a dark-mode launch screen.
 
 ## Done
 
@@ -24,6 +24,7 @@ Open: none.
   - Kotlin module `dev.morpho` in `crates/morpho-android/android/`: `MorphoActivity` (loads the library named by the `dev.morpho.lib_name` meta-data, checks the JNI protocol version, forwards density and lifecycle) and `MorphoSurfaceView` (surface callbacks and touches). No `MorphoInputView` yet (M2).
   - Default branding in the module's `res/`: the Morpho logo as an adaptive launcher icon (`@mipmap/morpho_icon`), the Android 12+ splash icon, and a centred-logo launch screen before 12 (`@style/Theme.Morpho`). Apps replace them with their own `android:icon` / theme.
   - Rust side: `main!(app)` generates the `Java_dev_morpho_MorphoNative_*` exports. Frames come from `AChoreographer`, posted only when state changes or the surface, density or lifecycle needs a redraw (`App::on_frame_request`). CPU raster into the `ANativeWindow`, as before. Panics are written to Logcat (tag `Morpho`) before the abort.
+- **Safe area and edge-to-edge ([hosts.md](hosts.md) §5):** `MorphoActivity` draws edge to edge on every API level (transparent bars, cutouts included, dark bar icons while app content is light) and `MorphoSurfaceView` sends the system-bar and cutout insets in pixels (`nativeInsets`, JNI protocol 2). Core keeps them as the environment value `safe_area()` (reactive, logical pixels); `App::set_safe_area` lays the root view out inside them unless it uses `.ignores_safe_area()`. The launch screen and window background follow dark mode (`@color/morpho_window`, `values-night`).
 - **Two Android build paths ([hosts.md](hosts.md) §12):**
   - **Fast path, no Gradle** (`cargo xtask android build|run`, the daily loop): cargo-ndk builds the library; kotlinc 2.5.0 (from `KOTLINC_HOME`, `PATH`, or downloaded once into `~/.morpho` and checked by SHA-256) and d8 compile the host with the Kotlin stdlib into a DEX cached in `~/.morpho/host/<hash>` until the host sources change; aapt2, zipalign and apksigner make a debuggable APK from `xtask/templates/AndroidManifest.xml`.
   - **Hot-swap:** when the device already has the same manifest, host and resources (fingerprint in `target/android/<app>/installed-<serial>.txt`), `run` pushes only `lib<app>.so` into the app's `files/morpho/` with `run-as` and restarts it, about 3 s from build end on the Galaxy A15. A debuggable `MorphoActivity` loads that copy when it is newer than the install; a full install clears it. `--full` forces a reinstall.
@@ -31,10 +32,10 @@ Open: none.
 
 ## Next (M1)
 
-0. **Android follow-ups to the Kotlin host:**
-   - Window insets: with target SDK 36 the app draws under the status bar. Pass the system-bar and cutout insets from `MorphoSurfaceView` to Rust and expose them to layout (safe-area padding).
-   - Install the Gradle release AAB on the phone once (`bundletool`) to confirm R8 keeps the JNI bridge.
-   - Dark mode for the splash and window background.
+0. **Android follow-ups:**
+   - Install the Gradle release AAB on the phone once (`bundletool`, a download) to confirm R8 keeps the JNI bridge, `nativeInsets` included.
+   - Check the dark launch screen and landscape cutout insets on a phone (needs switching the phone to dark mode / rotating it).
+   - Keyboard (IME) insets come with text input (M2); bar icon colours with theming.
 1. **`#[component]` follow-ups** (#9 ran on a Galaxy Note20, SM-N981B: 10 taps, the branch appears, no errors): generic components, `Rc` / `Arc` compared by pointer first, and the debug lint for components whose parameters are not `PartialEq` (architecture.md §4).
 2. **iOS host in Rust (`objc2`)**, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) §3, §4, §12). Needs the Mac.
    - `morpho-ios` defines `MorphoViewController`, `MorphoView` (backed by a `CAMetalLayer`, CPU raster copied in until the Metal backend lands) and later the `UITextInput` view, as `objc2` classes. No Swift or Objective-C glue to keep in sync.
@@ -67,4 +68,4 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Known gaps
 
-CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. Window insets are not handled yet: with target SDK 36 the app draws edge to edge, under the status bar. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no generic functions, no `&T` parameters, `impl Trait` parameters only for `Fn(..)`; `Rc` / `Arc` parameters compare by value through `PartialEq` (std short-cuts on the pointer only for `Eq` types); no debug lint yet for parameters without `PartialEq`. An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.
+CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view until `navigation_stack` and scroll containers exist; the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no generic functions, no `&T` parameters, `impl Trait` parameters only for `Fn(..)`; `Rc` / `Arc` parameters compare by value through `PartialEq` (std short-cuts on the pointer only for `Eq` types); no debug lint yet for parameters without `PartialEq`. An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.

@@ -16,7 +16,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 1;
+pub const PROTOCOL_VERSION: i32 = 2;
 
 /// Convert tightly packed BGRA pixels to RGBA, writing `rows` rows of `width`
 /// pixels into `dst`, where each destination row starts every `dst_stride`
@@ -91,6 +91,18 @@ macro_rules! main {
             }
 
             #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeInsets(
+                _env: *mut JNIEnv,
+                _class: jclass,
+                left: jint,
+                top: jint,
+                right: jint,
+                bottom: jint,
+            ) {
+                $crate::insets(left, top, right, bottom)
+            }
+
+            #[unsafe(no_mangle)]
             extern "system" fn Java_dev_morpho_MorphoNative_nativeLifecycle(
                 _env: *mut JNIEnv,
                 _class: jclass,
@@ -111,7 +123,9 @@ macro_rules! main {
 }
 
 #[cfg(target_os = "android")]
-pub use host::{create, density, destroy, lifecycle, surface_changed, surface_destroyed, touch};
+pub use host::{
+    create, density, destroy, insets, lifecycle, surface_changed, surface_destroyed, touch,
+};
 #[cfg(target_os = "android")]
 #[doc(hidden)]
 pub use jni_sys as jni;
@@ -121,6 +135,7 @@ mod host {
     use super::{bgra_to_rgba_rows, PROTOCOL_VERSION};
     use jni_sys::{jobject, JNIEnv};
     use morpho_core::app::App;
+    use morpho_core::layout::Insets;
     use morpho_core::view::View;
     use morpho_core::Size;
     use morpho_skia::Renderer;
@@ -145,6 +160,8 @@ mod host {
         window: Option<NativeWindow>,
         /// Device pixels per logical pixel (`DisplayMetrics.density`).
         scale: f32,
+        /// System bars and cutouts, device pixels: left, top, right, bottom.
+        insets: [i32; 4],
         /// Redraw even if the app has nothing to recompose (new size, density…).
         dirty: bool,
     }
@@ -213,6 +230,8 @@ mod host {
         let scale = host.scale;
         host.ui
             .resize(Size::new(w as f32 / scale, h as f32 / scale));
+        let [left, top, right, bottom] = host.insets.map(|px| px as f32 / scale);
+        host.ui.set_safe_area(Insets::new(left, top, right, bottom));
         let list = host.ui.frame();
         let Some(pixels) = host.renderer.render_bgra(&list, w, h, scale) else {
             return;
@@ -249,6 +268,7 @@ mod host {
             renderer,
             window: None,
             scale: density.max(0.1),
+            insets: [0; 4],
             dirty: true,
         }));
         PROTOCOL_VERSION
@@ -292,6 +312,12 @@ mod host {
     /// `nativeDensity`: the display density changed (configuration change).
     pub fn density(density: f32) {
         with_host(|host| host.scale = density.max(0.1));
+        invalidate();
+    }
+
+    /// `nativeInsets`: the system bars and cutouts, in device pixels.
+    pub fn insets(left: i32, top: i32, right: i32, bottom: i32) {
+        with_host(|host| host.insets = [left, top, right, bottom]);
         invalidate();
     }
 
