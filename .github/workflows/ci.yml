@@ -52,3 +52,19 @@ jobs:
           targets: aarch64-apple-ios-sim,x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
       - run: ios/build-sim.sh
+
+  android:
+    name: Android APK builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - run: ABIS=x86_64 android/build-apk.sh
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk

@@ -736,6 +736,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "morpho-android"
+version = "0.0.1"
+dependencies = [
+ "android-activity",
+ "morpho-core",
+ "morpho-skia",
+ "ndk",
+]
+
+[[package]]
 name = "morpho-core"
 version = "0.0.1"
 
