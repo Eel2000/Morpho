@@ -1128,11 +1128,21 @@ fn values_sent_to_a_freed_state_are_dropped() {
 #[test]
 fn compute_runs_off_the_ui_thread_and_resolves_on_it() {
     let ui = std::thread::current().id();
+    // The worker waits for `go`, so the first frame cannot already see its
+    // result (frames retry woken tasks a few times).
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let wait = Rc::new(std::cell::Cell::new(Some(wait)));
     let mut app = app(component(move || {
         let answer = state("…".to_string());
+        let wait = wait.clone();
         remember(move || {
+            let wait = wait.take().expect("spawned once");
             spawn(async move {
-                let (value, thread) = compute(|| (6 * 7, std::thread::current().id())).await;
+                let (value, thread) = compute(move || {
+                    wait.recv().expect("released");
+                    (6 * 7, std::thread::current().id())
+                })
+                .await;
                 assert_ne!(thread, ui, "computed elsewhere");
                 assert_eq!(std::thread::current().id(), ui, "resumed on the UI thread");
                 answer.set(value.to_string());
@@ -1141,6 +1151,7 @@ fn compute_runs_off_the_ui_thread_and_resolves_on_it() {
         text(answer)
     }));
     assert_eq!(labels(&mut app), ["…"]);
+    go.send(()).unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while !app.needs_frame() {
         assert!(
