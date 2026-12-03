@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # Build the M0 demo APK (debug-signed). Output: target/android/morpho-demo.apk
 # Usage: android/build-apk.sh            (emulator ABI for this Mac)
 #        ABIS="arm64-v8a x86_64" android/build-apk.sh
@@ -16,7 +16,7 @@ fi
 
 OUT=target/android
 rm -rf "$OUT" && mkdir -p "$OUT/lib"
-for abi in ${=ABIS}; do
+for abi in $ABIS; do
   cargo ndk -t "$abi" --platform 26 -o "$OUT/lib" build -p morpho-android --release
 done
 
