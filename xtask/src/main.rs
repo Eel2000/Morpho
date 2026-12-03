@@ -12,12 +12,15 @@ const USAGE: &str = "\
 Usage: cargo xtask <command>
 
 Android:
-  android build [--abi ABI]...     Build target/android/morpho-demo.apk
+  android build [--app NAME] [--abi ABI]...
+                                   Build target/android/morpho-demo.apk
                                    (default ABI: the emulator ABI for this machine)
-  android run [--abi ABI]... [--avd NAME] [--serial ID]
+  android run [--app NAME] [--abi ABI]... [--avd NAME] [--serial ID]
                                    Build, install and launch on a connected device,
                                    or boot an emulator if none is connected
                                    (default ABI: the device's own)
+
+  --app is the app's Cargo package (default: counter, in examples/counter).
 
 iOS (macOS only):
   ios build                        Build target/ios/Morpho.app for the simulator

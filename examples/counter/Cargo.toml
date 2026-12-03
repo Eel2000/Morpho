@@ -1,0 +1,25 @@
+[package]
+name = "counter"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The Morpho counter sample: one source, run on Android and in a desktop window"
+
+[lib]
+# cdylib: the Android app loads it (cargo xtask android run).
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+# The desktop preview: cargo run -p counter
+name = "counter-desktop"
+path = "src/main.rs"
+
+[dependencies]
+morpho-core = { path = "../../crates/morpho-core" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+morpho-android = { path = "../../crates/morpho-android" }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+morpho-desktop = { path = "../../crates/morpho-desktop" }

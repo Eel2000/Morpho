@@ -1,15 +1,29 @@
-//! Morpho core: platform-neutral types, the display list and the frame scheduler.
+//! Morpho core: platform-neutral types, the reactive runtime, views, the
+//! control tree, layout and the display list.
 //!
 //! This crate must compile without Skia and without any platform crate.
 
+pub mod app;
 pub mod demo;
 mod display_list;
 mod frame;
 mod geometry;
 pub mod layout;
 pub mod runtime;
+pub mod text;
 pub mod tree;
+pub mod view;
 
 pub use display_list::{DisplayList, DrawCmd};
 pub use frame::FrameScheduler;
 pub use geometry::{Color, Rect, Size};
+
+/// Everything an app needs: `use morpho_core::prelude::*;`
+pub mod prelude {
+    pub use crate::app::App;
+    pub use crate::layout::{Align, Alignment, Arrangement, Insets};
+    pub use crate::runtime::{remember, state, State};
+    pub use crate::text::TextStyle;
+    pub use crate::view::{button, component, hstack, spacer, text, vstack, zstack, View, ViewExt};
+    pub use crate::{Color, Size};
+}

@@ -1,6 +1,8 @@
+use crate::text::TextStyle;
 use crate::{Color, Rect};
 
-/// One drawing command. Backends replay these in order.
+/// One drawing command, in logical pixels. Backends replay these in order,
+/// scaled to device pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DrawCmd {
     Clear(Color),
@@ -12,6 +14,19 @@ pub enum DrawCmd {
         rect: Rect,
         radius: f32,
         color: Color,
+    },
+    /// An outline whose stroke lies fully inside `rect`.
+    StrokeRoundRect {
+        rect: Rect,
+        radius: f32,
+        width: f32,
+        color: Color,
+    },
+    /// Text laid out to `rect.width`, its top-left corner at `rect`'s origin.
+    Text {
+        text: String,
+        rect: Rect,
+        style: TextStyle,
     },
 }
 

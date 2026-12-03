@@ -22,8 +22,15 @@ const MIN_SDK: &str = "26";
 const TARGET_SDK: &str = "34";
 const ABIS: [&str; 4] = ["arm64-v8a", "armeabi-v7a", "x86_64", "x86"];
 
-#[derive(Default)]
+/// Replaced in android/AndroidManifest.xml by the app's library name.
+const LIB_NAME_PLACEHOLDER: &str = "@LIB_NAME@";
+
+/// The app built when `--app` is not given.
+pub const DEFAULT_APP: &str = "counter";
+
 pub struct Options {
+    /// Cargo package of the app; its library is the one the activity loads.
+    app: String,
     abis: Vec<String>,
     avd: Option<String>,
     serial: Option<String>,
@@ -31,9 +38,15 @@ pub struct Options {
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let mut opts = Options::default();
-        for (flag, value) in parse_flags(args, &["--abi", "--avd", "--serial"])? {
+        let mut opts = Options {
+            app: DEFAULT_APP.to_string(),
+            abis: Vec::new(),
+            avd: None,
+            serial: None,
+        };
+        for (flag, value) in parse_flags(args, &["--app", "--abi", "--avd", "--serial"])? {
             match flag {
+                "--app" => opts.app = value.to_string(),
                 "--abi" if ABIS.contains(&value) => opts.abis.push(value.to_string()),
                 "--abi" => bail!("unknown ABI `{value}` (expected {})", ABIS.join(", ")),
                 "--avd" => opts.avd = Some(value.to_string()),
@@ -51,7 +64,7 @@ pub fn build(opts: &Options) -> Result {
     } else {
         opts.abis.clone()
     };
-    build_apk(&sdk, &abis).map(drop)
+    build_apk(&sdk, &opts.app, &abis).map(drop)
 }
 
 pub fn run(opts: &Options) -> Result {
@@ -70,7 +83,7 @@ pub fn run(opts: &Options) -> Result {
     } else {
         opts.abis.clone()
     };
-    let apk = build_apk(&sdk, &abis)?;
+    let apk = build_apk(&sdk, &opts.app, &abis)?;
     wait_for_boot(&adb, &serial)?;
     exec(cmd(&adb).args(["-s", &serial, "install", "-r"]).arg(&apk))?;
     let component = format!("{PACKAGE}/{ACTIVITY}");
@@ -150,7 +163,7 @@ fn default_sdk_dir() -> Option<PathBuf> {
     }
 }
 
-fn build_apk(sdk: &Sdk, abis: &[String]) -> Result<PathBuf> {
+fn build_apk(sdk: &Sdk, app: &str, abis: &[String]) -> Result<PathBuf> {
     let out = root().join("target").join("android");
     let libs = out.join("lib");
     if out.exists() {
@@ -163,11 +176,19 @@ fn build_apk(sdk: &Sdk, abis: &[String]) -> Result<PathBuf> {
             cargo()
                 .args(["ndk", "-t", abi, "--platform", MIN_SDK, "-o"])
                 .arg(&libs)
-                .args(["build", "-p", "morpho-android", "--release"])
+                .args(["build", "-p", app, "--lib", "--release"])
                 .env("ANDROID_HOME", &sdk.home)
                 .env("ANDROID_NDK_HOME", &sdk.ndk),
         )?;
     }
+
+    // The activity loads the app's library by name: lib<name>.so.
+    let manifest = out.join("AndroidManifest.xml");
+    let template = fs::read_to_string(root().join("android").join("AndroidManifest.xml"))?;
+    fs::write(
+        &manifest,
+        template.replace(LIB_NAME_PLACEHOLDER, &app.replace('-', "_")),
+    )?;
 
     let platform_jar = sdk
         .home
@@ -186,7 +207,7 @@ fn build_apk(sdk: &Sdk, abis: &[String]) -> Result<PathBuf> {
             .arg("-I")
             .arg(&platform_jar)
             .arg("--manifest")
-            .arg(root().join("android").join("AndroidManifest.xml"))
+            .arg(&manifest)
             .args([
                 "--min-sdk-version",
                 MIN_SDK,
