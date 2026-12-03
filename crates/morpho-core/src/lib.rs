@@ -6,6 +6,7 @@ pub mod demo;
 mod display_list;
 mod frame;
 mod geometry;
+pub mod runtime;
 
 pub use display_list::{DisplayList, DrawCmd};
 pub use frame::FrameScheduler;
