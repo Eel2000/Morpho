@@ -4,8 +4,13 @@ import android.app.Activity
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import java.io.File
 
 /**
@@ -30,6 +35,45 @@ open class MorphoActivity : Activity() {
                 "Rebuild the app (a stale Gradle cache is the usual cause)."
         }
         setContentView(MorphoSurfaceView(this))
+        drawEdgeToEdge()
+    }
+
+    /**
+     * Draws under the status bar, navigation bar and cutouts on every Android
+     * version, as Android 15+ requires anyway (docs/hosts.md §5). The surface
+     * reports the covered area as insets; Rust keeps content inside it.
+     */
+    @Suppress("DEPRECATION") // the pre-API 30 flags and bar colours
+    private fun drawEdgeToEdge() {
+        val w = window
+        w.statusBarColor = Color.TRANSPARENT
+        w.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) {
+            w.isStatusBarContrastEnforced = false
+            w.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            w.attributes = w.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
+        // Dark bar icons: app content is light until theming lands.
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false)
+            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            w.insetsController?.setSystemBarsAppearance(light, light)
+        } else {
+            w.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
     }
 
     /**

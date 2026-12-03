@@ -6,11 +6,11 @@ use std::any::Any;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::layout::{Alignment, Constraints};
+use crate::layout::{Alignment, Constraints, Insets, Modifier};
 use crate::text::TextSystem;
 use crate::tree::{Kind, NodeId};
 use crate::view::{apply_pending, Cx, View};
-use crate::{runtime, Color, DisplayList, DrawCmd, Size};
+use crate::{env, runtime, Color, DisplayList, DrawCmd, Size};
 
 pub struct App {
     cx: Cx,
@@ -19,6 +19,7 @@ pub struct App {
     root: NodeId,
     _root_state: Box<dyn Any>,
     size: Size,
+    safe_area: Insets,
     background: Color,
     needs_frame: Rc<Cell<bool>>,
     /// Node under the pointer when it went down, if it has a tap handler.
@@ -45,6 +46,7 @@ impl App {
             root: container,
             _root_state: Box::new((root, state)),
             size: Size::default(),
+            safe_area: Insets::default(),
             background: Color::WHITE,
             needs_frame,
             pressed: None,
@@ -55,6 +57,17 @@ impl App {
     pub fn resize(&mut self, size: Size) {
         if size != self.size {
             self.size = size;
+            self.needs_frame.set(true);
+        }
+    }
+
+    /// The window area covered by system bars and cutouts, logical pixels.
+    /// The root view is laid out inside it unless it uses `.ignores_safe_area()`;
+    /// components read it with [`crate::env::safe_area`].
+    pub fn set_safe_area(&mut self, insets: Insets) {
+        if insets != self.safe_area {
+            self.safe_area = insets;
+            env::set_safe_area(insets);
             self.needs_frame.set(true);
         }
     }
@@ -79,6 +92,7 @@ impl App {
         self.needs_frame.set(false);
         runtime::recompose();
         apply_pending(&mut self.cx);
+        self.place_in_safe_area();
         for error in self
             .cx
             .tree
@@ -90,6 +104,22 @@ impl App {
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);
         list
+    }
+
+    /// Pads the root container by the safe area, unless the root view opts out.
+    fn place_in_safe_area(&mut self) {
+        let tree = &mut self.cx.tree;
+        let ignores = tree.children(self.root).first().is_some_and(|&view| {
+            tree.modifiers(view)
+                .iter()
+                .any(|m| matches!(m, Modifier::IgnoresSafeArea))
+        });
+        let padding = if ignores || self.safe_area == Insets::default() {
+            Vec::new()
+        } else {
+            vec![Modifier::Padding(self.safe_area)]
+        };
+        tree.set_modifiers(self.root, padding);
     }
 
     fn tappable_at(&self, x: f32, y: f32) -> Option<NodeId> {

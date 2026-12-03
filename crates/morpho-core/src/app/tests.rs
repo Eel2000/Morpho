@@ -240,3 +240,28 @@ fn a_skipped_component_calls_the_latest_callback() {
         "but it is the one called"
     );
 }
+
+// Safe area: the root sits inside it unless it opts out.
+
+#[test]
+fn the_root_is_laid_out_inside_the_safe_area() {
+    let mut app = app(text("Hi"));
+    app.set_safe_area(Insets::new(0.0, 24.0, 0.0, 48.0));
+    assert_eq!(texts(&app.frame())[0].1, Rect::new(0.0, 24.0, 16.0, 20.0));
+}
+
+#[test]
+fn ignores_safe_area_draws_under_the_bars() {
+    let mut app = app(text("Hi").ignores_safe_area());
+    app.set_safe_area(Insets::new(0.0, 24.0, 0.0, 48.0));
+    assert_eq!(texts(&app.frame())[0].1, Rect::new(0.0, 0.0, 16.0, 20.0));
+}
+
+#[test]
+fn components_read_the_safe_area() {
+    let mut app = app(component(|| text(format!("top {}", safe_area().top))));
+    assert_eq!(texts(&app.frame())[0].0, "top 0");
+    app.set_safe_area(Insets::new(0.0, 24.0, 0.0, 0.0));
+    assert!(app.needs_frame());
+    assert_eq!(texts(&app.frame())[0].0, "top 24");
+}

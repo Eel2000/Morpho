@@ -2,8 +2,8 @@
 <resources>
     <!-- Android 12+ draws its own splash screen from these. -->
     <style name="Theme.Morpho" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
-        <item name="android:windowSplashScreenBackground">@android:color/white</item>
+        <item name="android:windowBackground">@color/morpho_window</item>
+        <item name="android:windowSplashScreenBackground">@color/morpho_window</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/morpho_icon_foreground</item>
     </style>
 </resources>

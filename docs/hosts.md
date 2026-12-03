@@ -169,6 +169,7 @@ Rules:
 - Android apps run **edge-to-edge** (required when targeting Android 15+). The host reads `WindowInsetsCompat` for system bars, display cutouts and the IME, and sends one `Insets` event in logical units.
 - iOS uses `safeAreaInsets` plus the keyboard frame from `keyboardWillChangeFrame`, including its animation duration and curve, so content can move up in sync with the keyboard.
 - Core exposes insets as environment values. `navigation_stack` and scroll containers respect the safe area by default; `.ignores_safe_area()` opts out (for full-screen images, maps).
+- As built (M1): `MorphoSurfaceView` sends system bars and cutouts through `nativeInsets` in pixels; `safe_area()` reads them in logical pixels. Until `navigation_stack` exists, the root view is the container that respects the safe area, and `.ignores_safe_area()` applies to it.
 
 ## 6. Lifecycle
 

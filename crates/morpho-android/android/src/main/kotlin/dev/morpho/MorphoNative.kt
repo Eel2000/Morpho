@@ -14,7 +14,7 @@ internal object MorphoNative {
      * Bumped whenever these signatures or their meaning change. Kotlin and Rust
      * must agree; a stale build stops with a clear message instead of a JNI crash.
      */
-    const val PROTOCOL_VERSION = 1
+    const val PROTOCOL_VERSION = 2
 
     /** Creates the app. Returns Rust's protocol version. */
     @JvmStatic external fun nativeCreate(density: Float): Int
@@ -27,6 +27,9 @@ internal object MorphoNative {
     @JvmStatic external fun nativeTouch(action: Int, x: Float, y: Float)
 
     @JvmStatic external fun nativeDensity(density: Float)
+
+    /** The system bars and display cutouts over the surface, in pixels. */
+    @JvmStatic external fun nativeInsets(left: Int, top: Int, right: Int, bottom: Int)
 
     /** See [Lifecycle]. */
     @JvmStatic external fun nativeLifecycle(state: Int)

@@ -110,4 +110,7 @@ modifier_methods! {
     fn background(color: Color) => Modifier::Background(color);
     fn border(width: f32, color: Color) => Modifier::Border { width, color };
     fn corner_radius(radius: f32) => Modifier::CornerRadius(radius);
+    /// On the root view: draw under the status bar, navigation bar and
+    /// cutouts. Read [`crate::env::safe_area`] to keep content clear of them.
+    fn ignores_safe_area() => Modifier::IgnoresSafeArea;
 }

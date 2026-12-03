@@ -124,6 +124,9 @@ pub enum Modifier {
     },
     /// Corner radius for this node's backgrounds and borders.
     CornerRadius(f32),
+    /// On the root view: lay out under the system bars and cutouts instead of
+    /// inside the safe area. No effect elsewhere yet (docs/hosts.md §5).
+    IgnoresSafeArea,
 }
 
 impl Modifier {

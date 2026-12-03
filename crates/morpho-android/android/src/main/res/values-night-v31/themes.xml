@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark mode on Android 12+: the system splash on a dark background. -->
+    <style name="Theme.Morpho" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/morpho_window</item>
+        <item name="android:windowSplashScreenBackground">@color/morpho_window</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/morpho_icon_foreground</item>
+    </style>
+</resources>

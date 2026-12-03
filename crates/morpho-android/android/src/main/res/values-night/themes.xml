@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark mode before Android 12: the dark launch screen. -->
+    <style name="Theme.Morpho" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/morpho_splash</item>
+    </style>
+</resources>

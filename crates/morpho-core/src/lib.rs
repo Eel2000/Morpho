@@ -10,6 +10,7 @@ extern crate self as morpho_core;
 pub mod app;
 pub mod demo;
 mod display_list;
+pub mod env;
 mod frame;
 mod geometry;
 pub mod layout;
@@ -25,6 +26,7 @@ pub use geometry::{Color, Rect, Size};
 /// Everything an app needs: `use morpho_core::prelude::*;`
 pub mod prelude {
     pub use crate::app::App;
+    pub use crate::env::safe_area;
     pub use crate::layout::{Align, Alignment, Arrangement, Insets};
     pub use crate::runtime::{remember, state, State};
     pub use crate::text::TextStyle;
