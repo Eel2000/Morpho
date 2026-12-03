@@ -2,6 +2,7 @@
 //!
 //! This crate must compile without Skia and without any platform crate.
 
+pub mod demo;
 mod display_list;
 mod frame;
 mod geometry;
