@@ -6,7 +6,7 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping, #10 edge-to-edge with safe-area insets and a dark-mode launch screen #11 `#[component]` generics, `Rc` / `Arc` pointer-first and the not-`PartialEq` report, #12 owners, `derived` and `rx!`, #13 MAUI-style sample with `image`, `text_align` and button styling (#8 to #13 squash-merged; #13 without its iOS check, whose job never got a macOS runner).
 
-Open: keyed rows with `for_each` (branch `feat/keyed-views`).
+Open: #14 keyed rows with `for_each` (branch `feat/keyed-views`).
 
 ## Done
 
