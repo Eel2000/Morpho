@@ -8,6 +8,7 @@
 
 mod component;
 mod for_each;
+mod keyed;
 mod lazy;
 mod leaf;
 mod modified;
@@ -26,6 +27,7 @@ use std::rc::Rc;
 pub use component::private as __private;
 pub use component::{component, component_with, not_skippable, Component, Handler, Props};
 pub use for_each::{for_each, ForEach, Row};
+pub use keyed::Keyed;
 pub(crate) use lazy::LazyHost;
 pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
 pub use leaf::{button, image, spacer, text, Button, Image, Spacer, Text};
@@ -36,7 +38,7 @@ pub use reactive::{IntoReactive, Reactive};
 pub use scroll::{scroll, Scroll};
 pub use seq::ViewSeq;
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
-pub use task::{TaskExt, WithTask};
+pub use task::{TaskExt, WithTask, WithTaskId};
 
 pub(crate) use component::apply_pending;
 

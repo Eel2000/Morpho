@@ -12,11 +12,13 @@
 
 mod derived;
 mod executor;
+mod keyed;
 mod state;
 
 pub use derived::{derived, Derived};
 pub(crate) use executor::{apply_sent, has_work, run_ready, spawn_unowned};
 pub use executor::{compute, set_wake_hook, sleep, spawn, Compute, Task};
+pub use keyed::key;
 pub use state::{State, StateSender};
 
 use std::any::Any;
@@ -45,6 +47,8 @@ struct ScopeEntry {
     owned: Vec<usize>,
     /// Tasks spawned while this scope ran; cancelled when it is dropped.
     tasks: Vec<Task>,
+    /// Values remembered inside `key(..)`, by key.
+    groups: keyed::Groups,
     /// Settled before ordinary scopes in `recompose` (`derived` values), so
     /// their readers see the new value in the same frame.
     eager: bool,
@@ -78,7 +82,11 @@ impl Inner {
     pub(crate) fn alloc(&mut self, value: Rc<dyn Any>) -> (usize, u32) {
         let (index, generation) = self.alloc_unowned(value);
         if let Some(&scope) = self.current.last() {
-            self.scopes[scope].owned.push(index);
+            let entry = &mut self.scopes[scope];
+            match entry.groups.active() {
+                Some(group) => group.owned.push(index),
+                None => entry.owned.push(index),
+            }
         }
         (index, generation)
     }
@@ -188,6 +196,7 @@ impl Scope {
                 cursor: 0,
                 owned: Vec::new(),
                 tasks: Vec::new(),
+                groups: keyed::Groups::default(),
                 eager,
                 invalid: false,
                 alive: true,
@@ -217,15 +226,21 @@ impl Scope {
 ///
 /// The first run calls `init`; later runs return a clone of the stored value.
 /// Identity is the call order inside the body, as in Compose: a `remember`
-/// inside a loop or a condition must run the same number of times each pass
-/// (keys for loops come later). Outside any scope, `init` runs every time.
+/// inside a loop or a condition must run the same number of times each pass;
+/// in loops whose items change, wrap each item in [`key`]. Outside any
+/// scope, `init` runs every time.
 pub fn remember<T: Clone + 'static>(init: impl FnOnce() -> T) -> T {
     let found = with_inner(|rt| {
         let scope = *rt.current.last()?;
         let entry = &mut rt.scopes[scope];
-        let index = entry.cursor;
-        entry.cursor += 1;
-        Some((scope, index, entry.memo.get(index).cloned()))
+        // Inside `key(..)`: the group's own call order.
+        let (cursor, memo) = match entry.groups.active() {
+            Some(group) => (&mut group.cursor, &group.memo),
+            None => (&mut entry.cursor, &entry.memo),
+        };
+        let index = *cursor;
+        *cursor += 1;
+        Some((scope, index, memo.get(index).cloned()))
     });
     match found {
         None => init(),
@@ -239,7 +254,11 @@ pub fn remember<T: Clone + 'static>(init: impl FnOnce() -> T) -> T {
             // `init` may create state, so the runtime is not borrowed here.
             let value = init();
             with_inner(|rt| {
-                let memo = &mut rt.scopes[scope].memo;
+                let entry = &mut rt.scopes[scope];
+                let memo = match entry.groups.active() {
+                    Some(group) => &mut group.memo,
+                    None => &mut entry.memo,
+                };
                 debug_assert_eq!(memo.len(), index, "remember: calls changed order");
                 memo.push(Rc::new(value.clone()));
             });
@@ -274,7 +293,9 @@ impl Drop for Scope {
             let tasks = std::mem::take(&mut scope.tasks);
             let values: Vec<_> = owned.into_iter().filter_map(|i| rt.free(i)).collect();
             let futures: Vec<_> = tasks.into_iter().filter_map(|t| t.cancel_in(rt)).collect();
-            (body, memo, values, futures)
+            let groups = scope_groups(rt, self.id);
+            let grouped = rt.release_groups(groups);
+            (body, memo, values, (futures, grouped))
         });
         // Dropped here, outside the borrow: a remembered value may be another
         // scope (a `derived`), whose drop uses the runtime; so may a future.
@@ -285,19 +306,27 @@ impl Drop for Scope {
     }
 }
 
+fn scope_groups(rt: &mut Inner, id: ScopeId) -> Vec<keyed::Group> {
+    rt.scopes[id].groups.take_all()
+}
+
 fn run_scope(id: ScopeId, body: &ScopeBody) {
     with_inner(|rt| {
         rt.clear_deps(id);
         rt.scopes[id].invalid = false;
         rt.scopes[id].cursor = 0;
+        rt.scopes[id].groups.begin_run();
         rt.current.push(id);
     });
     // The runtime is not borrowed while user code runs, so the body may read
     // and set state freely.
     (body.borrow_mut())();
-    with_inner(|rt| {
+    let leftovers = with_inner(|rt| {
         rt.current.pop();
+        rt.end_groups(id)
     });
+    // Keys this run did not use: dropped outside the borrow.
+    drop(leftovers);
 }
 
 /// Run every invalid scope once, in creation order (parents before children).

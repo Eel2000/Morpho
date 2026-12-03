@@ -13,7 +13,7 @@ use std::task::{Context, Poll, Wake, Waker};
 
 use super::with_inner;
 
-type LocalFuture = Pin<Box<dyn Future<Output = ()>>>;
+pub(crate) type LocalFuture = Pin<Box<dyn Future<Output = ()>>>;
 type Hook = Arc<dyn Fn() + Send + Sync>;
 
 /// Work queued for the UI thread from anywhere. One per UI thread.
@@ -181,7 +181,11 @@ pub fn spawn(future: impl Future<Output = ()> + 'static) -> Task {
     let task = spawn_unowned(future);
     with_inner(|rt| {
         if let Some(&scope) = rt.current.last() {
-            rt.scopes[scope].tasks.push(task);
+            let entry = &mut rt.scopes[scope];
+            match entry.groups.active() {
+                Some(group) => group.tasks.push(task),
+                None => entry.tasks.push(task),
+            }
         }
     });
     task
