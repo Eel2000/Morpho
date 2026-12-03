@@ -8,9 +8,42 @@ use std::rc::Rc;
 
 use crate::layout::{Alignment, Constraints, Insets, Modifier};
 use crate::text::TextSystem;
-use crate::tree::{Kind, NodeId};
+use crate::tree::{Axis, Kind, NodeId};
 use crate::view::{apply_pending, Cx, View};
 use crate::{env, runtime, Color, DisplayList, DrawCmd, Size};
+
+/// How far (logical pixels) a pointer moves before it is a drag, not a tap.
+const TOUCH_SLOP: f32 = 8.0;
+/// A fling's speed falls by `e` every this many seconds; it travels
+/// `velocity * FLING_TIME_CONSTANT` in all.
+const FLING_TIME_CONSTANT: f32 = 0.325;
+/// Below this speed (logical pixels per second) a release does not fling,
+/// and a fling stops.
+const FLING_STOP_SPEED: f32 = 50.0;
+/// Pixels per wheel line on the desktop.
+const WHEEL_LINE: f32 = 40.0;
+/// Only the last part of a drag sets the fling speed.
+const VELOCITY_WINDOW: f64 = 0.1;
+
+/// A pointer that is down.
+struct Pointer {
+    start: (f32, f32),
+    last: (f32, f32),
+    /// Scroll nodes under the start point, innermost first.
+    scrolls: Vec<NodeId>,
+    /// The scroll node this pointer drags, once it moved past the slop.
+    drag: Option<(NodeId, Axis)>,
+    /// (time, position along the drag axis), for the release speed.
+    samples: Vec<(f64, f32)>,
+}
+
+/// A scroll still moving after a fast release.
+struct Fling {
+    node: NodeId,
+    /// Logical pixels per second, in scroll offset terms.
+    velocity: f32,
+    time: f64,
+}
 
 pub struct App {
     cx: Cx,
@@ -24,6 +57,10 @@ pub struct App {
     needs_frame: Rc<Cell<bool>>,
     /// Node under the pointer when it went down, if it has a tap handler.
     pressed: Option<NodeId>,
+    pointer: Option<Pointer>,
+    fling: Option<Fling>,
+    /// Seconds since some fixed point; replaced in tests.
+    clock: Box<dyn Fn() -> f64>,
 }
 
 impl App {
@@ -50,6 +87,12 @@ impl App {
             background: Color::WHITE,
             needs_frame,
             pressed: None,
+            pointer: None,
+            fling: None,
+            clock: {
+                let start = std::time::Instant::now();
+                Box::new(move || start.elapsed().as_secs_f64())
+            },
         }
     }
 
@@ -100,10 +143,36 @@ impl App {
         {
             eprintln!("morpho layout: {error}");
         }
+        self.step_fling();
         let mut list = DisplayList::new();
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);
+        if self.fling.is_some() {
+            runtime::request_frame();
+        }
         list
+    }
+
+    /// Moves a flinging scroll by the time since the last frame, slowing it
+    /// down; stops at the content's end or once it is slow.
+    fn step_fling(&mut self) {
+        let Some(mut fling) = self.fling.take() else {
+            return;
+        };
+        if !self.cx.tree.contains(fling.node) {
+            return;
+        }
+        let now = (self.clock)();
+        let dt = (now - fling.time).max(0.0) as f32;
+        let decay = (-dt / FLING_TIME_CONSTANT).exp();
+        let want = fling.velocity * FLING_TIME_CONSTANT * (1.0 - decay);
+        let moved = self.cx.tree.scroll_by(fling.node, want);
+        fling.velocity *= decay;
+        fling.time = now;
+        let hit_end = (moved - want).abs() > 0.01;
+        if !hit_end && fling.velocity.abs() > FLING_STOP_SPEED {
+            self.fling = Some(fling);
+        }
     }
 
     /// Pads the root container by the safe area, unless the root view opts out.
@@ -130,13 +199,80 @@ impl App {
     }
 
     /// A finger or mouse button went down at (x, y), logical pixels.
+    ///
+    /// Touching a flinging scroll stops it, and that touch is not a tap.
     pub fn pointer_down(&mut self, x: f32, y: f32) {
-        self.pressed = self.tappable_at(x, y);
+        let stopped_fling = self.fling.take().is_some();
+        self.pressed = if stopped_fling {
+            None
+        } else {
+            self.tappable_at(x, y)
+        };
+        self.pointer = Some(Pointer {
+            start: (x, y),
+            last: (x, y),
+            scrolls: self.cx.tree.scrolls_at(self.root, x, y),
+            drag: None,
+            samples: Vec::new(),
+        });
+    }
+
+    /// The pointer moved while down. Past the touch slop it drags the
+    /// innermost scroll along the movement's main direction that can move,
+    /// and the pending tap is cancelled.
+    pub fn pointer_move(&mut self, x: f32, y: f32) {
+        let now = (self.clock)();
+        let Some(p) = &mut self.pointer else {
+            return;
+        };
+        if p.drag.is_none() {
+            let (dx, dy) = (x - p.start.0, y - p.start.1);
+            if dx.hypot(dy) < TOUCH_SLOP {
+                return;
+            }
+            let axis = if dy.abs() >= dx.abs() {
+                Axis::Vertical
+            } else {
+                Axis::Horizontal
+            };
+            let tree = &self.cx.tree;
+            let target = p
+                .scrolls
+                .iter()
+                .copied()
+                .find(|&s| tree.scroll_axis(s) == Some(axis) && tree.max_scroll(s) > 0.0);
+            let Some(node) = target else {
+                return;
+            };
+            p.drag = Some((node, axis));
+            p.last = (x, y);
+            self.pressed = None;
+        }
+        let Some((node, axis)) = p.drag else {
+            return;
+        };
+        let along = |(x, y): (f32, f32)| match axis {
+            Axis::Vertical => y,
+            Axis::Horizontal => x,
+        };
+        // Moving the finger down moves the content down: the offset shrinks.
+        let delta = along(p.last) - along((x, y));
+        p.last = (x, y);
+        p.samples.push((now, along((x, y))));
+        p.samples.retain(|(t, _)| now - t <= VELOCITY_WINDOW);
+        if self.cx.tree.scroll_by(node, delta) != 0.0 {
+            self.scrolled();
+        }
     }
 
     /// The pointer was released. A tap fires when it is released over the
-    /// same control it went down on.
+    /// same control it went down on and did not drag; a fast drag flings.
     pub fn pointer_up(&mut self, x: f32, y: f32) {
+        if let Some(p) = self.pointer.take() {
+            if let Some((node, _)) = p.drag {
+                self.start_fling(node, &p.samples);
+            }
+        }
         let Some(pressed) = self.pressed.take() else {
             return;
         };
@@ -148,9 +284,69 @@ impl App {
         }
     }
 
-    /// The system took the pointer (a scroll, a gesture elsewhere).
+    /// The system took the pointer (a gesture elsewhere). A drag stops where
+    /// it is.
     pub fn pointer_cancel(&mut self) {
         self.pressed = None;
+        self.pointer = None;
+    }
+
+    /// A mouse wheel or touchpad turned over (x, y). `lines` are wheel
+    /// notches (positive = up / left, as winit reports them); `pixels` are
+    /// logical pixels from a touchpad, same signs.
+    pub fn wheel(&mut self, x: f32, y: f32, lines: (f32, f32), pixels: (f32, f32)) {
+        let dx = -(lines.0 * WHEEL_LINE + pixels.0);
+        let dy = -(lines.1 * WHEEL_LINE + pixels.1);
+        self.fling = None;
+        let scrolls = self.cx.tree.scrolls_at(self.root, x, y);
+        let mut moved = false;
+        for (axis, delta) in [(Axis::Vertical, dy), (Axis::Horizontal, dx)] {
+            if delta == 0.0 {
+                continue;
+            }
+            let tree = &mut self.cx.tree;
+            if let Some(&node) = scrolls
+                .iter()
+                .find(|&&s| tree.scroll_axis(s) == Some(axis) && tree.max_scroll(s) > 0.0)
+            {
+                moved |= tree.scroll_by(node, delta) != 0.0;
+            }
+        }
+        if moved {
+            self.scrolled();
+        }
+    }
+
+    /// The release speed from the last samples, in scroll offset terms.
+    fn start_fling(&mut self, node: NodeId, samples: &[(f64, f32)]) {
+        let (Some(first), Some(last)) = (samples.first(), samples.last()) else {
+            return;
+        };
+        let dt = (last.0 - first.0) as f32;
+        if dt <= 0.0 {
+            return;
+        }
+        let velocity = -(last.1 - first.1) / dt;
+        if velocity.abs() > FLING_STOP_SPEED {
+            self.fling = Some(Fling {
+                node,
+                velocity,
+                time: (self.clock)(),
+            });
+            self.scrolled();
+        }
+    }
+
+    /// A scroll offset changed: only a repaint is needed.
+    fn scrolled(&mut self) {
+        self.needs_frame.set(true);
+        runtime::request_frame();
+    }
+
+    /// Replaces the clock that times drags and flings (tests).
+    #[cfg(test)]
+    pub(crate) fn set_clock(&mut self, clock: impl Fn() -> f64 + 'static) {
+        self.clock = Box::new(clock);
     }
 }
 

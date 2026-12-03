@@ -55,6 +55,12 @@ pub enum Kind {
     /// Empty, weighted child (`weight` 1 by default).
     Spacer,
     Leaf(Box<dyn Measure>),
+    /// A viewport onto one child that may be longer than it along `axis`.
+    /// The child is measured with unbounded space on that axis and drawn
+    /// shifted by the scroll offset, clipped to the viewport.
+    Scroll {
+        axis: Axis,
+    },
 }
 
 /// What a node draws inside its content box, after its backgrounds and
@@ -97,6 +103,10 @@ struct Node {
     /// pass place each drawing modifier on the exact box it wraps.
     layer_boxes: Vec<(Size, (f32, f32))>,
     content: Option<Content>,
+    /// `Kind::Scroll` only: how far the content is scrolled, and how far it
+    /// can be (content length minus viewport length, from the last layout).
+    scroll: f32,
+    max_scroll: f32,
     /// This node's own size could change.
     dirty: bool,
     /// A descendant is dirty, so the measure body must run again.
@@ -152,6 +162,8 @@ impl Tree {
             },
             layer_boxes: Vec::new(),
             content: None,
+            scroll: 0.0,
+            max_scroll: 0.0,
             dirty: true,
             child_dirty: false,
             measured_pass: 0,
@@ -238,6 +250,50 @@ impl Tree {
             self.node_mut(child).parent = Some(parent);
         }
         self.invalidate(parent);
+    }
+
+    /// Where a node's children are placed from, relative to its outer origin:
+    /// its content origin, moved back by the scroll offset in a scroll node.
+    pub(crate) fn child_origin(&self, id: NodeId) -> (f32, f32) {
+        let n = self.node(id);
+        let (x, y) = n.layout.content_offset;
+        match n.kind {
+            Kind::Scroll {
+                axis: Axis::Vertical,
+            } => (x, y - n.scroll),
+            Kind::Scroll {
+                axis: Axis::Horizontal,
+            } => (x - n.scroll, y),
+            _ => (x, y),
+        }
+    }
+
+    /// The scroll axis of a `Kind::Scroll` node.
+    pub fn scroll_axis(&self, id: NodeId) -> Option<Axis> {
+        match self.node(id).kind {
+            Kind::Scroll { axis } => Some(axis),
+            _ => None,
+        }
+    }
+
+    /// How far a scroll node is scrolled, logical pixels.
+    pub fn scroll_offset(&self, id: NodeId) -> f32 {
+        self.node(id).scroll
+    }
+
+    /// How far a scroll node can scroll, from its last layout.
+    pub fn max_scroll(&self, id: NodeId) -> f32 {
+        self.node(id).max_scroll
+    }
+
+    /// Scrolls by `delta` (positive moves the content back, showing what
+    /// comes after), clamped to the content. Returns the distance actually
+    /// moved. Only painting changes, so no layout is needed.
+    pub fn scroll_by(&mut self, id: NodeId, delta: f32) -> f32 {
+        let n = self.node_mut(id);
+        let old = n.scroll;
+        n.scroll = (old + delta).clamp(0.0, n.max_scroll);
+        n.scroll - old
     }
 
     /// Adds a modifier in DSL order: it wraps everything added before it.
@@ -359,10 +415,10 @@ impl Tree {
         let (mut x, mut y) = (0.0, 0.0);
         let mut cur = id;
         while let Some(parent) = self.node(cur).parent {
-            let p = self.node(parent);
+            let (ox, oy) = self.child_origin(parent);
             let pos = self.node(cur).layout.position;
-            x += pos.0 + p.layout.content_offset.0;
-            y += pos.1 + p.layout.content_offset.1;
+            x += pos.0 + ox;
+            y += pos.1 + oy;
             cur = parent;
         }
         let size = self.node(id).layout.size;

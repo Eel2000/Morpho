@@ -17,7 +17,7 @@ use morpho_skia::Renderer;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, MouseButton, WindowEvent},
+    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     window::{Window, WindowId},
 };
@@ -73,6 +73,8 @@ impl Host {
             *dst = u32::from_le_bytes([px[0], px[1], px[2], 0]);
         }
         buffer.present().expect("present");
+        // A fling keeps asking for frames until it stops.
+        self.request_redraw_if_needed();
     }
 }
 
@@ -105,6 +107,23 @@ impl ApplicationHandler for Host {
             WindowEvent::CursorMoved { position, .. } => {
                 let scale = self.scale();
                 self.cursor = (position.x as f32 / scale, position.y as f32 / scale);
+                let (x, y) = self.cursor;
+                self.ui.pointer_move(x, y);
+                self.request_redraw_if_needed();
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (x, y) = self.cursor;
+                match delta {
+                    MouseScrollDelta::LineDelta(dx, dy) => {
+                        self.ui.wheel(x, y, (dx, dy), (0.0, 0.0))
+                    }
+                    MouseScrollDelta::PixelDelta(p) => {
+                        let scale = self.scale() as f64;
+                        let (dx, dy) = ((p.x / scale) as f32, (p.y / scale) as f32);
+                        self.ui.wheel(x, y, (0.0, 0.0), (dx, dy));
+                    }
+                }
+                self.request_redraw_if_needed();
             }
             WindowEvent::MouseInput {
                 state,

@@ -12,6 +12,7 @@ mod leaf;
 mod modified;
 mod option;
 mod reactive;
+mod scroll;
 mod seq;
 mod stack;
 
@@ -28,6 +29,7 @@ pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
 pub use option::OptionState;
 pub use reactive::{IntoReactive, Reactive};
+pub use scroll::{scroll, Scroll};
 pub use seq::ViewSeq;
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
 

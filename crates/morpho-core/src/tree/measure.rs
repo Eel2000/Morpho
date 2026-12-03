@@ -208,7 +208,52 @@ impl Tree {
                 let a = *alignment;
                 self.measure_zstack(id, a, c)
             }
+            Kind::Scroll { axis } => {
+                let axis = *axis;
+                self.measure_scroll(id, axis, c)
+            }
         }
+    }
+
+    /// The viewport takes all the space it is given (its content's size on an
+    /// unbounded axis); the content gets unbounded space along the scroll
+    /// axis.
+    fn measure_scroll(&mut self, id: NodeId, axis: Axis, c: Constraints) -> Size {
+        let vertical = axis == Axis::Vertical;
+        let inner = if vertical {
+            Constraints::new(c.min_w, c.max_w, 0.0, f32::INFINITY)
+        } else {
+            Constraints::new(0.0, f32::INFINITY, c.min_h, c.max_h)
+        };
+        let children = self.node(id).children.clone();
+        let mut content = Size::default();
+        for &ch in &children {
+            let s = self.measure_outer(ch, inner);
+            self.node_mut(ch).layout.position = (0.0, 0.0);
+            content = Size::new(content.width.max(s.width), content.height.max(s.height));
+        }
+        let result = c.constrain(Size::new(
+            if c.has_bounded_width() {
+                c.max_w
+            } else {
+                content.width
+            },
+            if c.has_bounded_height() {
+                c.max_h
+            } else {
+                content.height
+            },
+        ));
+        let max = if vertical {
+            content.height - result.height
+        } else {
+            content.width - result.width
+        }
+        .max(0.0);
+        let n = self.node_mut(id);
+        n.max_scroll = max;
+        n.scroll = n.scroll.min(max);
+        result
     }
 
     fn measure_stack(&mut self, id: NodeId, axis: Axis, props: StackProps, c: Constraints) -> Size {
