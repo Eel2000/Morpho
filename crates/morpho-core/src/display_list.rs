@@ -1,3 +1,4 @@
+use crate::image::ImageData;
 use crate::text::TextStyle;
 use crate::{Color, Rect};
 
@@ -27,6 +28,11 @@ pub enum DrawCmd {
         text: String,
         rect: Rect,
         style: TextStyle,
+    },
+    /// An image scaled into `rect` (already fitted to its aspect ratio).
+    Image {
+        image: ImageData,
+        rect: Rect,
     },
 }
 

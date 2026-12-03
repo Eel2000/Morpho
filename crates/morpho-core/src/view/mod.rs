@@ -20,7 +20,7 @@ use std::rc::Rc;
 #[doc(hidden)]
 pub use component::private as __private;
 pub use component::{component, component_with, not_skippable, Component, Handler, Props};
-pub use leaf::{button, spacer, text, Button, Spacer, Text};
+pub use leaf::{button, image, spacer, text, Button, Image, Spacer, Text};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
 pub use reactive::{IntoReactive, Reactive};

@@ -33,10 +33,14 @@ impl<V: View> View for Modified<V> {
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx) {
         self.view.rebuild(&prev.view, &mut state.inner, cx);
         let node = V::node(&state.inner);
+        let current = cx.tree.modifiers(node);
         if node != state.node {
             // The view replaced its node (a branch changed): start again on the new one.
             state.node = node;
-            state.base = cx.tree.modifiers(node).to_vec();
+            state.base = current.to_vec();
+        } else if current != [&state.base[..], &prev.modifiers].concat() {
+            // The view set new modifiers of its own (a button's colour).
+            state.base = current.to_vec();
         } else if self.modifiers == prev.modifiers {
             return;
         }

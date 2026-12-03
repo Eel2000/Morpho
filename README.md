@@ -1,4 +1,4 @@
-<p align="center">
+﻿<p align="center">
   <img src="assets/logo-wordmark.svg" alt="Morpho" width="320">
 </p>
 
@@ -49,11 +49,17 @@ fn counter() -> impl View {
 
 ## Try it on a phone
 
-The sample app is the counter from [docs/dsl.md](docs/dsl.md), in [examples/counter](examples/counter/src/lib.rs). The same source runs on Android and in a desktop window (`cargo run -p counter`).
+The sample app, laid out like the default .NET MAUI app page, is in [examples/counter](examples/counter/src/lib.rs). The same source runs on Android and in a desktop window (`cargo run -p counter`).
 
-| Counter on an Android phone | M0 on the iOS simulator | M0 on the Android emulator |
+| Sample on an Android phone | M0 on the iOS simulator | M0 on the Android emulator |
 |---|---|---|
-| <img src="docs/demo/images/android-counter-phone.png" width="240" alt="The Morpho counter sample on a Samsung Galaxy A15, showing Taps: 15, a Tap button and a party popper emoji with Ten!"> | <img src="docs/demo/images/ios-m0-simulator.png" width="240" alt="Morpho M0 demo on the iOS simulator"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
+| <img src="docs/demo/images/android-maui-style-sample.png" width="240" alt="The Morpho sample on a Samsung Galaxy Note20: a Home title, the Morpho gear logo, Hello, World!, Welcome to Morpho, and a purple Click me button"> | <img src="docs/demo/images/ios-m0-simulator.png" width="240" alt="Morpho M0 demo on the iOS simulator"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
+
+### Desktop (planned, upcoming)
+
+Desktop support is planned and has not shipped yet. Today the desktop window is a preview host for development. The sample runs there unchanged, laid out like the default .NET MAUI app page:
+
+<img src="docs/demo/images/desktop-windows-sample.png" width="640" alt="The Morpho sample in a Windows desktop window: a Home title, the Morpho gear logo, Hello, World!, Welcome to Morpho, and a full-width purple Click me button">
 
 `run` builds the app, starts an emulator or simulator if none is running, installs the app and launches it. `build` only builds it. Both work from Windows, macOS or Linux (iOS needs a Mac).
 
@@ -110,4 +116,4 @@ Morpho is at the stage where feedback on the design matters most. If something i
 
 ## License
 
-The Morpho core is released under the [MIT License](LICENSE). Paid developer tools and support are planned separately (see [docs/dsl.md](docs/dsl.md) §18).
+The Morpho core is released under the [MIT License](LICENSE). Paid developer tools and support are planned separately (see [docs/dsl.md](docs/dsl.md) Â§18).

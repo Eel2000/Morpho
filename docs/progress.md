@@ -1,4 +1,4 @@
-# Implementation progress
+﻿# Implementation progress
 
 Where the code stands and how to pick it up on another machine. Design lives in the other docs; this file tracks the build.
 
@@ -6,7 +6,7 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping, #10 edge-to-edge with safe-area insets and a dark-mode launch screen #11 `#[component]` generics, `Rc` / `Arc` pointer-first and the not-`PartialEq` report, #12 owners, `derived` and `rx!` (#8 to #12 squash-merged).
 
-Open: none.
+Open: MAUI-style sample with `image`, `text_align` and button styling (branch `feat/maui-style-sample`).
 
 ## Done
 
@@ -19,16 +19,17 @@ Open: none.
 - **Layout:** `Constraints`, modifiers (padding, size, fill_max, offset, weight, align, match_parent_size), `vstack` / `hstack` / `zstack` / `spacer`, arrangements, relayout boundaries, single-measure rule.
 - **Counter sample (`examples/counter`):** runs on an Android phone and in a desktop window from one source. `cargo xtask android run` (the default `--app` is `counter`), `cargo run -p counter`.
   - **Views** (`morpho_core::view`): the `View` trait with build / rebuild / teardown and `node()`, tuples of children, `Option<V>` branches, `text`, `button`, `spacer`, stacks, and `ViewExt` modifiers that chain into one flat list.
-  - **Components:** `#[component] fn name(params) -> impl View` (crate `morpho-macros`, re-exported by `morpho_core::prelude`) makes a recomposition scope whose parameters are props. When a parent rebuilds and every parameter is `PartialEq` and equal, the child's body is skipped; other parameters count as changed every time. `impl Fn(..)` parameters are callbacks kept in a `Handler` slot: a new closure is not a change, and calls go to the latest one. Parameters must be owned and `Clone`. `Rc` / `Arc` parameters compare by pointer first, then by value. Generic functions work (type parameters need `'static`; a parameter of a generic type is compared when the declared bounds make it `PartialEq`). Debug builds report each parameter that is not `PartialEq` once on stderr and in `morpho_core::view::not_skippable()` (the "debug lint" of architecture.md §4). `component(|| ..)` is still there for inline scopes (always re-runs with its parent). `remember` and `state` keep values by call order.
+  - **Components:** `#[component] fn name(params) -> impl View` (crate `morpho-macros`, re-exported by `morpho_core::prelude`) makes a recomposition scope whose parameters are props. When a parent rebuilds and every parameter is `PartialEq` and equal, the child's body is skipped; other parameters count as changed every time. `impl Fn(..)` parameters are callbacks kept in a `Handler` slot: a new closure is not a change, and calls go to the latest one. Parameters must be owned and `Clone`. `Rc` / `Arc` parameters compare by pointer first, then by value. Generic functions work (type parameters need `'static`; a parameter of a generic type is compared when the declared bounds make it `PartialEq`). Debug builds report each parameter that is not `PartialEq` once on stderr and in `morpho_core::view::not_skippable()` (the "debug lint" of architecture.md Â§4). `component(|| ..)` is still there for inline scopes (always re-runs with its parent). `remember` and `state` keep values by call order.
   - **Drawing:** `background`, `border` and `corner_radius` modifiers drawn on the exact box of the layer they wrap; text measured and drawn through the `TextSystem` trait (Skia paragraph layout in `morpho-skia`); display lists in logical pixels, scaled to device pixels by the renderer.
   - **Input:** `App` hit-tests taps (down and up on the same control). The Android host feeds touch events and density; the desktop host feeds the mouse and scale factor.
+  - **MAUI-style page:** the sample is laid out like the default .NET MAUI app (title, logo, headline, subheadline, full-width "Click me" counting clicks). It brought `image(ImageData)` (PNG bytes, aspect-fit, decoded and cached by Skia), `text_align` and `button(..).background(..).corner_radius(..)`. The logo PNG comes from `cargo run -p morpho-skia --example render_logo`.
   - **Hosts:** `morpho_android::main!(app)` and `morpho_desktop::run(app)`. The iOS host still shows the M0 scene.
-- **Thin Kotlin host (Android, [hosts.md](hosts.md) §3, §4, §8, §12):** replaces `NativeActivity` / `android-activity`.
+- **Thin Kotlin host (Android, [hosts.md](hosts.md) Â§3, Â§4, Â§8, Â§12):** replaces `NativeActivity` / `android-activity`.
   - Kotlin module `dev.morpho` in `crates/morpho-android/android/`: `MorphoActivity` (loads the library named by the `dev.morpho.lib_name` meta-data, checks the JNI protocol version, forwards density and lifecycle) and `MorphoSurfaceView` (surface callbacks and touches). No `MorphoInputView` yet (M2).
   - Default branding in the module's `res/`: the Morpho logo as an adaptive launcher icon (`@mipmap/morpho_icon`), the Android 12+ splash icon, and a centred-logo launch screen before 12 (`@style/Theme.Morpho`). Apps replace them with their own `android:icon` / theme.
   - Rust side: `main!(app)` generates the `Java_dev_morpho_MorphoNative_*` exports. Frames come from `AChoreographer`, posted only when state changes or the surface, density or lifecycle needs a redraw (`App::on_frame_request`). CPU raster into the `ANativeWindow`, as before. Panics are written to Logcat (tag `Morpho`) before the abort.
-- **Safe area and edge-to-edge ([hosts.md](hosts.md) §5):** `MorphoActivity` draws edge to edge on every API level (transparent bars, cutouts included, dark bar icons while app content is light) and `MorphoSurfaceView` sends the system-bar and cutout insets in pixels (`nativeInsets`, JNI protocol 2). Core keeps them as the environment value `safe_area()` (reactive, logical pixels); `App::set_safe_area` lays the root view out inside them unless it uses `.ignores_safe_area()`. The launch screen and window background follow dark mode (`@color/morpho_window`, `values-night`). Checked on the Galaxy Note20: portrait and landscape (the 92 px camera cutout moves to the left edge and the content shifts clear of it), taps in both, and dark mode switched on with the app running.
-- **Two Android build paths ([hosts.md](hosts.md) §12):**
+- **Safe area and edge-to-edge ([hosts.md](hosts.md) Â§5):** `MorphoActivity` draws edge to edge on every API level (transparent bars, cutouts included, dark bar icons while app content is light) and `MorphoSurfaceView` sends the system-bar and cutout insets in pixels (`nativeInsets`, JNI protocol 2). Core keeps them as the environment value `safe_area()` (reactive, logical pixels); `App::set_safe_area` lays the root view out inside them unless it uses `.ignores_safe_area()`. The launch screen and window background follow dark mode (`@color/morpho_window`, `values-night`). Checked on the Galaxy Note20: portrait and landscape (the 92 px camera cutout moves to the left edge and the content shifts clear of it), taps in both, and dark mode switched on with the app running.
+- **Two Android build paths ([hosts.md](hosts.md) Â§12):**
   - **Fast path, no Gradle** (`cargo xtask android build|run`, the daily loop): cargo-ndk builds the library; kotlinc 2.5.0 (from `KOTLINC_HOME`, `PATH`, or downloaded once into `~/.morpho` and checked by SHA-256) and d8 compile the host with the Kotlin stdlib into a DEX cached in `~/.morpho/host/<hash>` until the host sources change; aapt2, zipalign and apksigner make a debuggable APK from `xtask/templates/AndroidManifest.xml`.
   - **Hot-swap:** when the device already has the same manifest, host and resources (fingerprint in `target/android/<app>/installed-<serial>.txt`), `run` pushes only `lib<app>.so` into the app's `files/morpho/` with `run-as` and restarts it, about 3 s from build end on the Galaxy A15. A debuggable `MorphoActivity` loads that copy when it is newer than the install; a full install clears it. `--full` forces a reinstall.
   - **Gradle** (`examples/counter/android`, Gradle 9.9.3 wrapper, AGP 9.5.3 with built-in Kotlin): `cargo xtask android release` (an AAB, R8-shrunk), Android Studio, and apps whose Gradle project adds dependencies or `java` / `kotlin` / `res` / `assets` under `app/src/main` (then `build` / `run` use it and say why). `settings.gradle.kts` finds morpho-android through `cargo metadata`; a `cargoBuild` task runs cargo-ndk into a generated jniLibs folder.
@@ -39,7 +40,7 @@ Open: none.
    - Install the Gradle release AAB on the phone once (`bundletool`, a download) to confirm R8 keeps the JNI bridge, `nativeInsets` included.
    - Watch the dark launch screen on a slower start: on the Note20 (Android 13) the first frame comes before a screenshot can catch the splash. The APK resolves `@color/morpho_window` to `#121212` under `night` and the `night-v31` theme uses it (checked with `aapt2 dump resources`).
    - Keyboard (IME) insets come with text input (M2); bar icon colours with theming.
-1. **iOS host in Rust (`objc2`)**, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) §3, §4, §12). Needs the Mac.
+1. **iOS host in Rust (`objc2`)**, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) Â§3, Â§4, Â§12). Needs the Mac.
    - `morpho-ios` defines `MorphoViewController`, `MorphoView` (backed by a `CAMetalLayer`, CPU raster copied in until the Metal backend lands) and later the `UITextInput` view, as `objc2` classes. No Swift or Objective-C glue to keep in sync.
    - The Swift template shrinks to an `AppDelegate` / `SceneDelegate` whose only job is to call `morpho_start(windowScene)`. Apps can still add SDKs in Swift. `ios/main.swift` and `morpho_render_bgra` go away.
    - `morpho_ios::main!(app)` generates `morpho_start`, so app code is the same as on Android.
@@ -48,7 +49,8 @@ Open: none.
    - `cargo xtask ios run` builds and launches `examples/counter` on the simulator. Then test on an iPhone.
 2. Remaining reactive items: `rx!` on more properties (modifiers such as `offset`, future `progress_value`), keyed state for loops (`key(..)`), tasks owned by components (`.task`, `spawn`), `StateSender` for other threads.
 3. Layout leftovers: intrinsics, pixel snapping, scroll containers, `layout(children, policy)`.
-4. `image`, pressed state for buttons, gestures beyond taps.
+4. Pressed state for buttons, gestures beyond taps, `image` from files and other formats than PNG.
+5. **Desktop as a supported target (planned, upcoming).** Today `morpho-desktop` is a preview host. Screenshot of the sample on Windows: `docs/demo/images/desktop-windows-sample.png` (also in the README).
 
 ## Resume on another machine
 

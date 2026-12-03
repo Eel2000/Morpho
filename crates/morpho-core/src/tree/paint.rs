@@ -64,12 +64,21 @@ impl Tree {
         }
 
         let content_box = boxes[0];
-        if let Some(Content::Text { text, style }) = &node.content {
-            list.push(DrawCmd::Text {
-                text: text.clone(),
-                rect: content_box,
-                style: *style,
-            });
+        match &node.content {
+            Some(Content::Text { text, style }) => {
+                list.push(DrawCmd::Text {
+                    text: text.clone(),
+                    rect: content_box,
+                    style: *style,
+                });
+            }
+            Some(Content::Image(image)) => {
+                list.push(DrawCmd::Image {
+                    image: image.clone(),
+                    rect: fit(content_box, image.width() as f32, image.height() as f32),
+                });
+            }
+            None => {}
         }
 
         // Children are positioned inside the content origin.
@@ -119,4 +128,16 @@ impl Tree {
         }
         (frame.contains(x, y) && accept(id)).then_some(id)
     }
+}
+
+/// The largest rectangle with the aspect ratio `w : h` inside `area`, centred.
+fn fit(area: Rect, w: f32, h: f32) -> Rect {
+    let scale = (area.width / w).min(area.height / h);
+    let (fw, fh) = (w * scale, h * scale);
+    Rect::new(
+        area.x + (area.width - fw) / 2.0,
+        area.y + (area.height - fh) / 2.0,
+        fw,
+        fh,
+    )
 }
