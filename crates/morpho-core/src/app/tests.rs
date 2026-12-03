@@ -1344,3 +1344,81 @@ fn task_id_restarts_when_the_id_changes() {
     assert_eq!(drawn[0].0, "2 1");
     assert_eq!((started.get(), dropped.get()), (2, 1), "new id: restarted");
 }
+
+// `layout(children, policy)`, `flow` and pixel snapping.
+
+#[test]
+fn flow_wraps_views_and_follows_new_children() {
+    let mut app = app(component(|| {
+        let tags = state(vec!["alpha", "beta", "gamma"]);
+        vstack((
+            flow(
+                tags.get()
+                    .into_iter()
+                    .map(|t| key(t, move || text(t).padding(4.0)))
+                    .collect::<Vec<_>>(),
+            )
+            .spacing(6.0)
+            .line_spacing(6.0)
+            .width(120.0),
+            button("more", move || tags.update(|v| v.push("delta"))),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    let (a, b, g) = (
+        find(&drawn, "alpha"),
+        find(&drawn, "beta"),
+        find(&drawn, "gamma"),
+    );
+    assert_eq!(a.y, b.y, "alpha and beta share a line");
+    assert!(g.y > a.y, "gamma wraps");
+    assert_eq!(g.x, a.x);
+    tap(&mut app, find(&drawn, "more"));
+    let drawn = texts(&app.frame());
+    let (g2, d) = (find(&drawn, "gamma"), find(&drawn, "delta"));
+    assert_eq!(d.y, g2.y, "delta joins gamma's line");
+    assert!(d.x > g2.x);
+}
+
+#[test]
+fn edges_are_snapped_to_device_pixels() {
+    let mut app = app(component(|| {
+        vstack((
+            vstack(spacer()).size(50.3, 10.3),
+            vstack(spacer()).size(50.3, 10.3).background(Color::BLACK),
+        ))
+    }));
+    app.set_scale(2.625); // a common Android density
+    let list = app.frame();
+    let rect = list
+        .commands()
+        .iter()
+        .find_map(|c| match c {
+            DrawCmd::FillRect { rect, color } if *color == Color::BLACK => Some(*rect),
+            _ => None,
+        })
+        .expect("the black spacer is drawn");
+    for edge in [rect.y, rect.y + rect.height, rect.x, rect.x + rect.width] {
+        let device = edge * 2.625;
+        assert!(
+            (device - device.round()).abs() < 1e-3,
+            "{edge} is on a pixel"
+        );
+    }
+    assert!((rect.y - 10.3).abs() <= 0.5 / 2.625 + 1e-4);
+}
+
+#[test]
+fn snapping_keeps_text_width() {
+    let mut list = DisplayList::new();
+    list.push(DrawCmd::Text {
+        text: "a".into(),
+        rect: Rect::new(1.3, 2.2, 50.3, 10.0),
+        style: Default::default(),
+    });
+    list.snap_to_pixels(2.0);
+    let DrawCmd::Text { rect, .. } = &list.commands()[0] else {
+        unreachable!()
+    };
+    assert_eq!(*rect, Rect::new(1.5, 2.0, 50.3, 10.0));
+}

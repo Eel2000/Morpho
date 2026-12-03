@@ -4,6 +4,7 @@
 //! `docs/architecture.md` Â§7: constraints down, sizes up, one measurement per
 //! node per pass, with cached results and relayout boundaries.
 
+mod custom;
 mod measure;
 mod paint;
 #[cfg(test)]
@@ -17,6 +18,7 @@ use crate::layout::{Align, Alignment, Arrangement, Constraints, Modifier};
 use crate::text::TextStyle;
 use crate::{Rect, Size};
 
+pub use custom::{Flow, LayoutChildren, LayoutPolicy};
 pub use measure::{Axis, LayoutError};
 
 /// Handle to a node. Stale handles (removed nodes) are detected.
@@ -69,6 +71,8 @@ pub enum Kind {
     /// Shared with the lazy view, which reads the offsets to decide what to
     /// build.
     Lazy(Rc<RefCell<LazyLayout>>),
+    /// Children measured and placed by a [`LayoutPolicy`].
+    Custom(std::rc::Rc<dyn LayoutPolicy>),
 }
 
 /// Layout data of a [`Kind::Lazy`] node.
