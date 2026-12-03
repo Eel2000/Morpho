@@ -1,5 +1,6 @@
 //! `vstack`, `hstack` and `zstack`.
 
+use super::seq::{build_children, rebuild_children};
 use super::{Cx, View, ViewSeq};
 use crate::layout::{Align, Alignment, Arrangement};
 use crate::tree::{Kind, NodeId, StackProps};
@@ -45,7 +46,7 @@ macro_rules! linear_stack {
 
             fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
                 let id = cx.tree.insert(Kind::$kind(self.props));
-                let children = self.children.build(id, cx);
+                let children = build_children(&self.children, id, cx);
                 (id, (id, children))
             }
 
@@ -53,7 +54,7 @@ macro_rules! linear_stack {
                 if self.props != prev.props {
                     cx.tree.set_kind(state.0, Kind::$kind(self.props));
                 }
-                self.children.rebuild(&prev.children, &mut state.1, cx);
+                rebuild_children(&self.children, &prev.children, &mut state.1, state.0, cx);
             }
 
             fn teardown(&self, state: Self::State, cx: &mut Cx) {
@@ -99,7 +100,7 @@ impl<S: ViewSeq> View for ZStack<S> {
         let id = cx.tree.insert(Kind::ZStack {
             alignment: self.alignment,
         });
-        let children = self.children.build(id, cx);
+        let children = build_children(&self.children, id, cx);
         (id, (id, children))
     }
 
@@ -112,7 +113,7 @@ impl<S: ViewSeq> View for ZStack<S> {
                 },
             );
         }
-        self.children.rebuild(&prev.children, &mut state.1, cx);
+        rebuild_children(&self.children, &prev.children, &mut state.1, state.0, cx);
     }
 
     fn teardown(&self, state: Self::State, cx: &mut Cx) {

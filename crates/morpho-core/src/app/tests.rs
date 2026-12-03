@@ -426,3 +426,144 @@ fn a_removed_component_frees_its_state() {
     assert_eq!(drawn.len(), 1, "the child is gone");
     assert!(!inner.is_alive(), "and its state with it");
 }
+
+// Keyed rows: `for_each(items, key, row)`.
+
+/// A row with its own tap count, to see whether state follows the key.
+fn tally(name: &'static str) -> impl View {
+    count_run();
+    let taps = state(0);
+    button(format!("{name} {}", taps.get()), move || {
+        taps.update(|t| *t += 1)
+    })
+}
+
+/// A header, the rows, and buttons that reverse, drop the first item or
+/// rename "b".
+fn rows(items: Vec<&'static str>) -> impl View {
+    component(move || {
+        let items = state(items.clone());
+        vstack((
+            text("Rows"),
+            for_each(items.get(), |s| s.to_string(), tally),
+            button("reverse", move || items.update(|v| v.reverse())),
+            button("drop", move || {
+                items.update(|v| {
+                    v.remove(0);
+                })
+            }),
+            button("rename", move || {
+                items.update(|v| v.iter_mut().filter(|s| **s == "b").for_each(|s| *s = "B"))
+            }),
+        ))
+        .spacing(4.0)
+    })
+}
+
+fn find(drawn: &[(String, Rect)], label: &str) -> Rect {
+    drawn
+        .iter()
+        .find(|(t, _)| t == label)
+        .unwrap_or_else(|| panic!("{label} is drawn"))
+        .1
+}
+
+fn labels(app: &mut App) -> Vec<String> {
+    texts(&app.frame()).into_iter().map(|(t, _)| t).collect()
+}
+
+#[test]
+fn for_each_draws_one_row_per_item_between_its_siblings() {
+    let mut app = app(rows(vec!["a", "b", "c"]));
+    let drawn = texts(&app.frame());
+    let order: Vec<_> = drawn.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(
+        order,
+        ["Rows", "a 0", "b 0", "c 0", "reverse", "drop", "rename"]
+    );
+    // Rows are children of the stack, so its spacing applies between them.
+    let (a, b) = (find(&drawn, "a 0"), find(&drawn, "b 0"));
+    let (reverse, drop) = (find(&drawn, "reverse"), find(&drawn, "drop"));
+    assert_eq!(b.y - a.y, drop.y - reverse.y);
+}
+
+#[test]
+fn rows_keep_their_state_when_items_move() {
+    let mut app = app(rows(vec!["a", "b", "c"]));
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "b 0"));
+    tap(&mut app, find(&drawn, "a 0"));
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "b 1"));
+    let drawn = texts(&app.frame());
+    assert_eq!(&labels_of(&drawn)[1..4], ["a 1", "b 2", "c 0"]);
+
+    let runs_before = runs();
+    tap(&mut app, find(&drawn, "reverse"));
+    let after = labels(&mut app);
+    assert_eq!(
+        &after[1..4],
+        ["c 0", "b 2", "a 1"],
+        "the counts moved with their rows"
+    );
+    assert_eq!(
+        runs(),
+        runs_before,
+        "moved rows with equal items are skipped"
+    );
+}
+
+fn labels_of(drawn: &[(String, Rect)]) -> Vec<String> {
+    drawn.iter().map(|(t, _)| t.clone()).collect()
+}
+
+#[test]
+fn a_changed_item_reruns_only_its_row() {
+    let mut app = app(rows(vec!["a", "b", "c"]));
+    let drawn = texts(&app.frame());
+    let before = runs();
+    tap(&mut app, find(&drawn, "rename"));
+    let after = labels(&mut app);
+    // "b" became "B": a new key, so a new row with fresh state.
+    assert_eq!(&after[1..4], ["a 0", "B 0", "c 0"]);
+    assert_eq!(runs() - before, 1, "only the new row ran");
+}
+
+#[test]
+fn a_dropped_row_frees_its_state() {
+    let made: Rc<std::cell::RefCell<Vec<State<i32>>>> = Rc::default();
+    let m = made.clone();
+    let mut app = app(component(move || {
+        let items = state(vec![1, 2]);
+        let m = m.clone();
+        vstack((
+            for_each(
+                items.get(),
+                |n| *n,
+                move |n| {
+                    let s = state(n * 10);
+                    m.borrow_mut().push(s);
+                    text(s)
+                },
+            ),
+            button("drop", move || {
+                items.update(|v| {
+                    v.remove(0);
+                })
+            }),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    assert_eq!(labels_of(&drawn), ["10", "20", "drop"]);
+    let first = made.borrow()[0];
+    tap(&mut app, find(&drawn, "drop"));
+    assert_eq!(labels(&mut app), ["20", "drop"]);
+    assert!(!first.is_alive(), "the dropped row's state is freed");
+    assert!(made.borrow()[1].is_alive());
+}
+
+#[test]
+#[should_panic(expected = "same key")]
+fn duplicate_keys_panic_in_debug() {
+    let _ = for_each(vec![1, 1], |n| *n, |n| text(format!("{n}")));
+}

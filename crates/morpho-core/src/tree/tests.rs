@@ -357,3 +357,29 @@ fn changing_a_boundarys_own_modifiers_still_reaches_the_parent() {
     t.layout(col, root_c(100.0, 100.0));
     assert_eq!(t.frame(b).y, 40.0);
 }
+
+#[test]
+fn set_children_reorders_and_lays_out_again() {
+    let mut t = Tree::new();
+    let col = vstack(&mut t, 0.0);
+    let a = t.fixed(10.0, 20.0);
+    let b = t.fixed(10.0, 30.0);
+    t.append_child(col, a);
+    t.append_child(col, b);
+    t.layout(col, root_c(100.0, 100.0));
+    assert_eq!(t.frame(b).y, 20.0);
+
+    let c = t.fixed(10.0, 5.0);
+    t.set_children(col, &[b, c, a]);
+    t.layout(col, root_c(100.0, 100.0));
+    assert_eq!(t.children(col), &[b, c, a]);
+    assert_eq!(t.parent(c), Some(col));
+    assert_eq!(
+        (t.frame(b).y, t.frame(c).y, t.frame(a).y),
+        (0.0, 30.0, 35.0)
+    );
+
+    t.set_children(col, &[c]);
+    assert_eq!(t.parent(a), None, "left-out children are detached");
+    assert!(t.contains(a), "but not removed");
+}

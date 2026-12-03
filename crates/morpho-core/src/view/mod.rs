@@ -7,8 +7,10 @@
 //! each property is compared and only changes reach the tree.
 
 mod component;
+mod for_each;
 mod leaf;
 mod modified;
+mod option;
 mod reactive;
 mod seq;
 mod stack;
@@ -20,11 +22,13 @@ use std::rc::Rc;
 #[doc(hidden)]
 pub use component::private as __private;
 pub use component::{component, component_with, not_skippable, Component, Handler, Props};
+pub use for_each::{for_each, ForEach, Row};
 pub use leaf::{button, image, spacer, text, Button, Image, Spacer, Text};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
+pub use option::OptionState;
 pub use reactive::{IntoReactive, Reactive};
-pub use seq::{OptionState, ViewSeq};
+pub use seq::ViewSeq;
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
 
 pub(crate) use component::apply_pending;
