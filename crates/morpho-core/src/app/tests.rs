@@ -783,3 +783,147 @@ fn a_sideways_drag_goes_to_a_horizontal_scroll_inside() {
     let drawn = texts(&app.frame());
     assert_eq!(find(&drawn, "card 1").y, card - 40.0);
 }
+
+// Lazy stacks: only the rows near what shows are built.
+
+/// `n` rows in a lazy vstack filling the 400 x 800 window; row `i` is
+/// `height(i)` tall and counts its body runs.
+fn lazy_list(n: usize, height: fn(usize) -> f32) -> impl View {
+    component(move || {
+        scroll(lazy_vstack(
+            0..n,
+            |i| *i,
+            move |i| {
+                count_run();
+                text(format!("row {i}")).height(height(i))
+            },
+        ))
+        .fill_max_size()
+    })
+}
+
+fn drawn_rows(app: &mut App) -> Vec<String> {
+    labels(app)
+        .into_iter()
+        .filter(|t| t.starts_with("row "))
+        .collect()
+}
+
+/// Wheels down until the list stops moving.
+fn wheel_to_end(app: &mut App) {
+    let mut last = Vec::new();
+    for _ in 0..200 {
+        app.wheel(200.0, 400.0, (0.0, -25.0), (0.0, 0.0));
+        let now = drawn_rows(app);
+        if now == last {
+            return;
+        }
+        last = now;
+    }
+    panic!("the list never reached its end");
+}
+
+#[test]
+fn a_lazy_stack_builds_only_rows_near_the_viewport() {
+    let before = runs();
+    let mut app = app(lazy_list(1000, |_| 50.0));
+    let rows = drawn_rows(&mut app);
+    assert_eq!(rows.first().map(String::as_str), Some("row 0"));
+    assert_eq!(rows.len(), 16, "800 px of 50 px rows are drawn");
+    // Built: the viewport plus half of it beyond each end (nothing above 0).
+    assert_eq!(runs() - before, 24);
+}
+
+#[test]
+fn scrolling_a_lazy_stack_builds_new_rows_and_drops_old_ones() {
+    let mut app = app(lazy_list(1000, |_| 50.0));
+    app.frame();
+    app.wheel(200.0, 400.0, (0.0, -50.0), (0.0, 0.0)); // 2000 px
+    let rows = drawn_rows(&mut app);
+    assert_eq!(rows.first().map(String::as_str), Some("row 40"));
+    assert_eq!(rows.len(), 16);
+    let before = runs();
+    app.wheel(200.0, 400.0, (0.0, -50.0), (0.0, 0.0));
+    drawn_rows(&mut app);
+    // Built now: 3600 to 5200 px, rows 72 to 103, all new.
+    assert_eq!(runs() - before, 32);
+}
+
+#[test]
+fn a_lazy_stack_with_uneven_rows_scrolls_to_its_last_row() {
+    let mut app = app(lazy_list(300, |i| 20.0 + (i % 5) as f32 * 15.0));
+    wheel_to_end(&mut app);
+    let drawn = texts(&app.frame());
+    let last = find(&drawn, "row 299");
+    assert_eq!(
+        last.y + last.height,
+        800.0,
+        "the last row ends at the bottom"
+    );
+}
+
+#[test]
+fn a_lazy_hstack_builds_the_cards_that_show() {
+    let before = runs();
+    let mut app = app(component(|| {
+        scroll(lazy_hstack(
+            0..500,
+            |i| *i,
+            |i| {
+                count_run();
+                text(format!("card {i}")).width(100.0).height(80.0)
+            },
+        ))
+        .axis(Axis::Horizontal)
+        .fill_max_size()
+    }));
+    let drawn = labels(&mut app);
+    assert_eq!(drawn.len(), 4, "400 px of 100 px cards");
+    assert_eq!(runs() - before, 6);
+}
+
+#[test]
+fn lazy_rows_keep_their_state_when_items_are_inserted_above() {
+    let mut app = app(component(move || {
+        let items = state(vec![1, 2, 3]);
+        vstack((
+            button("insert", move || items.update(|v| v.insert(0, 0))),
+            scroll(lazy_vstack(items.get(), |n| *n, tally_n)).fill_max_size(),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "2: 0"));
+    let drawn = texts(&app.frame());
+    let two = find(&drawn, "2: 1").y;
+    tap(&mut app, find(&drawn, "insert"));
+    let drawn = texts(&app.frame());
+    assert_eq!(labels_of(&drawn)[1..], ["0: 0", "1: 0", "2: 1", "3: 0"]);
+    assert!(
+        find(&drawn, "2: 1").y > two,
+        "row 2 moved down with its count"
+    );
+}
+
+fn tally_n(n: i32) -> impl View {
+    let taps = state(0);
+    button(format!("{n}: {}", taps.get()), move || {
+        taps.update(|t| *t += 1)
+    })
+}
+
+#[test]
+fn a_lazy_stack_outside_a_scroll_builds_what_fits_the_window() {
+    let before = runs();
+    let mut app = app(component(|| {
+        lazy_vstack(
+            0..1000,
+            |i| *i,
+            |i| {
+                count_run();
+                text(format!("row {i}")).height(100.0)
+            },
+        )
+    }));
+    assert_eq!(drawn_rows(&mut app).len(), 8);
+    assert_eq!(runs() - before, 8, "nothing scrolls, so no margin is built");
+}

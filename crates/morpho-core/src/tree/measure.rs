@@ -1,4 +1,6 @@
-use super::{Kind, NodeId, StackProps, Tree};
+use std::cell::RefCell;
+
+use super::{Kind, LazyLayout, NodeId, StackProps, Tree};
 use crate::layout::{modifier::size_in, Align, Alignment, Arrangement, Constraints, Modifier};
 use crate::Size;
 use std::fmt;
@@ -212,7 +214,72 @@ impl Tree {
                 let axis = *axis;
                 self.measure_scroll(id, axis, c)
             }
+            Kind::Lazy(lazy) => {
+                let lazy = lazy.clone();
+                self.measure_lazy(id, &lazy, c)
+            }
         }
+    }
+
+    /// Measures the built items with unbounded main-axis space, then places
+    /// every item (built or estimated) end to end. The stack is as long as
+    /// all of them.
+    fn measure_lazy(&mut self, id: NodeId, lazy: &RefCell<LazyLayout>, c: Constraints) -> Size {
+        let (axis, spacing) = {
+            let l = lazy.borrow();
+            (l.axis, l.spacing)
+        };
+        let vertical = axis == Axis::Vertical;
+        let inner = if vertical {
+            Constraints::new(0.0, c.max_w, 0.0, f32::INFINITY)
+        } else {
+            Constraints::new(0.0, f32::INFINITY, 0.0, c.max_h)
+        };
+        let children = self.node(id).children.clone();
+        let mut cross = 0.0f32;
+        let mut measured = Vec::with_capacity(children.len());
+        for &ch in &children {
+            let s = self.measure_outer(ch, inner);
+            measured.push(if vertical { s.height } else { s.width });
+            cross = cross.max(if vertical { s.width } else { s.height });
+        }
+
+        let mut l = lazy.borrow_mut();
+        debug_assert_eq!(l.built.len(), children.len(), "one built index per child");
+        for (k, &main) in measured.iter().enumerate() {
+            if let Some(&item) = l.built.get(k) {
+                if let Some(slot) = l.sizes.get_mut(item) {
+                    *slot = Some(main);
+                }
+            }
+        }
+        let estimate = l.estimate();
+        let mut offsets = Vec::with_capacity(l.sizes.len());
+        let mut cursor = 0.0;
+        for size in &l.sizes {
+            offsets.push(cursor);
+            cursor += size.unwrap_or(estimate) + spacing;
+        }
+        let total = if offsets.is_empty() {
+            0.0
+        } else {
+            cursor - spacing
+        };
+        for (k, &ch) in children.iter().enumerate() {
+            let start = l.built.get(k).and_then(|&i| offsets.get(i)).copied();
+            self.node_mut(ch).layout.position = match (start, vertical) {
+                (Some(s), true) => (0.0, s),
+                (Some(s), false) => (s, 0.0),
+                (None, _) => (0.0, 0.0),
+            };
+        }
+        l.offsets = offsets;
+        drop(l);
+        c.constrain(if vertical {
+            Size::new(cross, total)
+        } else {
+            Size::new(total, cross)
+        })
     }
 
     /// The viewport takes all the space it is given (its content's size on an

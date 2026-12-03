@@ -9,6 +9,9 @@ mod paint;
 #[cfg(test)]
 mod tests;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::image::ImageData;
 use crate::layout::{Align, Alignment, Arrangement, Constraints, Modifier};
 use crate::text::TextStyle;
@@ -61,6 +64,64 @@ pub enum Kind {
     Scroll {
         axis: Axis,
     },
+    /// A stack of `count` items of which only some are built (the node's
+    /// children). Items not built take the average size of those measured.
+    /// Shared with the lazy view, which reads the offsets to decide what to
+    /// build.
+    Lazy(Rc<RefCell<LazyLayout>>),
+}
+
+/// Layout data of a [`Kind::Lazy`] node.
+#[derive(Debug)]
+pub struct LazyLayout {
+    pub axis: Axis,
+    pub spacing: f32,
+    /// Main-axis size of each item, once measured (by item index).
+    pub sizes: Vec<Option<f32>>,
+    /// The item index of each child node, in child order (ascending).
+    pub built: Vec<usize>,
+    /// Start of each item along the main axis, from the last layout.
+    pub offsets: Vec<f32>,
+    /// Size assumed for items never measured, when none is known yet.
+    pub default_size: f32,
+}
+
+impl LazyLayout {
+    pub fn new(axis: Axis) -> Self {
+        Self {
+            axis,
+            spacing: 0.0,
+            sizes: Vec::new(),
+            built: Vec::new(),
+            offsets: Vec::new(),
+            default_size: 48.0,
+        }
+    }
+
+    /// The size used for an item that was never measured: the average of
+    /// those that were.
+    pub fn estimate(&self) -> f32 {
+        let (sum, n) = self
+            .sizes
+            .iter()
+            .flatten()
+            .fold((0.0, 0), |(s, n), v| (s + v, n + 1));
+        if n == 0 {
+            self.default_size
+        } else {
+            sum / n as f32
+        }
+    }
+
+    /// Item indices overlapping `[start, end)` along the main axis.
+    pub fn items_in(&self, start: f32, end: f32) -> std::ops::Range<usize> {
+        let estimate = self.estimate();
+        let end_of = |i: usize| self.offsets[i] + self.sizes[i].unwrap_or(estimate);
+        let n = self.offsets.len().min(self.sizes.len());
+        let first = (0..n).find(|&i| end_of(i) > start).unwrap_or(n);
+        let last = (first..n).find(|&i| self.offsets[i] >= end).unwrap_or(n);
+        first..last
+    }
 }
 
 /// What a node draws inside its content box, after its backgrounds and
@@ -266,6 +327,49 @@ impl Tree {
             } => (x - n.scroll, y),
             _ => (x, y),
         }
+    }
+
+    /// The part of a node that shows through the window and every scroll
+    /// viewport above it, along `axis`, in the node's own coordinates
+    /// (`start >= end` when nothing shows). `window` is the root's size.
+    pub fn visible_range(&self, id: NodeId, axis: Axis, window: Size) -> (f32, f32) {
+        let frame = self.frame(id);
+        let mut view = Rect::new(0.0, 0.0, window.width, window.height);
+        let mut cur = self.node(id).parent;
+        while let Some(p) = cur {
+            if matches!(self.node(p).kind, Kind::Scroll { .. }) {
+                view = view.intersection(&self.frame(p));
+            }
+            cur = self.node(p).parent;
+        }
+        match axis {
+            Axis::Vertical => (view.y - frame.y, view.y + view.height - frame.y),
+            Axis::Horizontal => (view.x - frame.x, view.x + view.width - frame.x),
+        }
+    }
+
+    /// True if a scroll along `axis` contains `id`.
+    pub fn in_scroll(&self, id: NodeId, axis: Axis) -> bool {
+        let mut cur = self.node(id).parent;
+        while let Some(p) = cur {
+            if matches!(self.node(p).kind, Kind::Scroll { axis: a } if a == axis) {
+                return true;
+            }
+            cur = self.node(p).parent;
+        }
+        false
+    }
+
+    /// True if `id` is `root` or inside it.
+    pub fn is_attached(&self, id: NodeId, root: NodeId) -> bool {
+        let mut cur = Some(id);
+        while let Some(n) = cur {
+            if n == root {
+                return true;
+            }
+            cur = self.node(n).parent;
+        }
+        false
     }
 
     /// The scroll axis of a `Kind::Scroll` node.

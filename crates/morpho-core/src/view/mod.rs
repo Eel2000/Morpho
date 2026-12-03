@@ -8,6 +8,7 @@
 
 mod component;
 mod for_each;
+mod lazy;
 mod leaf;
 mod modified;
 mod option;
@@ -24,6 +25,8 @@ use std::rc::Rc;
 pub use component::private as __private;
 pub use component::{component, component_with, not_skippable, Component, Handler, Props};
 pub use for_each::{for_each, ForEach, Row};
+pub(crate) use lazy::LazyHost;
+pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
 pub use leaf::{button, image, spacer, text, Button, Image, Spacer, Text};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
@@ -48,6 +51,8 @@ pub struct Cx {
     pub(crate) tree: Tree,
     pub(crate) text: Rc<dyn TextSystem>,
     pub(crate) taps: HashMap<NodeId, TapHandler>,
+    /// Lazy stacks, which build rows after layout. Dead ones are dropped.
+    pub(crate) lazies: Vec<std::rc::Weak<dyn LazyHost>>,
 }
 
 impl Cx {
@@ -56,6 +61,7 @@ impl Cx {
             tree: Tree::new(),
             text,
             taps: HashMap::new(),
+            lazies: Vec::new(),
         }
     }
 
