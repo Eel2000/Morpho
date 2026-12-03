@@ -4,9 +4,9 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 ## Pull requests
 
-Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over).
+Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap (squash-merged).
 
-Open, stacked, merge in this order: #6 `feat/xtask-run` (cargo xtask, ANR fix) → #7 `feat/counter-sample` (counter sample, M1 view layer) → #8 `feat/kotlin-host` (Kotlin host, Gradle-free builds, hot-swap, logo icon and splash; based on `feat/counter-sample`, retarget to `main` after #7). #8's first commit carries the counter PR's message by mistake: fix it with an amend and force-push, or give the right message when squash-merging.
+Open: `feat/component-macro`, the `#[component]` macro with parameter skipping.
 
 ## Done
 
@@ -16,7 +16,7 @@ Open, stacked, merge in this order: #6 `feat/xtask-run` (cargo xtask, ANR fix) �
 - **Layout:** `Constraints`, modifiers (padding, size, fill_max, offset, weight, align, match_parent_size), `vstack` / `hstack` / `zstack` / `spacer`, arrangements, relayout boundaries, single-measure rule.
 - **Counter sample (`examples/counter`):** runs on an Android phone and in a desktop window from one source. `cargo xtask android run` (the default `--app` is `counter`), `cargo run -p counter`.
   - **Views** (`morpho_core::view`): the `View` trait with build / rebuild / teardown and `node()`, tuples of children, `Option<V>` branches, `text`, `button`, `spacer`, stacks, and `ViewExt` modifiers that chain into one flat list.
-  - **Components:** `component(|| ..)` is a recomposition scope; `remember` and `state` keep values by call order. No `#[component]` macro and no parameter skipping yet: a child component re-runs when its parent rebuilds.
+  - **Components:** `#[component] fn name(params) -> impl View` (crate `morpho-macros`, re-exported by `morpho_core::prelude`) makes a recomposition scope whose parameters are props. When a parent rebuilds and every parameter is `PartialEq` and equal, the child's body is skipped; other parameters count as changed every time. `impl Fn(..)` parameters are callbacks kept in a `Handler` slot: a new closure is not a change, and calls go to the latest one. Parameters must be owned and `Clone`. `component(|| ..)` is still there for inline scopes (always re-runs with its parent). `remember` and `state` keep values by call order.
   - **Drawing:** `background`, `border` and `corner_radius` modifiers drawn on the exact box of the layer they wrap; text measured and drawn through the `TextSystem` trait (Skia paragraph layout in `morpho-skia`); display lists in logical pixels, scaled to device pixels by the renderer.
   - **Input:** `App` hit-tests taps (down and up on the same control). The Android host feeds touch events and density; the desktop host feeds the mouse and scale factor.
   - **Hosts:** `morpho_android::main!(app)` and `morpho_desktop::run(app)`. The iOS host still shows the M0 scene.
@@ -31,11 +31,11 @@ Open, stacked, merge in this order: #6 `feat/xtask-run` (cargo xtask, ANR fix) �
 
 ## Next (M1)
 
-0. **Finish the Kotlin host PR (#8):** check its CI (the Android job now installs SDK packages and builds both paths on Linux, never run there before), fix the commit message, merge #6 → #7 → #8. Then, small follow-ups on Android:
+0. **Android follow-ups to the Kotlin host:**
    - Window insets: with target SDK 36 the app draws under the status bar. Pass the system-bar and cutout insets from `MorphoSurfaceView` to Rust and expose them to layout (safe-area padding).
    - Install the Gradle release AAB on the phone once (`bundletool`) to confirm R8 keeps the JNI bridge.
    - Dark mode for the splash and window background.
-1. `#[component]` macro (`morpho-macros`) with parameter skipping. Separate PR, same phase.
+1. **Finish `#[component]`:** run the counter from this branch on the phone (not done yet: the A15 dropped off USB during the install), then merge. Later: generic components, `Rc` / `Arc` compared by pointer first, and the debug lint for components whose parameters are not `PartialEq` (architecture.md §4).
 2. **iOS host in Rust (`objc2`)**, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) §3, §4, §12). Needs the Mac.
    - `morpho-ios` defines `MorphoViewController`, `MorphoView` (backed by a `CAMetalLayer`, CPU raster copied in until the Metal backend lands) and later the `UITextInput` view, as `objc2` classes. No Swift or Objective-C glue to keep in sync.
    - The Swift template shrinks to an `AppDelegate` / `SceneDelegate` whose only job is to call `morpho_start(windowScene)`. Apps can still add SDKs in Swift. `ios/main.swift` and `morpho_render_bgra` go away.
@@ -67,4 +67,4 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Known gaps
 
-CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on one real device (Samsung Galaxy A15, arm64); the Kotlin host was not run on the emulator. Window insets are not handled yet: with target SDK 36 the app draws edge to edge, under the status bar. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.
+CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on one real device (Samsung Galaxy A15, arm64); the Kotlin host was not run on the emulator. Window insets are not handled yet: with target SDK 36 the app draws edge to edge, under the status bar. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no generic functions, no `&T` parameters, `impl Trait` parameters only for `Fn(..)`; `Rc` / `Arc` parameters compare by value through `PartialEq` (std short-cuts on the pointer only for `Eq` types); no debug lint yet for parameters without `PartialEq`. An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.

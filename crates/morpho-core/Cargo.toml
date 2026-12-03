@@ -6,3 +6,4 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+morpho-macros = { path = "../morpho-macros", version = "0.0.1" }
