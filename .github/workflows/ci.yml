@@ -51,7 +51,7 @@ jobs:
         with:
           targets: aarch64-apple-ios-sim,x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
-      - run: ios/build-sim.sh
+      - run: cargo xtask ios build
 
   android:
     name: Android APK builds
@@ -65,6 +65,6 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
-      - run: ABIS=x86_64 android/build-apk.sh
+      - run: cargo xtask android build --abi x86_64
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk

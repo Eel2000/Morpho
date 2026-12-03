@@ -2,20 +2,14 @@
 
 Where the code stands and how to pick it up on another machine. Design lives in the other docs; this file tracks the build.
 
-## Open pull requests
+## Pull requests
 
-| PR | Branch | Base | Content |
-|---|---|---|---|
-| #1 | `feat/ios-host` | `main` | M0 workspace, core display list, Skia replay, desktop preview, iOS simulator host |
-| #2 | `feat/android-host` | `feat/ios-host` | Android NativeActivity host and APK build script |
-| #3 | `feat/reactive-runtime` | `main` | State handles, scopes, recomposition |
-| #4 | `feat/layout-tree` | `main` | Control tree and Compose-style layout |
-
-Merge order: #1, then retarget #2 to `main` and merge it, then #3 and #4 (they touch `lib.rs`, so expect a trivial conflict on the module list).
+Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over).
 
 ## Done
 
 - **M0 surfaces:** Skia CPU raster surface, frame scheduler, desktop host, iOS simulator host, Android emulator host. Screenshots in `docs/demo/images`.
+- **Dev loop:** `cargo xtask android|ios build|run` builds the demo app and, with `run`, boots an emulator or simulator, installs and launches it. Works on Windows, macOS and Linux (iOS on a Mac). It stands in for `morpho-cli` until M4.
 - **Reactive runtime:** `State<T>`, `Scope`, dependency tracking, once-per-frame `recompose`, frame-requester hook.
 - **Layout:** `Constraints`, modifiers (padding, size, fill_max, offset, weight, align, match_parent_size), `vstack` / `hstack` / `zstack` / `spacer`, arrangements, relayout boundaries, single-measure rule.
 
@@ -36,7 +30,7 @@ git fetch --all
 cargo test --workspace
 ```
 
-Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim aarch64-linux-android x86_64-linux-android`, `cargo install cargo-ndk`, Android NDK 27.2.12479018, and `ANDROID_HOME` / `ANDROID_NDK_HOME` set. Build scripts: `ios/build-sim.sh` and `android/build-apk.sh` (both on a Mac).
+Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim aarch64-linux-android x86_64-linux-android`, `cargo install cargo-ndk`, Android NDK 27.2.12479018, and the Android SDK platform 34. `ANDROID_HOME` and `ANDROID_NDK_HOME` are optional: `cargo xtask` looks in the default SDK folder and takes the newest NDK there. Then `cargo xtask android run` or `cargo xtask ios run`.
 
 ## Working rules
 
