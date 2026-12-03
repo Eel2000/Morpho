@@ -124,3 +124,119 @@ fn nothing_changes_nothing_is_redrawn() {
     app.resize(Size::new(300.0, 800.0));
     assert!(app.needs_frame());
 }
+
+// `#[component]`: parameters are props, and equal props skip the body.
+
+thread_local! {
+    static RUNS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+fn runs() -> u32 {
+    RUNS.with(|r| r.get())
+}
+
+fn count_run() {
+    RUNS.with(|r| r.set(r.get() + 1));
+}
+
+#[component]
+fn label(value: i32) -> impl View {
+    count_run();
+    text(format!("value {value}"))
+}
+
+/// A parent that rebuilds the child with `a` while `b` changes only itself.
+fn parent() -> impl View {
+    component(|| {
+        let a = state(0);
+        let b = state(0);
+        vstack((
+            text(format!("b {}", b.get())),
+            label(a.get()),
+            button("a", move || a.update(|v| *v += 1)),
+            button("b", move || b.update(|v| *v += 1)),
+        ))
+    })
+}
+
+#[test]
+fn equal_props_skip_the_body() {
+    let mut app = app(parent());
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[1].0, "value 0");
+    let (tap_a, tap_b) = (drawn[2].1, drawn[3].1);
+    assert_eq!(runs(), 1);
+
+    tap(&mut app, tap_b);
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[0].0, "b 1", "the parent ran");
+    assert_eq!(runs(), 1, "the child's props did not change");
+
+    tap(&mut app, tap_a);
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[1].0, "value 1");
+    assert_eq!(runs(), 2, "a new prop runs the body");
+}
+
+/// Not `PartialEq`: cannot be compared, so the body runs every time.
+#[derive(Clone)]
+struct Opaque(i32);
+
+#[component]
+fn opaque(value: Opaque) -> impl View {
+    count_run();
+    text(format!("opaque {}", value.0))
+}
+
+#[test]
+fn props_without_partial_eq_always_run() {
+    let mut app = app(component(|| {
+        let b = state(0);
+        vstack((
+            opaque(Opaque(7)),
+            button("b", move || b.update(|v| *v += 1)),
+            text(format!("b {}", b.get())),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[0].0, "opaque 7");
+    tap(&mut app, drawn[1].1);
+    app.frame();
+    assert_eq!(runs(), 2);
+}
+
+#[component]
+fn go(on_go: impl Fn(i32)) -> impl View {
+    count_run();
+    button("go", move || on_go(1))
+}
+
+#[test]
+fn a_skipped_component_calls_the_latest_callback() {
+    let mut app = app(component(|| {
+        let total = state(0);
+        let step = state(1);
+        let by = step.get();
+        vstack((
+            text(format!("total {}", total.get())),
+            go(move |n| total.update(|t| *t += n * by)),
+            button("step", move || step.set(10)),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    let (go_button, step_button) = (drawn[1].1, drawn[2].1);
+
+    tap(&mut app, go_button);
+    assert_eq!(texts(&app.frame())[0].0, "total 1");
+
+    tap(&mut app, step_button);
+    app.frame();
+    assert_eq!(runs(), 1, "a new closure is not a change");
+
+    tap(&mut app, go_button);
+    assert_eq!(
+        texts(&app.frame())[0].0,
+        "total 11",
+        "but it is the one called"
+    );
+}

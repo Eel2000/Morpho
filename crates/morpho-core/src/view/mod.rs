@@ -16,9 +16,12 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-pub use component::{component, Component};
+#[doc(hidden)]
+pub use component::private as __private;
+pub use component::{component, component_with, Component, Handler, Props};
 pub use leaf::{button, spacer, text, Button, Spacer, Text};
 pub use modified::{Modified, ViewExt};
+pub use morpho_macros::component;
 pub use seq::{OptionState, ViewSeq};
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
 

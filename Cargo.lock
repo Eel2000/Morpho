@@ -815,6 +815,9 @@ dependencies = [
 [[package]]
 name = "morpho-core"
 version = "0.0.1"
+dependencies = [
+ "morpho-macros",
+]
 
 [[package]]
 name = "morpho-desktop"
@@ -832,6 +835,15 @@ version = "0.0.1"
 dependencies = [
  "morpho-core",
  "morpho-skia",
+]
+
+[[package]]
+name = "morpho-macros"
+version = "0.0.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
