@@ -11,6 +11,18 @@ pub struct TextStyle {
     pub size: f32,
     pub color: Color,
     pub bold: bool,
+    /// Where lines sit in the width the text is given (a centred heading, a
+    /// button label).
+    pub align: TextAlign,
+}
+
+/// Horizontal alignment of lines inside the text's box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TextAlign {
+    #[default]
+    Start,
+    Center,
+    End,
 }
 
 impl Default for TextStyle {
@@ -19,6 +31,7 @@ impl Default for TextStyle {
             size: 16.0,
             color: Color::TEXT,
             bold: false,
+            align: TextAlign::Start,
         }
     }
 }

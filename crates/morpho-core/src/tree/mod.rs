@@ -9,6 +9,7 @@ mod paint;
 #[cfg(test)]
 mod tests;
 
+use crate::image::ImageData;
 use crate::layout::{Align, Alignment, Arrangement, Constraints, Modifier};
 use crate::text::TextStyle;
 use crate::{Rect, Size};
@@ -60,7 +61,13 @@ pub enum Kind {
 /// before its children.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Content {
-    Text { text: String, style: TextStyle },
+    Text {
+        text: String,
+        style: TextStyle,
+    },
+    /// Drawn as large as fits in the content box, keeping its aspect ratio,
+    /// centred.
+    Image(ImageData),
 }
 
 #[derive(Clone, Copy)]

@@ -1,15 +1,16 @@
-//! Leaf views: `text`, `button` and `spacer`.
+//! Leaf views: `text`, `image`, `button` and `spacer`.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use super::component::{queue, Pending};
 use super::{Cx, IntoReactive, Reactive, View};
+use crate::image::ImageData;
 use crate::layout::{Constraints, Insets, Modifier};
 use crate::runtime::Scope;
-use crate::text::{TextStyle, TextSystem};
+use crate::text::{TextAlign, TextStyle, TextSystem};
 use crate::tree::{Content, Kind, NodeId};
-use crate::Color;
+use crate::{Color, Size};
 
 fn text_kind(system: &Rc<dyn TextSystem>, text: &str, style: TextStyle) -> Kind {
     let system = system.clone();
@@ -72,6 +73,70 @@ impl Text {
     pub fn bold(mut self) -> Self {
         self.style.bold = true;
         self
+    }
+
+    /// Where lines sit in the text's box: centre a heading, or a label
+    /// stretched with `.fill_max_width()`.
+    pub fn text_align(mut self, align: TextAlign) -> Self {
+        self.style.align = align;
+        self
+    }
+}
+
+/// A picture, scaled to fit the space it gets while keeping its aspect ratio
+/// (MAUI's `AspectFit`). Its natural size is its pixel size; give it one with
+/// `.height(..)`, `.width(..)` or `.size(..)`.
+///
+/// ```ignore
+/// image(ImageData::png(include_bytes!("../assets/logo.png")).unwrap()).height(185.0)
+/// ```
+pub struct Image {
+    data: ImageData,
+}
+
+pub fn image(data: ImageData) -> Image {
+    Image { data }
+}
+
+fn image_kind(data: &ImageData) -> Kind {
+    let (w, h) = (data.width() as f32, data.height() as f32);
+    Kind::Leaf(Box::new(move |c: Constraints| {
+        // As large as allowed, up to the natural size, keeping the ratio;
+        // then whatever the constraints insist on.
+        let scale = (c.max_w / w).min(c.max_h / h).min(1.0);
+        let mut size = Size::new(w * scale, h * scale);
+        if size.height < c.min_h {
+            size = Size::new((c.min_h * w / h).min(c.max_w), c.min_h);
+        }
+        if size.width < c.min_w {
+            size = Size::new(c.min_w, (c.min_w * h / w).min(c.max_h));
+        }
+        c.constrain(size)
+    }))
+}
+
+impl View for Image {
+    type State = NodeId;
+
+    fn build(&self, cx: &mut Cx) -> (NodeId, NodeId) {
+        let id = cx.tree.insert(image_kind(&self.data));
+        cx.tree
+            .set_content(id, Some(Content::Image(self.data.clone())));
+        (id, id)
+    }
+
+    fn rebuild(&self, prev: &Self, id: &mut NodeId, cx: &mut Cx) {
+        if self.data != prev.data {
+            cx.tree.set_kind(*id, image_kind(&self.data));
+            cx.tree
+                .set_content(*id, Some(Content::Image(self.data.clone())));
+        }
+    }
+
+    fn teardown(&self, _id: NodeId, _cx: &mut Cx) {}
+
+    fn node(id: &NodeId) -> NodeId {
+        *id
     }
 }
 
@@ -199,6 +264,8 @@ impl View for Text {
 /// button proportions). Native-looking styles come with M4.
 pub struct Button {
     label: String,
+    color: Color,
+    radius: f32,
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
@@ -209,6 +276,8 @@ pub struct Button {
 pub fn button(label: impl Into<String>, on_tap: impl FnMut() + 'static) -> Button {
     Button {
         label: label.into(),
+        color: Color::PRIMARY,
+        radius: 20.0,
         on_tap: RefCell::new(Some(Box::new(on_tap))),
     }
 }
@@ -217,9 +286,32 @@ const BUTTON_LABEL: TextStyle = TextStyle {
     size: 16.0,
     color: Color::WHITE,
     bold: true,
+    // Centred when the button is stretched (`.fill_max_width()`).
+    align: TextAlign::Center,
 };
 
 impl Button {
+    /// The fill colour (`Color::PRIMARY` by default). On a button this
+    /// replaces its own background rather than adding one around it.
+    pub fn background(mut self, color: Color) -> Self {
+        self.color = color;
+        self
+    }
+
+    /// Corner radius (20, a pill, by default).
+    pub fn corner_radius(mut self, radius: f32) -> Self {
+        self.radius = radius;
+        self
+    }
+
+    fn modifiers(&self) -> Vec<Modifier> {
+        vec![
+            Modifier::Padding(Insets::symmetric(24.0, 12.0)),
+            Modifier::Background(self.color),
+            Modifier::CornerRadius(self.radius),
+        ]
+    }
+
     fn take_callback(&self) -> Box<dyn FnMut()> {
         self.on_tap
             .borrow_mut()
@@ -233,14 +325,7 @@ impl View for Button {
 
     fn build(&self, cx: &mut Cx) -> (NodeId, NodeId) {
         let id = insert_text(cx, &self.label, BUTTON_LABEL);
-        cx.tree.set_modifiers(
-            id,
-            vec![
-                Modifier::Padding(Insets::symmetric(24.0, 12.0)),
-                Modifier::Background(Color::PRIMARY),
-                Modifier::CornerRadius(20.0),
-            ],
-        );
+        cx.tree.set_modifiers(id, self.modifiers());
         cx.taps
             .insert(id, Rc::new(RefCell::new(self.take_callback())));
         (id, id)
@@ -249,6 +334,9 @@ impl View for Button {
     fn rebuild(&self, prev: &Self, id: &mut NodeId, cx: &mut Cx) {
         if self.label != prev.label {
             set_text(cx, *id, &self.label, BUTTON_LABEL);
+        }
+        if self.color != prev.color || self.radius != prev.radius {
+            cx.tree.set_modifiers(*id, self.modifiers());
         }
         if let Some(handler) = cx.taps.get(id) {
             *handler.borrow_mut() = self.take_callback();

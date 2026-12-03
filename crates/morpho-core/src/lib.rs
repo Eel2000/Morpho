@@ -13,6 +13,7 @@ mod display_list;
 pub mod env;
 mod frame;
 mod geometry;
+pub mod image;
 pub mod layout;
 pub mod runtime;
 pub mod text;
@@ -27,10 +28,13 @@ pub use geometry::{Color, Rect, Size};
 pub mod prelude {
     pub use crate::app::App;
     pub use crate::env::safe_area;
+    pub use crate::image::ImageData;
     pub use crate::layout::{Align, Alignment, Arrangement, Insets};
     pub use crate::runtime::{derived, remember, state, Derived, State};
     pub use crate::rx;
-    pub use crate::text::TextStyle;
-    pub use crate::view::{button, component, hstack, spacer, text, vstack, zstack, View, ViewExt};
+    pub use crate::text::{TextAlign, TextStyle};
+    pub use crate::view::{
+        button, component, hstack, image, spacer, text, vstack, zstack, View, ViewExt,
+    };
     pub use crate::{Color, Size};
 }

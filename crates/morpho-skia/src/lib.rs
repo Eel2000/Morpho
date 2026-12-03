@@ -1,16 +1,21 @@
 //! Skia backend: measures text for layout and replays a core `DisplayList`
 //! onto a Skia surface.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use morpho_core::text::{TextStyle, TextSystem};
+use morpho_core::image::ImageData;
+use morpho_core::text::{TextAlign, TextStyle, TextSystem};
 use morpho_core::{Color, DisplayList, DrawCmd, Rect, Size};
 use skia_safe::textlayout::{
-    FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle as SkTextStyle,
+    FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign as SkTextAlign,
+    TextStyle as SkTextStyle,
 };
 use skia_safe::{
-    surfaces, AlphaType, Canvas, Color as SkColor, ColorType, FontMgr, FontStyle, ImageInfo, Paint,
-    PaintStyle, RRect, Rect as SkRect,
+    surfaces, AlphaType, Canvas, Color as SkColor, ColorType, CubicResampler, Data, FontMgr,
+    FontStyle, Image as SkImage, ImageInfo, Paint, PaintStyle, RRect, Rect as SkRect,
+    SamplingOptions,
 };
 
 fn sk_color(c: Color) -> SkColor {
@@ -57,7 +62,13 @@ impl SkiaText {
         if style.bold {
             sk_style.set_font_style(FontStyle::bold());
         }
-        let mut builder = ParagraphBuilder::new(&ParagraphStyle::new(), self.fonts.clone());
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_align(match style.align {
+            TextAlign::Start => SkTextAlign::Start,
+            TextAlign::Center => SkTextAlign::Center,
+            TextAlign::End => SkTextAlign::End,
+        });
+        let mut builder = ParagraphBuilder::new(&paragraph_style, self.fonts.clone());
         builder.push_style(&sk_style);
         builder.add_text(text);
         let mut paragraph = builder.build();
@@ -78,6 +89,9 @@ impl TextSystem for SkiaText {
 /// drawing measure text the same way.
 pub struct Renderer {
     text: Rc<SkiaText>,
+    /// Decoded images by [`ImageData::key`]. The `ImageData` is kept so its
+    /// key stays unique while cached.
+    images: RefCell<HashMap<usize, (ImageData, Option<SkImage>)>>,
 }
 
 impl Default for Renderer {
@@ -90,12 +104,24 @@ impl Renderer {
     pub fn new() -> Self {
         Self {
             text: Rc::new(SkiaText::new()),
+            images: RefCell::new(HashMap::new()),
         }
     }
 
     /// The text system to give to `morpho_core::app::App`.
     pub fn text(&self) -> Rc<SkiaText> {
         self.text.clone()
+    }
+
+    /// The decoded image, decoding it the first time. `None` if Skia cannot
+    /// decode the bytes (nothing is drawn then).
+    fn decoded(&self, image: &ImageData) -> Option<SkImage> {
+        let mut images = self.images.borrow_mut();
+        let entry = images.entry(image.key()).or_insert_with(|| {
+            let decoded = SkImage::from_encoded(Data::new_copy(image.bytes()));
+            (image.clone(), decoded)
+        });
+        entry.1.clone()
     }
 
     /// Draw a display list (logical pixels) onto any Skia canvas.
@@ -138,6 +164,19 @@ impl Renderer {
                     // Lay out slightly wider than measured so rounding never wraps a line.
                     let paragraph = self.text.paragraph(text, style, rect.width + 1.0);
                     paragraph.paint(canvas, (rect.x, rect.y));
+                }
+                DrawCmd::Image { image, rect } => {
+                    if let Some(decoded) = self.decoded(image) {
+                        // Images are usually larger than drawn: smooth downscaling.
+                        let sampling = SamplingOptions::from(CubicResampler::mitchell());
+                        canvas.draw_image_rect_with_sampling_options(
+                            &decoded,
+                            None,
+                            sk_rect(*rect),
+                            sampling,
+                            &paint,
+                        );
+                    }
                 }
             }
         }
@@ -218,6 +257,7 @@ mod tests {
             size: 20.0,
             color: Color::BLACK,
             bold: false,
+            align: TextAlign::Start,
         };
         let size = renderer.text().measure("Hello", &style, f32::INFINITY);
         assert!(
