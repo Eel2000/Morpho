@@ -21,7 +21,7 @@ pub fn bgra_to_rgba_rows(src: &[u8], width: usize, rows: usize, dst: &mut [u8], 
 #[cfg(target_os = "android")]
 mod app {
     use super::bgra_to_rgba_rows;
-    use android_activity::{AndroidApp, MainEvent, PollEvent};
+    use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
     use ndk::{hardware_buffer_format::HardwareBufferFormat, native_window::NativeWindow};
     use std::time::Duration;
 
@@ -67,6 +67,12 @@ mod app {
                     }
                 }
             });
+            // Every input event must be answered, or Android declares the app
+            // frozen (ANR) about five seconds after the first touch. Touch handling
+            // comes with M1; until then, report each event as unhandled.
+            if let Ok(mut events) = app.input_events_iter() {
+                while events.next(|_| InputStatus::Unhandled) {}
+            }
             if redraw {
                 redraw = false;
                 if let Some(window) = app.native_window() {

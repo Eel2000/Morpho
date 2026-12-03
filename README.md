@@ -55,21 +55,24 @@ The M0 demo draws the same scene from Rust and Skia on each platform.
 |---|---|
 | <img src="docs/demo/images/ios-m0-simulator.png" width="240" alt="Morpho M0 demo on the iOS simulator"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
 
+`run` builds the app, starts an emulator or simulator if none is running, installs the app and launches it. `build` only builds it. Both work from Windows, macOS or Linux (iOS needs a Mac).
+
 **Android** (needs the Android SDK and NDK, `cargo install cargo-ndk`, and `rustup target add x86_64-linux-android aarch64-linux-android`):
 
 ```bash
-android/build-apk.sh
-adb install -r target/android/morpho-demo.apk
-adb shell am start -n dev.morpho.demo/android.app.NativeActivity
+cargo xtask android run                  # connected device, or boots the first emulator
+cargo xtask android run --avd Pixel_8    # a specific emulator
+cargo xtask android build --abi arm64-v8a --abi x86_64
 ```
 
 **iOS** (needs Xcode and `rustup target add aarch64-apple-ios-sim x86_64-apple-ios`):
 
 ```bash
-ios/build-sim.sh
-xcrun simctl install booted target/ios/Morpho.app
-xcrun simctl launch booted dev.morpho.demo
+cargo xtask ios run                      # booted simulator, or the newest iPhone
+cargo xtask ios run --device "iPhone 16 Pro"
 ```
+
+`cargo xtask help` lists every option.
 
 ## Roadmap
 
