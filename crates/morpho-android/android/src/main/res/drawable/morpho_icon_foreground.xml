@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo inside the safe zone of an adaptive icon: 66 of 108 dp, so
+     19.44 % inset on each side. Fractions keep the same proportions on the
+     240 dp canvas of the Android 12+ splash icon. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/morpho_logo"
+    android:inset="19.44%" />

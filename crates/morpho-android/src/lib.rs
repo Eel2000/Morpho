@@ -1,13 +1,22 @@
-//! Android host. M0/M1 use a `NativeActivity` (no Kotlin yet): Rust owns the
-//! event loop, runs the app, renders with Skia's CPU raster path and copies
-//! the pixels into the window. The Kotlin `Activity`, EGL/GL surface and
-//! `AChoreographer` frame loop from docs/hosts.md replace this later.
+//! Android host (docs/hosts.md). A thin Kotlin layer (`android/`, package
+//! `dev.morpho`) owns the `Activity` and a `SurfaceView` and forwards the
+//! surface, touches, density and lifecycle to Rust over JNI. Rust runs the app
+//! on the main thread, schedules frames with `AChoreographer` only when
+//! something changed, and draws with Skia's CPU raster path into the window.
 //!
-//! An app crate (a `cdylib`) starts itself with:
+//! An app crate (a `cdylib`) declares its root view with:
 //!
 //! ```ignore
 //! morpho_android::main!(my_app);   // fn my_app() -> impl View
 //! ```
+//!
+//! which defines the `Java_dev_morpho_MorphoNative_*` functions the Kotlin
+//! side calls. Its manifest names the library for `MorphoActivity` to load.
+
+/// The JNI protocol spoken with the Kotlin host. Must equal
+/// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
+/// meaning changes.
+pub const PROTOCOL_VERSION: i32 = 1;
 
 /// Convert tightly packed BGRA pixels to RGBA, writing `rows` rows of `width`
 /// pixels into `dst`, where each destination row starts every `dst_stride`
@@ -24,49 +33,188 @@ pub fn bgra_to_rgba_rows(src: &[u8], width: usize, rows: usize, dst: &mut [u8], 
     }
 }
 
-/// Defines the `android_main` entry point that runs `root` (a function
-/// returning the app's root view). Expands to nothing on other targets.
+/// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
+/// root view comes from `root` (a function returning `impl View`). Expands to
+/// nothing on other targets.
 #[macro_export]
 macro_rules! main {
     ($root:expr) => {
         #[cfg(target_os = "android")]
-        #[no_mangle]
-        fn android_main(app: $crate::AndroidApp) {
-            $crate::run(app, $root);
-        }
+        const _: () = {
+            use $crate::jni::{jclass, jfloat, jint, jobject, JNIEnv};
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeCreate(
+                _env: *mut JNIEnv,
+                _class: jclass,
+                density: jfloat,
+            ) -> jint {
+                $crate::create($root, density)
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeSurfaceChanged(
+                env: *mut JNIEnv,
+                _class: jclass,
+                surface: jobject,
+            ) {
+                // SAFETY: called by the JVM with a live env and Surface.
+                unsafe { $crate::surface_changed(env, surface) }
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeSurfaceDestroyed(
+                _env: *mut JNIEnv,
+                _class: jclass,
+            ) {
+                $crate::surface_destroyed()
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeTouch(
+                _env: *mut JNIEnv,
+                _class: jclass,
+                action: jint,
+                x: jfloat,
+                y: jfloat,
+            ) {
+                $crate::touch(action, x, y)
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeDensity(
+                _env: *mut JNIEnv,
+                _class: jclass,
+                density: jfloat,
+            ) {
+                $crate::density(density)
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeLifecycle(
+                _env: *mut JNIEnv,
+                _class: jclass,
+                state: jint,
+            ) {
+                $crate::lifecycle(state)
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeDestroy(
+                _env: *mut JNIEnv,
+                _class: jclass,
+            ) {
+                $crate::destroy()
+            }
+        };
     };
 }
 
 #[cfg(target_os = "android")]
-pub use host::{run, AndroidApp};
+pub use host::{create, density, destroy, lifecycle, surface_changed, surface_destroyed, touch};
+#[cfg(target_os = "android")]
+#[doc(hidden)]
+pub use jni_sys as jni;
 
 #[cfg(target_os = "android")]
 mod host {
-    use super::bgra_to_rgba_rows;
-    use android_activity::input::{InputEvent, MotionAction};
-    pub use android_activity::AndroidApp;
-    use android_activity::{InputStatus, MainEvent, PollEvent};
+    use super::{bgra_to_rgba_rows, PROTOCOL_VERSION};
+    use jni_sys::{jobject, JNIEnv};
     use morpho_core::app::App;
     use morpho_core::view::View;
     use morpho_core::Size;
     use morpho_skia::Renderer;
     use ndk::{hardware_buffer_format::HardwareBufferFormat, native_window::NativeWindow};
-    use std::time::Duration;
+    use std::cell::{Cell, RefCell};
+    use std::ffi::{c_char, c_int, c_void, CString};
+    use std::sync::Once;
 
-    /// Device pixels per logical pixel (Android's density / 160 dpi).
-    fn density_scale(app: &AndroidApp) -> f32 {
-        app.config().density().map_or(1.0, |dpi| dpi as f32 / 160.0)
+    // `MotionEvent` masked actions.
+    const ACTION_DOWN: i32 = 0;
+    const ACTION_UP: i32 = 1;
+    const ACTION_CANCEL: i32 = 3;
+
+    // `dev.morpho.Lifecycle`.
+    const RESUMED: i32 = 0;
+
+    /// The running app. Everything happens on the main thread: JNI calls from
+    /// the activity and choreographer callbacks alike.
+    struct Host {
+        ui: App,
+        renderer: Renderer,
+        window: Option<NativeWindow>,
+        /// Device pixels per logical pixel (`DisplayMetrics.density`).
+        scale: f32,
+        /// Redraw even if the app has nothing to recompose (new size, density…).
+        dirty: bool,
     }
 
-    fn draw(window: &NativeWindow, ui: &mut App, renderer: &Renderer, scale: f32) {
+    // FRAME_POSTED and HAS_WINDOW live outside HOST because state changes
+    // request frames while the host is borrowed (a tap handler runs inside
+    // `pointer_up`). The initialisers are const; the lint misfires on them.
+    #[allow(clippy::missing_const_for_thread_local)]
+    mod tls {
+        use super::{Cell, Host, RefCell};
+        thread_local! {
+            pub(super) static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
+            pub(super) static FRAME_POSTED: Cell<bool> = const { Cell::new(false) };
+            pub(super) static HAS_WINDOW: Cell<bool> = const { Cell::new(false) };
+        }
+    }
+    use tls::{FRAME_POSTED, HAS_WINDOW, HOST};
+
+    fn with_host(f: impl FnOnce(&mut Host)) {
+        HOST.with_borrow_mut(|host| {
+            if let Some(host) = host {
+                f(host);
+            }
+        });
+    }
+
+    /// Ask the choreographer for one frame, unless one is already coming or
+    /// there is nothing to draw into. Frames are never requested while idle.
+    fn request_frame() {
+        if FRAME_POSTED.get() || !HAS_WINDOW.get() {
+            return;
+        }
+        FRAME_POSTED.set(true);
+        // SAFETY: called on the main thread, which has a looper (and so a
+        // choreographer); the callback ignores `data`.
+        unsafe {
+            let choreographer = ndk_sys::AChoreographer_getInstance();
+            #[allow(deprecated)] // the 64-bit variant needs API 29; ours is 26
+            ndk_sys::AChoreographer_postFrameCallback(
+                choreographer,
+                Some(on_frame),
+                std::ptr::null_mut(),
+            );
+        }
+    }
+
+    unsafe extern "C" fn on_frame(_frame_time_nanos: std::ffi::c_long, _data: *mut c_void) {
+        FRAME_POSTED.set(false);
+        with_host(|host| {
+            if host.dirty || host.ui.needs_frame() {
+                draw(host);
+            }
+        });
+    }
+
+    fn draw(host: &mut Host) {
+        host.dirty = false;
+        let Some(window) = &host.window else {
+            return;
+        };
         let _ = window.set_buffers_geometry(0, 0, Some(HardwareBufferFormat::R8G8B8A8_UNORM));
         let (w, h) = (window.width(), window.height());
         if w <= 0 || h <= 0 {
             return;
         }
-        ui.resize(Size::new(w as f32 / scale, h as f32 / scale));
-        let list = ui.frame();
-        let Some(pixels) = renderer.render_bgra(&list, w, h, scale) else {
+        let scale = host.scale;
+        host.ui
+            .resize(Size::new(w as f32 / scale, h as f32 / scale));
+        let list = host.ui.frame();
+        let Some(pixels) = host.renderer.render_bgra(&list, w, h, scale) else {
             return;
         };
         let Ok(mut guard) = window.lock(None) else {
@@ -83,63 +231,109 @@ mod host {
         }
     }
 
-    /// Runs the app until the activity is destroyed.
-    pub fn run<V: View>(app: AndroidApp, root: impl FnOnce() -> V) {
+    /// Marks the host for a redraw and schedules a frame.
+    fn invalidate() {
+        with_host(|host| host.dirty = true);
+        request_frame();
+    }
+
+    /// `nativeCreate`: builds the app. Returns [`PROTOCOL_VERSION`] for the
+    /// Kotlin side to check.
+    pub fn create<V: View>(root: impl FnOnce() -> V, density: f32) -> i32 {
+        install_panic_hook();
         let renderer = Renderer::new();
-        let mut ui = App::new(root(), renderer.text());
-        let mut scale = density_scale(&app);
-        let mut redraw = false;
-        let mut quit = false;
-        while !quit {
-            // Idle app: block until an event arrives; draw only when something changed.
-            let timeout = if ui.needs_frame() {
-                Duration::ZERO
-            } else {
-                Duration::from_secs(3600)
-            };
-            app.poll_events(Some(timeout), |event| {
-                if let PollEvent::Main(main) = event {
-                    match main {
-                        MainEvent::InitWindow { .. }
-                        | MainEvent::WindowResized { .. }
-                        | MainEvent::RedrawNeeded { .. }
-                        | MainEvent::ConfigChanged { .. }
-                        | MainEvent::GainedFocus => redraw = true,
-                        MainEvent::Destroy => quit = true,
-                        _ => {}
-                    }
-                }
-            });
-            if redraw {
-                scale = density_scale(&app);
-            }
+        let ui = App::new(root(), renderer.text());
+        ui.on_frame_request(request_frame);
+        HOST.set(Some(Host {
+            ui,
+            renderer,
+            window: None,
+            scale: density.max(0.1),
+            dirty: true,
+        }));
+        PROTOCOL_VERSION
+    }
 
-            // Every input event must be answered, or Android declares the app
-            // frozen (ANR) about five seconds after the first touch.
-            if let Ok(mut events) = app.input_events_iter() {
-                while events.next(|event| match event {
-                    InputEvent::MotionEvent(motion) => {
-                        let p = motion.pointer_at_index(0);
-                        let (x, y) = (p.x() / scale, p.y() / scale);
-                        match motion.action() {
-                            MotionAction::Down => ui.pointer_down(x, y),
-                            MotionAction::Up => ui.pointer_up(x, y),
-                            MotionAction::Cancel => ui.pointer_cancel(),
-                            _ => {}
-                        }
-                        InputStatus::Handled
-                    }
-                    _ => InputStatus::Unhandled,
-                }) {}
-            }
+    /// `nativeSurfaceChanged`: takes the (new or resized) window and draws into
+    /// it right away, so the first frame is ready when the surface shows.
+    ///
+    /// # Safety
+    /// `env` and `surface` must be the live JNI env and `android.view.Surface`.
+    pub unsafe fn surface_changed(env: *mut JNIEnv, surface: jobject) {
+        // SAFETY: guaranteed by the caller.
+        let window = unsafe { NativeWindow::from_surface(env, surface) };
+        HAS_WINDOW.set(window.is_some());
+        with_host(|host| {
+            host.window = window;
+            draw(host);
+        });
+    }
 
-            if redraw || ui.needs_frame() {
-                redraw = false;
-                if let Some(window) = app.native_window() {
-                    draw(&window, &mut ui, &renderer, scale);
-                }
+    /// `nativeSurfaceDestroyed`: releases the window before returning, as
+    /// Android requires. The app keeps running; only drawing stops.
+    pub fn surface_destroyed() {
+        HAS_WINDOW.set(false);
+        with_host(|host| host.window = None);
+    }
+
+    /// `nativeTouch`: one pointer, coordinates in device pixels.
+    pub fn touch(action: i32, x: f32, y: f32) {
+        with_host(|host| {
+            let (x, y) = (x / host.scale, y / host.scale);
+            match action {
+                ACTION_DOWN => host.ui.pointer_down(x, y),
+                ACTION_UP => host.ui.pointer_up(x, y),
+                ACTION_CANCEL => host.ui.pointer_cancel(),
+                _ => {}
             }
+        });
+    }
+
+    /// `nativeDensity`: the display density changed (configuration change).
+    pub fn density(density: f32) {
+        with_host(|host| host.scale = density.max(0.1));
+        invalidate();
+    }
+
+    /// `nativeLifecycle`: see `dev.morpho.Lifecycle`.
+    pub fn lifecycle(state: i32) {
+        if state == RESUMED {
+            invalidate();
         }
+    }
+
+    /// `nativeDestroy`: the activity is gone; drop the app. A frame callback
+    /// still in flight finds no host and does nothing.
+    pub fn destroy() {
+        HAS_WINDOW.set(false);
+        HOST.set(None);
+    }
+
+    #[link(name = "log")]
+    unsafe extern "C" {
+        fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
+    }
+
+    const ANDROID_LOG_ERROR: c_int = 6;
+
+    fn log_error(message: &str) {
+        let text = CString::new(message.replace('\0', "\\0")).unwrap_or_default();
+        // SAFETY: both strings are valid and NUL-terminated.
+        unsafe { __android_log_write(ANDROID_LOG_ERROR, c"Morpho".as_ptr(), text.as_ptr()) };
+    }
+
+    /// Panics abort at the JNI boundary; write the message and a backtrace to
+    /// Logcat first so the crash is readable (docs/hosts.md §8).
+    fn install_panic_hook() {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(|| {
+            let previous = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                let backtrace = std::backtrace::Backtrace::force_capture();
+                log_error(&format!("{info}\n{backtrace}"));
+                previous(info);
+            }));
+        });
     }
 }
 

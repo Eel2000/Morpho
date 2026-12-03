@@ -18,11 +18,25 @@ Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout
   - **Drawing:** `background`, `border` and `corner_radius` modifiers drawn on the exact box of the layer they wrap; text measured and drawn through the `TextSystem` trait (Skia paragraph layout in `morpho-skia`); display lists in logical pixels, scaled to device pixels by the renderer.
   - **Input:** `App` hit-tests taps (down and up on the same control). The Android host feeds touch events and density; the desktop host feeds the mouse and scale factor.
   - **Hosts:** `morpho_android::main!(app)` and `morpho_desktop::run(app)`. The iOS host still shows the M0 scene.
+- **Thin Kotlin host (Android, [hosts.md](hosts.md) §3, §4, §8, §12):** replaces `NativeActivity` / `android-activity`.
+  - Kotlin module `dev.morpho` in `crates/morpho-android/android/`: `MorphoActivity` (loads the library named by the `dev.morpho.lib_name` meta-data, checks the JNI protocol version, forwards density and lifecycle) and `MorphoSurfaceView` (surface callbacks and touches). No `MorphoInputView` yet (M2).
+  - Default branding in the module's `res/`: the Morpho logo as an adaptive launcher icon (`@mipmap/morpho_icon`), the Android 12+ splash icon, and a centred-logo launch screen before 12 (`@style/Theme.Morpho`). Apps replace them with their own `android:icon` / theme.
+  - Rust side: `main!(app)` generates the `Java_dev_morpho_MorphoNative_*` exports. Frames come from `AChoreographer`, posted only when state changes or the surface, density or lifecycle needs a redraw (`App::on_frame_request`). CPU raster into the `ANativeWindow`, as before. Panics are written to Logcat (tag `Morpho`) before the abort.
+- **Two Android build paths ([hosts.md](hosts.md) §12):**
+  - **Fast path, no Gradle** (`cargo xtask android build|run`, the daily loop): cargo-ndk builds the library; kotlinc 2.5.0 (from `KOTLINC_HOME`, `PATH`, or downloaded once into `~/.morpho` and checked by SHA-256) and d8 compile the host with the Kotlin stdlib into a DEX cached in `~/.morpho/host/<hash>` until the host sources change; aapt2, zipalign and apksigner make a debuggable APK from `xtask/templates/AndroidManifest.xml`.
+  - **Hot-swap:** when the device already has the same manifest, host and resources (fingerprint in `target/android/<app>/installed-<serial>.txt`), `run` pushes only `lib<app>.so` into the app's `files/morpho/` with `run-as` and restarts it, about 3 s from build end on the Galaxy A15. A debuggable `MorphoActivity` loads that copy when it is newer than the install; a full install clears it. `--full` forces a reinstall.
+  - **Gradle** (`examples/counter/android`, Gradle 9.9.3 wrapper, AGP 9.5.3 with built-in Kotlin): `cargo xtask android release` (an AAB, R8-shrunk), Android Studio, and apps whose Gradle project adds dependencies or `java` / `kotlin` / `res` / `assets` under `app/src/main` (then `build` / `run` use it and say why). `settings.gradle.kts` finds morpho-android through `cargo metadata`; a `cargoBuild` task runs cargo-ndk into a generated jniLibs folder.
 
 ## Next (M1)
 
 1. `#[component]` macro (`morpho-macros`) with parameter skipping.
-2. iOS host runs an app like Android does (`App`, touch, scale), so the counter runs on the simulator.
+2. **iOS host in Rust (`objc2`)**, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) §3, §4, §12). Needs the Mac.
+   - `morpho-ios` defines `MorphoViewController`, `MorphoView` (backed by a `CAMetalLayer`, CPU raster copied in until the Metal backend lands) and later the `UITextInput` view, as `objc2` classes. No Swift or Objective-C glue to keep in sync.
+   - The Swift template shrinks to an `AppDelegate` / `SceneDelegate` whose only job is to call `morpho_start(windowScene)`. Apps can still add SDKs in Swift. `ios/main.swift` and `morpho_render_bgra` go away.
+   - `morpho_ios::main!(app)` generates `morpho_start`, so app code is the same as on Android.
+   - Frames through `CADisplayLink`, registered only when a frame is requested. Touches from `touchesBegan` / `Ended` / `Cancelled` go to `App`, in points, with `contentScaleFactor` as the scale. Rotation, safe-area insets, and background / foreground, with no drawing while in the background.
+   - Panic hook to `os_log`.
+   - `cargo xtask ios run` builds and launches `examples/counter` on the simulator. Then test on an iPhone.
 3. Remaining reactive items: `derived`, `rx!`, owners and disposal (state created by `state(..)` is not freed when its component leaves the tree yet).
 4. Layout leftovers: intrinsics, pixel snapping, scroll containers, `layout(children, policy)`.
 5. `image`, pressed state for buttons, gestures beyond taps.
@@ -35,7 +49,7 @@ git fetch --all
 cargo test --workspace
 ```
 
-Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim aarch64-linux-android x86_64-linux-android`, `cargo install cargo-ndk`, Android NDK 27.2.12479018, and the Android SDK platform 34. `ANDROID_HOME` and `ANDROID_NDK_HOME` are optional: `cargo xtask` looks in the default SDK folder and takes the newest NDK there. Then `cargo xtask android run` or `cargo xtask ios run`.
+Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim aarch64-linux-android x86_64-linux-android`, `cargo install cargo-ndk`, the Android SDK with build-tools, platform 36 and NDK 27.2.12479018, and a JDK 17+ (Android Studio's bundled one works). kotlinc is downloaded on first use; Gradle downloads itself through the wrapper when a release build needs it. `ANDROID_HOME` and `ANDROID_NDK_HOME` are optional: `cargo xtask` looks in the default SDK folder. Then `cargo xtask android run` or `cargo xtask ios run`.
 
 ## Working rules
 
@@ -45,4 +59,4 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Known gaps
 
-CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on one real device (Samsung Galaxy A15, arm64) and the x86_64 emulator. An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.
+CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on one real device (Samsung Galaxy A15, arm64); the Kotlin host was not run on the emulator. Window insets are not handled yet: with target SDK 36 the app draws edge to edge, under the status bar. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.

@@ -7,8 +7,12 @@ repository.workspace = true
 
 # On other targets the crate only exports `main!` (which expands to nothing)
 # and the pixel conversion helper, so the host's dependencies are Android-only.
+# The Kotlin half of the host lives in `android/` (a Gradle module, package
+# dev.morpho); apps find it through `cargo metadata`.
 [target.'cfg(target_os = "android")'.dependencies]
 morpho-core = { path = "../morpho-core" }
 morpho-skia = { path = "../morpho-skia" }
-android-activity = { version = "0.6", features = ["native-activity"] }
-ndk = "0.9"
+ndk = { version = "0.9", default-features = false }
+ndk-sys = "0.6"
+# The version ndk 0.9 uses, so `NativeWindow::from_surface` takes our JNIEnv.
+jni-sys = "0.3"

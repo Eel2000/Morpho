@@ -59,6 +59,16 @@ impl App {
         }
     }
 
+    /// Also calls `request` whenever state changes need a frame, so a host can
+    /// schedule one (a vsync callback). Replaces any earlier hook.
+    pub fn on_frame_request(&self, request: impl Fn() + 'static) {
+        let flag = self.needs_frame.clone();
+        runtime::set_frame_requester(move || {
+            flag.set(true);
+            request();
+        });
+    }
+
     /// True when state changed or the window changed since the last frame.
     pub fn needs_frame(&self) -> bool {
         self.needs_frame.get()

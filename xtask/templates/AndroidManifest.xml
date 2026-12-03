@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The manifest of the fast debug APK (`cargo xtask android build|run`, no
+     Gradle). Keep it in step with examples/<app>/android/app/src/main. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="@PACKAGE@">
+
+    <!-- Debuggable so `run-as` can hot-swap the Rust library. -->
+    <application
+        android:debuggable="true"
+        android:hasCode="true"
+        android:icon="@mipmap/morpho_icon"
+        android:roundIcon="@mipmap/morpho_icon"
+        android:label="@LABEL@"
+        android:theme="@style/Theme.Morpho">
+
+        <activity
+            android:name="dev.morpho.MorphoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|locale|layoutDirection"
+            android:exported="true">
+
+            <meta-data
+                android:name="dev.morpho.lib_name"
+                android:value="@LIB_NAME@" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

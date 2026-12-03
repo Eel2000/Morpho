@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:icon="@mipmap/morpho_icon"
+        android:roundIcon="@mipmap/morpho_icon"
+        android:label="Morpho Counter"
+        android:theme="@style/Theme.Morpho">
+
+        <!-- Configuration changes are handled in place, so rotation, density and
+             dark mode never recreate the activity (docs/hosts.md §3). -->
+        <activity
+            android:name="dev.morpho.MorphoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|locale|layoutDirection"
+            android:exported="true">
+
+            <!-- The Rust library to load: libcounter.so. -->
+            <meta-data
+                android:name="dev.morpho.lib_name"
+                android:value="counter" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

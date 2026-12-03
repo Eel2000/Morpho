@@ -291,7 +291,24 @@ Consequences:
 - **The lookup function lives in the app's own `settings.gradle.kts`.** If it ever needs changing, `morpho upgrade` updates it.
 - Maven Central can still be added later as an alternative; apps would change one dependency line.
 
-**Version check:** kept as a safety net. At startup the Kotlin side passes its version to Rust; a mismatch (for example a stale Gradle cache) stops the app with a clear message instead of a mysterious JNI crash.
+**Version check:** kept as a safety net. At startup `nativeCreate` returns the Rust side's JNI protocol version and `MorphoActivity` compares it with its own `MorphoNative.PROTOCOL_VERSION`; a mismatch (for example a stale Gradle cache) stops the app with a clear message instead of a mysterious JNI crash.
+
+**Default branding.** The module's `res/` carries the Morpho logo as an adaptive launcher icon (`@mipmap/morpho_icon`), the Android 12+ splash icon and a launch screen for older versions (`@style/Theme.Morpho`). The app template points its manifest at them; an app replaces them with its own icon and theme.
+
+### Two build paths
+
+Gradle is heavy for a loop where most edits touch only Rust (a large first download, a minute or more cold, seconds warm even when nothing on the JVM side changed, and over a gigabyte of RAM for the Gradle and Kotlin daemons). So the dev tool builds debug APKs without it, and Gradle stays for what needs it.
+
+| | Fast path (default for `build` / `run`) | Gradle |
+|---|---|---|
+| Used for | The daily loop | Release builds (`release`: AAB, R8), Android Studio, apps with Android dependencies |
+| Rust library | cargo-ndk | cargo-ndk, run by a `cargoBuild` task |
+| Kotlin host | kotlinc + d8 with the Kotlin stdlib, once; the DEX is cached under `~/.morpho/host/<hash of sources and tool versions>` | AGP's built-in Kotlin, then R8 |
+| Packaging | aapt2 (manifest template + host resources), zipalign, apksigner with the debug key | AGP |
+
+kotlinc comes from `KOTLINC_HOME`, then `PATH`, then a pinned release that the tool downloads once into `~/.morpho` and checks against its published SHA-256. The fast path switches to Gradle by itself, and says so, when the app's Gradle project declares a dependency other than `project(":morpho")` or has `java`, `kotlin`, `res` or `assets` folders under `app/src/main`: the fast path packages only the host and the Rust library.
+
+**Hot-swap.** A fast-path debug APK is debuggable. When `run` finds the device already has the same manifest, host DEX, resources and ABI (it keeps a fingerprint per device under `target/android/<app>/`), it pushes only `lib<app>.so`, copies it into the app's `files/morpho/` with `run-as`, and restarts the activity. In a debuggable app `MorphoActivity` loads that copy instead of the APK's when it is newer than the install; release builds never look there. A full install removes it, and `--full` forces one.
 
 ## 13. Scope for V1
 

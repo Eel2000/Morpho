@@ -13,14 +13,22 @@ Usage: cargo xtask <command>
 
 Android:
   android build [--app NAME] [--abi ABI]...
-                                   Build target/android/morpho-demo.apk
+                                   Build a debug APK into target/android/<app>
                                    (default ABI: the emulator ABI for this machine)
-  android run [--app NAME] [--abi ABI]... [--avd NAME] [--serial ID]
+  android run [--app NAME] [--abi ABI]... [--avd NAME] [--serial ID] [--full]
                                    Build, install and launch on a connected device,
                                    or boot an emulator if none is connected
-                                   (default ABI: the device's own)
+                                   (default ABI: the device's own). When only Rust
+                                   changed, pushes the new library and restarts the
+                                   app instead of reinstalling; --full reinstalls.
+  android release [--app NAME] [--abi ABI]...
+                                   Build a release bundle (.aab) with Gradle
 
-  --app is the app's Cargo package (default: counter, in examples/counter).
+  --app is the app's Cargo package (default: counter).
+  build and run skip Gradle: cargo-ndk, kotlinc (once, cached) and the SDK tools
+  make the APK. They use the app's Gradle project, examples/<app>/android, only
+  when it adds Android dependencies, sources or resources. Android Studio can
+  open and run that project directly.
 
 iOS (macOS only):
   ios build                        Build target/ios/Morpho.app for the simulator
@@ -42,6 +50,7 @@ fn try_main() -> Result {
     match words.as_slice() {
         ["android", "build", rest @ ..] => android::build(&android::Options::parse(rest)?),
         ["android", "run", rest @ ..] => android::run(&android::Options::parse(rest)?),
+        ["android", "release", rest @ ..] => android::release(&android::Options::parse(rest)?),
         ["ios", "build"] => ios::build().map(drop),
         ["ios", "run", rest @ ..] => ios::run(&ios::Options::parse(rest)?),
         [] | ["help" | "-h" | "--help"] => {
