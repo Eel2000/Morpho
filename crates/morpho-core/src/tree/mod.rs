@@ -212,6 +212,34 @@ impl Tree {
         self.invalidate(parent);
     }
 
+    /// Makes `children` the child list of `parent`, in that order. Each one is
+    /// already a child of `parent` or detached. Children left out are
+    /// detached, not removed: remove them first if they are gone for good.
+    /// Does nothing when the list is unchanged.
+    pub fn set_children(&mut self, parent: NodeId, children: &[NodeId]) {
+        if self.node(parent).children == children {
+            return;
+        }
+        for &child in children {
+            let current = self.node(child).parent;
+            assert!(
+                current.is_none() || current == Some(parent),
+                "child belongs to another parent"
+            );
+            assert_ne!(parent, child, "a node cannot contain itself");
+        }
+        let old = std::mem::replace(&mut self.node_mut(parent).children, children.to_vec());
+        for child in old {
+            if !children.contains(&child) {
+                self.node_mut(child).parent = None;
+            }
+        }
+        for &child in children {
+            self.node_mut(child).parent = Some(parent);
+        }
+        self.invalidate(parent);
+    }
+
     /// Adds a modifier in DSL order: it wraps everything added before it.
     pub fn modify(&mut self, id: NodeId, modifier: Modifier) {
         self.node_mut(id).modifiers.push(modifier);

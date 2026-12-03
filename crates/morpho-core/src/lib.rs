@@ -34,7 +34,7 @@ pub mod prelude {
     pub use crate::rx;
     pub use crate::text::{TextAlign, TextStyle};
     pub use crate::view::{
-        button, component, hstack, image, spacer, text, vstack, zstack, View, ViewExt,
+        button, component, for_each, hstack, image, spacer, text, vstack, zstack, View, ViewExt,
     };
     pub use crate::{Color, Size};
 }
