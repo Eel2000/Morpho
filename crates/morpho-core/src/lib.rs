@@ -5,6 +5,8 @@
 mod display_list;
 mod frame;
 mod geometry;
+pub mod layout;
+pub mod tree;
 
 pub use display_list::{DisplayList, DrawCmd};
 pub use frame::FrameScheduler;
