@@ -14,6 +14,10 @@ use crate::tree::{Axis, Kind, LazyLayout, NodeId};
 /// Extra space built beyond each end of the visible area, as a share of its
 /// length, so a scroll shows built rows before the next frame catches up.
 const MARGIN: f32 = 0.5;
+/// Rows are kept until they are this far out (a share of the visible
+/// length), so rows near the edge are not torn down and rebuilt as a scroll
+/// goes back and forth.
+const KEEP: f32 = 1.0;
 
 /// A lazy stack. See [`lazy_vstack`].
 pub struct LazyStack<K, T, V> {
@@ -137,6 +141,8 @@ struct Inner<K, T, V: View> {
 struct Data<K, T, V: View> {
     items: Rc<Vec<(K, T)>>,
     row: Rc<dyn Fn(T) -> V>,
+    /// Index of each key in `items`.
+    index: HashMap<K, usize>,
     /// Built rows by key.
     built: HashMap<K, Built<V, T>>,
     /// Measured main-axis sizes by key, kept after a row is torn down.
@@ -158,39 +164,49 @@ where
     T: Clone + PartialEq + 'static,
     V: View,
 {
-    /// Remembers the sizes the last layout measured, by key.
+    /// Remembers the sizes the last layout measured for the built rows, by
+    /// key. O(built rows).
     fn collect_sizes(&self, data: &mut Data<K, T, V>) {
         let layout = self.layout.borrow();
-        for (i, size) in layout.sizes.iter().enumerate() {
-            if let (Some(size), Some((k, _))) = (size, data.items.get(i)) {
-                data.sizes.insert(k.clone(), *size);
+        for k in data.built.keys() {
+            if let Some(size) = data.index.get(k).and_then(|&i| layout.size(i)) {
+                data.sizes.insert(k.clone(), size);
             }
         }
     }
 
-    /// Writes the items' known sizes and the built rows (in item order) into
-    /// the layout and the node's children.
-    fn sync(&self, data: &Data<K, T, V>, cx: &mut Cx) {
-        let mut built: Vec<(usize, NodeId)> = data
+    /// The items changed: indexes them and gives the layout their known
+    /// sizes. O(items), once per change of items.
+    fn sync_items(&self, data: &mut Data<K, T, V>, cx: &mut Cx) {
+        data.index = data
             .items
             .iter()
             .enumerate()
-            .filter_map(|(i, (k, _))| {
-                data.built
-                    .get(k)
-                    .map(|b| (i, <RowView<V, T> as View>::node(&b.state)))
+            .map(|(i, (k, _))| (k.clone(), i))
+            .collect();
+        let sizes = data
+            .items
+            .iter()
+            .map(|(k, _)| data.sizes.get(k).copied())
+            .collect();
+        self.layout.borrow_mut().set_sizes(sizes);
+        cx.tree.invalidate(self.node);
+        self.sync_built(data, cx);
+    }
+
+    /// Writes the built rows, in item order, into the layout and the node's
+    /// children. O(built rows).
+    fn sync_built(&self, data: &Data<K, T, V>, cx: &mut Cx) {
+        let mut built: Vec<(usize, NodeId)> = data
+            .built
+            .iter()
+            .filter_map(|(k, b)| {
+                let i = *data.index.get(k)?;
+                Some((i, <RowView<V, T> as View>::node(&b.state)))
             })
             .collect();
         built.sort_by_key(|(i, _)| *i);
-        {
-            let mut layout = self.layout.borrow_mut();
-            layout.sizes = data
-                .items
-                .iter()
-                .map(|(k, _)| data.sizes.get(k).copied())
-                .collect();
-            layout.built = built.iter().map(|(i, _)| *i).collect();
-        }
+        self.layout.borrow_mut().built = built.iter().map(|(i, _)| *i).collect();
         let nodes: Vec<NodeId> = built.into_iter().map(|(_, n)| n).collect();
         cx.tree.set_children(self.node, &nodes);
     }
@@ -218,28 +234,35 @@ where
 
     fn show(&self, start: f32, end: f32, scrolls: bool, cx: &mut Cx) -> bool {
         let mut data = self.data.borrow_mut();
-        self.collect_sizes(&mut data);
-        let wanted = if start < end {
-            let margin = if scrolls { (end - start) * MARGIN } else { 0.0 };
+        let data = &mut *data;
+        self.collect_sizes(data);
+        let (wanted, keep) = if start < end {
+            let length = end - start;
+            let (margin, keep) = if scrolls {
+                (length * MARGIN, length * KEEP)
+            } else {
+                (0.0, 0.0)
+            };
             let layout = self.layout.borrow();
-            let range = layout.items_in(start - margin, end + margin);
-            if layout.sizes.iter().all(Option::is_none) {
+            let wanted = layout.items_in(start - margin, end + margin);
+            let keep = layout.items_in(start - keep, end + keep);
+            if layout.any_measured() {
+                (wanted, keep)
+            } else {
                 // No row measured yet, so the estimate is a guess: build one
                 // row, and the next pass sizes the rest from it.
-                range.start..(range.start + 1).min(range.end)
-            } else {
-                range
+                let one = wanted.start..(wanted.start + 1).min(wanted.end);
+                (one.clone(), one)
             }
         } else {
-            0..0
+            (0..0, 0..0)
         };
-        let data = &mut *data;
 
         let mut changed = false;
         let gone: Vec<K> = data
             .built
             .keys()
-            .filter(|k| !data.items[wanted.clone()].iter().any(|(key, _)| key == *k))
+            .filter(|k| data.index.get(*k).is_none_or(|i| !keep.contains(i)))
             .cloned()
             .collect();
         for k in gone {
@@ -257,7 +280,7 @@ where
             }
         }
         if changed {
-            self.sync(data, cx);
+            self.sync_built(data, cx);
         }
         changed
     }
@@ -283,13 +306,14 @@ where
             data: RefCell::new(Data {
                 items: self.items.clone(),
                 row: self.row.clone(),
+                index: HashMap::new(),
                 built: HashMap::new(),
                 sizes: HashMap::new(),
             }),
         });
         // Nothing is built yet: the first layout places estimates, then the
         // app asks for the rows that show.
-        inner.sync(&inner.data.borrow(), cx);
+        inner.sync_items(&mut inner.data.borrow_mut(), cx);
         let host: Weak<dyn LazyHost> = Rc::downgrade(&inner) as Weak<dyn LazyHost>;
         cx.lazies.push(host);
         (node, LazyState { inner })
@@ -316,19 +340,21 @@ where
             .map(|(i, (k, _))| (k, i))
             .collect();
         let old = std::mem::take(&mut data.built);
+        let mut kept = HashMap::with_capacity(old.len());
         for (k, mut row) in old {
             match index.get(&k) {
                 Some(&i) => {
                     let view = row_view(data.items[i].1.clone(), &data.row);
                     View::rebuild(&view, &row.view, &mut row.state, cx);
                     row.view = view;
-                    data.built.insert(k, row);
+                    kept.insert(k, row);
                 }
                 None => inner.tear_down(row, cx),
             }
         }
         drop(index);
-        inner.sync(data, cx);
+        data.built = kept;
+        inner.sync_items(data, cx);
     }
 
     fn teardown(&self, state: Self::State, cx: &mut Cx) {

@@ -225,10 +225,7 @@ impl Tree {
     /// every item (built or estimated) end to end. The stack is as long as
     /// all of them.
     fn measure_lazy(&mut self, id: NodeId, lazy: &RefCell<LazyLayout>, c: Constraints) -> Size {
-        let (axis, spacing) = {
-            let l = lazy.borrow();
-            (l.axis, l.spacing)
-        };
+        let axis = lazy.borrow().axis;
         let vertical = axis == Axis::Vertical;
         let inner = if vertical {
             Constraints::new(0.0, c.max_w, 0.0, f32::INFINITY)
@@ -248,32 +245,18 @@ impl Tree {
         debug_assert_eq!(l.built.len(), children.len(), "one built index per child");
         for (k, &main) in measured.iter().enumerate() {
             if let Some(&item) = l.built.get(k) {
-                if let Some(slot) = l.sizes.get_mut(item) {
-                    *slot = Some(main);
-                }
+                l.set_size(item, main);
             }
         }
-        let estimate = l.estimate();
-        let mut offsets = Vec::with_capacity(l.sizes.len());
-        let mut cursor = 0.0;
-        for size in &l.sizes {
-            offsets.push(cursor);
-            cursor += size.unwrap_or(estimate) + spacing;
-        }
-        let total = if offsets.is_empty() {
-            0.0
-        } else {
-            cursor - spacing
-        };
+        let total = l.total();
         for (k, &ch) in children.iter().enumerate() {
-            let start = l.built.get(k).and_then(|&i| offsets.get(i)).copied();
+            let start = l.built.get(k).map(|&i| l.offset(i));
             self.node_mut(ch).layout.position = match (start, vertical) {
                 (Some(s), true) => (0.0, s),
                 (Some(s), false) => (s, 0.0),
                 (None, _) => (0.0, 0.0),
             };
         }
-        l.offsets = offsets;
         drop(l);
         c.constrain(if vertical {
             Size::new(cross, total)
