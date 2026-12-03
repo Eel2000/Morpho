@@ -26,19 +26,17 @@ internal class MorphoSurfaceView(context: Context) : SurfaceView(context), Surfa
     }
 
     /** System bars and cutouts, so Rust can keep content clear of them. */
+    @Suppress("DEPRECATION") // the systemWindowInset* fields before API 30
     private fun sendInsets(insets: WindowInsets) {
         if (Build.VERSION.SDK_INT >= 30) {
             val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             MorphoNative.nativeInsets(i.left, i.top, i.right, i.bottom)
             return
         }
-        @Suppress("DEPRECATION")
-        var (left, top, right, bottom) = listOf(
-            insets.systemWindowInsetLeft,
-            insets.systemWindowInsetTop,
-            insets.systemWindowInsetRight,
-            insets.systemWindowInsetBottom,
-        )
+        var left = insets.systemWindowInsetLeft
+        var top = insets.systemWindowInsetTop
+        var right = insets.systemWindowInsetRight
+        var bottom = insets.systemWindowInsetBottom
         if (Build.VERSION.SDK_INT >= 28) {
             insets.displayCutout?.let {
                 left = maxOf(left, it.safeInsetLeft)
