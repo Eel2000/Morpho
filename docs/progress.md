@@ -4,9 +4,9 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 ## Pull requests
 
-Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap (squash-merged).
+Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping (both squash-merged).
 
-Open: `feat/component-macro`, the `#[component]` macro with parameter skipping.
+Open: none.
 
 ## Done
 
@@ -35,7 +35,7 @@ Open: `feat/component-macro`, the `#[component]` macro with parameter skipping.
    - Window insets: with target SDK 36 the app draws under the status bar. Pass the system-bar and cutout insets from `MorphoSurfaceView` to Rust and expose them to layout (safe-area padding).
    - Install the Gradle release AAB on the phone once (`bundletool`) to confirm R8 keeps the JNI bridge.
    - Dark mode for the splash and window background.
-1. **`#[component]` follow-ups** (the PR ran on a Galaxy Note20, SM-N981B: 10 taps, the branch appears, no errors): generic components, `Rc` / `Arc` compared by pointer first, and the debug lint for components whose parameters are not `PartialEq` (architecture.md §4).
+1. **`#[component]` follow-ups** (#9 ran on a Galaxy Note20, SM-N981B: 10 taps, the branch appears, no errors): generic components, `Rc` / `Arc` compared by pointer first, and the debug lint for components whose parameters are not `PartialEq` (architecture.md §4).
 2. **iOS host in Rust (`objc2`)**, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) §3, §4, §12). Needs the Mac.
    - `morpho-ios` defines `MorphoViewController`, `MorphoView` (backed by a `CAMetalLayer`, CPU raster copied in until the Metal backend lands) and later the `UITextInput` view, as `objc2` classes. No Swift or Objective-C glue to keep in sync.
    - The Swift template shrinks to an `AppDelegate` / `SceneDelegate` whose only job is to call `morpho_start(windowScene)`. Apps can still add SDKs in Swift. `ios/main.swift` and `morpho_render_bgra` go away.
