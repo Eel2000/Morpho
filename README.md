@@ -47,6 +47,16 @@ fn counter() -> impl View {
 | `morpho-http`, `morpho-sqlite` | Optional networking and local storage |
 | `morpho-cli` | `morpho new / run / build / preview` |
 
+## Try it on the iOS simulator
+
+Requires Xcode and the Rust iOS targets (`rustup target add aarch64-apple-ios-sim x86_64-apple-ios`).
+
+```bash
+ios/build-sim.sh
+xcrun simctl install booted target/ios/Morpho.app
+xcrun simctl launch booted dev.morpho.demo
+```
+
 ## Roadmap
 
 | Milestone | Goal |

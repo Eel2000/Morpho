@@ -2,10 +2,12 @@
 //!
 //! This crate must compile without Skia and without any platform crate.
 
+pub mod demo;
 mod display_list;
 mod frame;
 mod geometry;
 pub mod layout;
+pub mod runtime;
 pub mod tree;
 
 pub use display_list::{DisplayList, DrawCmd};

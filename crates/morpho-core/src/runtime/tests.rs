@@ -1,0 +1,180 @@
+use super::*;
+use std::cell::Cell;
+
+fn counter() -> (Rc<Cell<u32>>, impl Fn() -> u32) {
+    let c = Rc::new(Cell::new(0));
+    let c2 = c.clone();
+    (c, move || c2.get())
+}
+
+#[test]
+fn scope_runs_once_on_creation() {
+    let (runs, _) = counter();
+    let r = runs.clone();
+    let _scope = Scope::new(move || r.set(r.get() + 1));
+    assert_eq!(runs.get(), 1);
+    assert_eq!(recompose(), 0);
+}
+
+#[test]
+fn set_invalidates_only_readers() {
+    let a = State::new(1);
+    let b = State::new(10);
+    let (reads_a, _) = counter();
+    let (reads_b, _) = counter();
+    let (ra, rb) = (reads_a.clone(), reads_b.clone());
+    let _sa = Scope::new(move || {
+        let _ = a.get();
+        ra.set(ra.get() + 1);
+    });
+    let _sb = Scope::new(move || {
+        let _ = b.get();
+        rb.set(rb.get() + 1);
+    });
+
+    a.set(2);
+    assert_eq!(recompose(), 1);
+    assert_eq!((reads_a.get(), reads_b.get()), (2, 1));
+}
+
+#[test]
+fn many_sets_recompose_once_per_frame() {
+    let n = State::new(0);
+    let (runs, _) = counter();
+    let r = runs.clone();
+    let _s = Scope::new(move || {
+        let _ = n.get();
+        r.set(r.get() + 1);
+    });
+    n.set(1);
+    n.set(2);
+    n.update(|v| *v += 1);
+    assert!(has_invalid_scopes());
+    assert_eq!(recompose(), 1);
+    assert_eq!(runs.get(), 2);
+    assert!(!has_invalid_scopes());
+}
+
+#[test]
+fn scope_sees_latest_value() {
+    let n = State::new(0);
+    let seen = Rc::new(Cell::new(-1));
+    let s2 = seen.clone();
+    let _s = Scope::new(move || s2.set(n.get()));
+    n.set(41);
+    n.set(42);
+    recompose();
+    assert_eq!(seen.get(), 42);
+}
+
+#[test]
+fn dependencies_are_retracked_each_run() {
+    let use_a = State::new(true);
+    let a = State::new(0);
+    let b = State::new(0);
+    let (runs, _) = counter();
+    let r = runs.clone();
+    let _s = Scope::new(move || {
+        r.set(r.get() + 1);
+        if use_a.get() {
+            let _ = a.get();
+        } else {
+            let _ = b.get();
+        }
+    });
+
+    b.set(1); // not read yet: no recomposition
+    assert_eq!(recompose(), 0);
+
+    use_a.set(false);
+    recompose(); // now reads b, no longer a
+    assert_eq!(runs.get(), 2);
+
+    a.set(5); // stale dependency removed
+    assert_eq!(recompose(), 0);
+    b.set(2);
+    assert_eq!(recompose(), 1);
+}
+
+#[test]
+fn dropped_scope_stops_recomposing() {
+    let n = State::new(0);
+    let (runs, _) = counter();
+    let r = runs.clone();
+    let scope = Scope::new(move || {
+        let _ = n.get();
+        r.set(r.get() + 1);
+    });
+    drop(scope);
+    n.set(1);
+    assert!(!has_invalid_scopes());
+    assert_eq!(recompose(), 0);
+    assert_eq!(runs.get(), 1);
+}
+
+#[test]
+fn frame_requester_called_when_scope_invalidated() {
+    let requests = Rc::new(Cell::new(0));
+    let r = requests.clone();
+    set_frame_requester(move || r.set(r.get() + 1));
+
+    let read = State::new(0);
+    let unread = State::new(0);
+    let _s = Scope::new(move || {
+        let _ = read.get();
+    });
+
+    unread.set(1);
+    assert_eq!(requests.get(), 0, "no reader, no frame");
+    read.set(1);
+    assert_eq!(requests.get(), 1);
+}
+
+#[test]
+fn state_set_during_recompose_waits_for_next_frame() {
+    let a = State::new(0);
+    let b = State::new(0);
+    let (b_runs, _) = counter();
+    let br = b_runs.clone();
+    let _sa = Scope::new(move || {
+        b.set(a.get()); // writes b while recomposing
+    });
+    let _sb = Scope::new(move || {
+        let _ = b.get();
+        br.set(br.get() + 1);
+    });
+    assert_eq!(b_runs.get(), 1); // sb had not read b yet when sa wrote it
+    a.set(7);
+    assert_eq!(recompose(), 1); // only sa runs this frame
+    assert!(has_invalid_scopes()); // sb waits for the next frame
+    assert_eq!(recompose(), 1);
+    assert_eq!(b_runs.get(), 2);
+}
+
+#[test]
+fn state_is_copy_and_usable_in_closures() {
+    let n = State::new(1);
+    let add = move |d| n.update(|v| *v += d);
+    add(2);
+    add(3);
+    assert_eq!(n.get(), 6);
+}
+
+#[test]
+#[should_panic(expected = "disposed")]
+fn using_disposed_state_panics() {
+    let n = State::new(1);
+    let copy = n;
+    n.dispose();
+    let _ = copy.get();
+}
+
+#[test]
+fn reused_slot_does_not_alias_old_handle() {
+    let old = State::new(1);
+    old.dispose();
+    let new = State::new(2);
+    assert_eq!(new.get(), 2);
+    let result = std::panic::catch_unwind(|| old.get());
+    assert!(result.is_err(), "stale handle must not read the new value");
+}
