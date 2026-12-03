@@ -25,24 +25,28 @@ pub fn counter() -> impl View {
 
     vstack((
         title_bar("Home".to_string()),
-        vstack((
-            image(logo).height(185.0),
-            text("Hello, World!")
-                .font_size(32.0)
-                .bold()
-                .text_align(TextAlign::Center),
-            text("Welcome to \nMorpho")
-                .font_size(24.0)
-                .text_align(TextAlign::Center),
-            button(click_label(count.get()), move || count.update(|c| *c += 1))
-                .background(ACCENT)
-                .corner_radius(8.0)
-                .fill_max_width(),
-        ))
-        .spacing(25.0)
-        .alignment(Align::Center)
-        .padding_insets(Insets::new(30.0, 8.0, 30.0, 30.0))
-        .fill_max_width(),
+        // Like the template's ScrollView: the page scrolls when it does not
+        // fit (landscape, small windows).
+        scroll(
+            vstack((
+                image(logo).height(185.0),
+                text("Hello, World!")
+                    .font_size(32.0)
+                    .bold()
+                    .text_align(TextAlign::Center),
+                text("Welcome to \nMorpho")
+                    .font_size(24.0)
+                    .text_align(TextAlign::Center),
+                button(click_label(count.get()), move || count.update(|c| *c += 1))
+                    .background(ACCENT)
+                    .corner_radius(8.0)
+                    .fill_max_width(),
+            ))
+            .spacing(25.0)
+            .alignment(Align::Center)
+            .padding_insets(Insets::new(30.0, 8.0, 30.0, 30.0))
+            .fill_max_width(),
+        ),
     ))
     .fill_max_size()
 }

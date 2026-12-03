@@ -34,6 +34,12 @@ pub enum DrawCmd {
         image: ImageData,
         rect: Rect,
     },
+    /// Commands up to the matching [`DrawCmd::PopClip`] draw only inside
+    /// `rect` (and inside any clip already pushed).
+    PushClip {
+        rect: Rect,
+    },
+    PopClip,
 }
 
 /// An immutable-by-convention list of drawing commands for one frame.

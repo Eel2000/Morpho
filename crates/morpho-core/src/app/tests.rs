@@ -567,3 +567,219 @@ fn a_dropped_row_frees_its_state() {
 fn duplicate_keys_panic_in_debug() {
     let _ = for_each(vec![1, 1], |n| *n, |n| text(format!("{n}")));
 }
+
+// Scrolling: `scroll(content)`, drags, flings and the wheel.
+
+/// 20 tappable rows 50 px tall in a 400 x 800 window: 1000 px of content
+/// under a 30 px title, so the scroll viewport is 770 px and can move 230.
+fn scroller(tapped: Rc<std::cell::Cell<Option<i32>>>) -> impl View {
+    component(move || {
+        let tapped = tapped.clone();
+        vstack((
+            text("Title").height(30.0),
+            scroll(vstack(for_each(
+                0..20,
+                |n| *n,
+                move |n| {
+                    let tapped = tapped.clone();
+                    button(format!("row {n}"), move || tapped.set(Some(n))).height(50.0)
+                },
+            )))
+            .weight(1.0),
+        ))
+        .fill_max_size()
+    })
+}
+
+fn clock(app: &mut App) -> Rc<std::cell::Cell<f64>> {
+    let now = Rc::new(std::cell::Cell::new(0.0));
+    let n = now.clone();
+    app.set_clock(move || n.get());
+    now
+}
+
+fn y_of(app: &mut App, label: &str) -> f32 {
+    find(&texts(&app.frame()), label).y
+}
+
+#[test]
+fn scroll_content_is_clipped_and_offscreen_rows_are_skipped() {
+    let mut app = app(scroller(Rc::default()));
+    let list = app.frame();
+    let cmds = list.commands();
+    let clip = cmds
+        .iter()
+        .find_map(|c| match c {
+            DrawCmd::PushClip { rect } => Some(*rect),
+            _ => None,
+        })
+        .expect("the viewport clips");
+    assert_eq!(clip, Rect::new(0.0, 30.0, 400.0, 770.0));
+    assert!(matches!(cmds.last(), Some(DrawCmd::PopClip)));
+    let drawn = texts(&list);
+    assert!(
+        drawn.iter().any(|(t, _)| t == "row 15"),
+        "row 15 is visible"
+    );
+    assert!(
+        !drawn.iter().any(|(t, _)| t == "row 16"),
+        "row 16 starts below the viewport"
+    );
+}
+
+#[test]
+fn a_drag_scrolls_and_cancels_the_tap() {
+    let tapped = Rc::new(std::cell::Cell::new(None));
+    let mut app = app(scroller(tapped.clone()));
+    clock(&mut app); // a still clock: no fling
+    let before = y_of(&mut app, "row 5");
+
+    app.pointer_down(200.0, 400.0);
+    app.pointer_move(200.0, 395.0); // inside the slop: nothing yet
+    assert!(!app.needs_frame());
+    app.pointer_move(200.0, 380.0); // past it: the drag starts here
+    app.pointer_move(200.0, 280.0);
+    assert!(app.needs_frame(), "scrolling asks for a frame");
+    app.pointer_up(200.0, 280.0);
+
+    assert_eq!(y_of(&mut app, "row 5"), before - 100.0);
+    assert_eq!(tapped.get(), None, "a drag is not a tap");
+}
+
+#[test]
+fn a_small_wobble_is_still_a_tap() {
+    let tapped = Rc::new(std::cell::Cell::new(None));
+    let mut app = app(scroller(tapped.clone()));
+    let row = find(&texts(&app.frame()), "row 2");
+    let (x, y) = (row.x + row.width / 2.0, row.y + row.height / 2.0);
+    app.pointer_down(x, y);
+    app.pointer_move(x + 3.0, y + 4.0);
+    app.pointer_up(x + 3.0, y + 4.0);
+    assert_eq!(tapped.get(), Some(2));
+}
+
+#[test]
+fn scrolling_stops_at_both_ends() {
+    let mut app = app(scroller(Rc::default()));
+    clock(&mut app);
+    let top = y_of(&mut app, "row 0");
+    app.pointer_down(200.0, 400.0);
+    app.pointer_move(200.0, 420.0);
+    app.pointer_move(200.0, 700.0); // pulling down at the top: nothing moves
+    app.pointer_up(200.0, 700.0);
+    assert_eq!(y_of(&mut app, "row 0"), top);
+
+    app.pointer_down(200.0, 700.0);
+    app.pointer_move(200.0, 680.0);
+    app.pointer_move(200.0, 0.0); // far more than the 230 px available
+    app.pointer_up(200.0, 0.0);
+    let bottom = find(&texts(&app.frame()), "row 19");
+    // The last row's button ends at the bottom of the window.
+    assert_eq!(bottom.y + bottom.height / 2.0, 800.0 - 25.0);
+}
+
+#[test]
+fn a_fast_release_flings_and_slows_down() {
+    let mut app = app(scroller(Rc::default()));
+    let now = clock(&mut app);
+    let start = y_of(&mut app, "row 5");
+
+    app.pointer_down(200.0, 500.0);
+    app.pointer_move(200.0, 490.0);
+    now.set(0.01);
+    app.pointer_move(200.0, 480.0); // 10 px in 10 ms: 1000 px/s upwards
+    app.pointer_up(200.0, 480.0);
+    let after_drag = y_of(&mut app, "row 5");
+    assert_eq!(after_drag, start - 10.0);
+    assert!(app.needs_frame(), "a fling keeps frames coming");
+
+    now.set(0.11);
+    let y1 = y_of(&mut app, "row 5");
+    now.set(0.21);
+    let y2 = y_of(&mut app, "row 5");
+    assert!(y1 < after_drag && y2 < y1, "it keeps moving");
+    assert!(after_drag - y1 > y1 - y2, "and slows down");
+
+    // It runs out at about 1000 * 0.325 = 325 px, beyond the 220 left: it
+    // stops at the end and asks for no more frames.
+    now.set(2.0);
+    app.frame();
+    assert!(!app.needs_frame());
+    let bottom = find(&texts(&app.frame()), "row 19");
+    assert_eq!(bottom.y + bottom.height / 2.0, 800.0 - 25.0);
+}
+
+#[test]
+fn touching_a_fling_stops_it_without_a_tap() {
+    let tapped = Rc::new(std::cell::Cell::new(None));
+    let mut app = app(scroller(tapped.clone()));
+    let now = clock(&mut app);
+    app.frame();
+    app.pointer_down(200.0, 500.0);
+    app.pointer_move(200.0, 490.0);
+    now.set(0.01);
+    app.pointer_move(200.0, 470.0);
+    app.pointer_up(200.0, 470.0);
+    now.set(0.05);
+    app.frame();
+
+    app.pointer_down(200.0, 400.0);
+    app.pointer_up(200.0, 400.0);
+    assert_eq!(tapped.get(), None);
+    let y = y_of(&mut app, "row 5");
+    now.set(1.0);
+    assert_eq!(y_of(&mut app, "row 5"), y, "the fling stopped");
+}
+
+#[test]
+fn the_wheel_scrolls_what_is_under_the_cursor() {
+    let mut app = app(scroller(Rc::default()));
+    let start = y_of(&mut app, "row 5");
+    app.wheel(200.0, 400.0, (0.0, -2.0), (0.0, 0.0)); // two notches down
+    assert_eq!(y_of(&mut app, "row 5"), start - 80.0);
+    app.wheel(200.0, 400.0, (0.0, 0.0), (0.0, 30.0)); // touchpad, up
+    assert_eq!(y_of(&mut app, "row 5"), start - 50.0);
+    app.wheel(200.0, 10.0, (0.0, -2.0), (0.0, 0.0)); // over the title
+    assert_eq!(y_of(&mut app, "row 5"), start - 50.0);
+}
+
+#[test]
+fn a_sideways_drag_goes_to_a_horizontal_scroll_inside() {
+    let mut app = app(component(|| {
+        scroll(vstack((
+            scroll(hstack(for_each(
+                0..10,
+                |n| *n,
+                |n| text(format!("card {n}")).width(150.0).height(100.0),
+            )))
+            .axis(Axis::Horizontal)
+            .fill_max_width(),
+            vstack(for_each(
+                0..20,
+                |n| *n,
+                |n| text(format!("line {n}")).height(60.0),
+            )),
+        )))
+        .fill_max_size()
+    }));
+    clock(&mut app);
+    let (card, line) = (y_of(&mut app, "card 1"), y_of(&mut app, "line 0"));
+    let card_x = find(&texts(&app.frame()), "card 1").x;
+
+    // Sideways on the cards: the row moves, the page does not.
+    app.pointer_down(300.0, 50.0);
+    app.pointer_move(280.0, 50.0);
+    app.pointer_move(200.0, 52.0);
+    app.pointer_up(200.0, 52.0);
+    let drawn = texts(&app.frame());
+    assert_eq!(find(&drawn, "card 1").x, card_x - 80.0);
+    assert_eq!(find(&drawn, "line 0").y, line);
+
+    // Up on the cards: the page moves, cards with it.
+    app.pointer_down(300.0, 80.0);
+    app.pointer_move(300.0, 60.0);
+    app.pointer_move(300.0, 20.0);
+    app.pointer_up(300.0, 20.0);
+    let drawn = texts(&app.frame());
+    assert_eq!(find(&drawn, "card 1").y, card - 40.0);
+}

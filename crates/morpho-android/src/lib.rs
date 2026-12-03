@@ -147,6 +147,7 @@ mod host {
     // `MotionEvent` masked actions.
     const ACTION_DOWN: i32 = 0;
     const ACTION_UP: i32 = 1;
+    const ACTION_MOVE: i32 = 2;
     const ACTION_CANCEL: i32 = 3;
 
     // `dev.morpho.Lifecycle`.
@@ -303,6 +304,7 @@ mod host {
             match action {
                 ACTION_DOWN => host.ui.pointer_down(x, y),
                 ACTION_UP => host.ui.pointer_up(x, y),
+                ACTION_MOVE => host.ui.pointer_move(x, y),
                 ACTION_CANCEL => host.ui.pointer_cancel(),
                 _ => {}
             }

@@ -346,5 +346,14 @@ pub fn set_frame_requester(requester: impl Fn() + 'static) {
     with_inner(|rt| rt.frame_requester = Some(Rc::new(requester)));
 }
 
+/// Asks the host for a frame for something other than state: a scroll that
+/// moved, an animation still running.
+pub(crate) fn request_frame() {
+    // Called outside the borrow: the requester may be host code.
+    if let Some(requester) = with_inner(|rt| rt.frame_requester.clone()) {
+        requester();
+    }
+}
+
 #[cfg(test)]
 mod tests;

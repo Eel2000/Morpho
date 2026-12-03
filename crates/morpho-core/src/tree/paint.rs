@@ -1,6 +1,6 @@
 //! Paint pass: turns a laid-out tree into a display list.
 
-use super::{Content, NodeId, Tree};
+use super::{Content, Kind, NodeId, Tree};
 use crate::layout::Modifier;
 use crate::{DisplayList, DrawCmd, Rect};
 
@@ -9,12 +9,17 @@ impl Tree {
     /// Run [`Tree::layout`] first.
     pub fn paint(&self, root: NodeId, list: &mut DisplayList) {
         let origin = self.frame(root);
-        self.paint_node(root, origin.x, origin.y, list);
+        self.paint_node(root, origin.x, origin.y, None, list);
     }
 
-    fn paint_node(&self, id: NodeId, x: f32, y: f32, list: &mut DisplayList) {
+    /// `clip` is the area left visible by scroll viewports above this node;
+    /// subtrees outside it are skipped.
+    fn paint_node(&self, id: NodeId, x: f32, y: f32, clip: Option<Rect>, list: &mut DisplayList) {
         let node = self.node(id);
         let size = node.layout.size;
+        if clip.is_some_and(|c| !c.intersects(&Rect::new(x, y, size.width, size.height))) {
+            return;
+        }
         let layers = node.modifiers.len();
 
         // Box of every layer, from the outermost (the node's frame) inwards.
@@ -81,14 +86,24 @@ impl Tree {
             None => {}
         }
 
+        // A scroll viewport clips its content to its content box.
+        let scrolls = matches!(node.kind, Kind::Scroll { .. });
+        let clip = if scrolls {
+            list.push(DrawCmd::PushClip { rect: content_box });
+            Some(clip.map_or(content_box, |c| c.intersection(&content_box)))
+        } else {
+            clip
+        };
+
         // Children are positioned inside the content origin.
-        let (cx, cy) = (
-            x + node.layout.content_offset.0,
-            y + node.layout.content_offset.1,
-        );
+        let (ox, oy) = self.child_origin(id);
+        let (cx, cy) = (x + ox, y + oy);
         for &child in &node.children {
             let (px, py) = self.node(child).layout.position;
-            self.paint_node(child, cx + px, cy + py, list);
+            self.paint_node(child, cx + px, cy + py, clip, list);
+        }
+        if scrolls {
+            list.push(DrawCmd::PopClip);
         }
     }
 
@@ -116,17 +131,55 @@ impl Tree {
     ) -> Option<NodeId> {
         let node = self.node(id);
         let frame = Rect::new(nx, ny, node.layout.size.width, node.layout.size.height);
-        let (cx, cy) = (
-            nx + node.layout.content_offset.0,
-            ny + node.layout.content_offset.1,
-        );
-        for &child in node.children.iter().rev() {
+        let (ox, oy) = self.child_origin(id);
+        let (cx, cy) = (nx + ox, ny + oy);
+        // Scrolled-away content cannot be hit outside the viewport.
+        let inside = !matches!(node.kind, Kind::Scroll { .. }) || frame.contains(x, y);
+        for &child in node.children.iter().rev().filter(|_| inside) {
             let (px, py) = self.node(child).layout.position;
             if let Some(hit) = self.hit_node(child, cx + px, cy + py, x, y, accept) {
                 return Some(hit);
             }
         }
         (frame.contains(x, y) && accept(id)).then_some(id)
+    }
+}
+
+impl Tree {
+    /// The scroll nodes under the point (logical pixels), innermost first.
+    pub fn scrolls_at(&self, root: NodeId, x: f32, y: f32) -> Vec<NodeId> {
+        let mut found = Vec::new();
+        let origin = self.frame(root);
+        self.collect_scrolls(root, origin.x, origin.y, x, y, &mut found);
+        found.reverse();
+        found
+    }
+
+    fn collect_scrolls(&self, id: NodeId, nx: f32, ny: f32, x: f32, y: f32, out: &mut Vec<NodeId>) {
+        let node = self.node(id);
+        let frame = Rect::new(nx, ny, node.layout.size.width, node.layout.size.height);
+        if !frame.contains(x, y) {
+            return;
+        }
+        if matches!(node.kind, Kind::Scroll { .. }) {
+            out.push(id);
+        }
+        let (ox, oy) = self.child_origin(id);
+        // The topmost child under the point, as for taps.
+        for &child in node.children.iter().rev() {
+            let (px, py) = self.node(child).layout.position;
+            let c = self.node(child);
+            let child_frame = Rect::new(
+                nx + ox + px,
+                ny + oy + py,
+                c.layout.size.width,
+                c.layout.size.height,
+            );
+            if child_frame.contains(x, y) {
+                self.collect_scrolls(child, child_frame.x, child_frame.y, x, y, out);
+                return;
+            }
+        }
     }
 }
 

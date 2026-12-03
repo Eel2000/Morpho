@@ -178,6 +178,13 @@ impl Renderer {
                         );
                     }
                 }
+                DrawCmd::PushClip { rect } => {
+                    canvas.save();
+                    canvas.clip_rect(sk_rect(*rect), None, Some(true));
+                }
+                DrawCmd::PopClip => {
+                    canvas.restore();
+                }
             }
         }
     }
