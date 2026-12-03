@@ -18,7 +18,7 @@ use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     window::{Window, WindowId},
 };
 
@@ -87,7 +87,16 @@ impl Host {
     }
 }
 
-impl ApplicationHandler for Host {
+/// Sent through the event loop when another thread woke a task or sent a
+/// value to a state.
+#[derive(Debug)]
+struct Wake;
+
+impl ApplicationHandler<Wake> for Host {
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: Wake) {
+        self.request_redraw_if_needed();
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let window = Rc::new(
             event_loop
@@ -164,7 +173,13 @@ pub fn run<V: View>(root: impl FnOnce() -> V) {
         surface: None,
         cursor: (0.0, 0.0),
     };
-    let event_loop = EventLoop::new().expect("event loop");
+    let event_loop = EventLoop::<Wake>::with_user_event()
+        .build()
+        .expect("event loop");
+    let proxy: EventLoopProxy<Wake> = event_loop.create_proxy();
+    morpho_core::runtime::set_wake_hook(move || {
+        let _ = proxy.send_event(Wake);
+    });
     event_loop.set_control_flow(ControlFlow::Wait); // idle app draws nothing
     event_loop.run_app(&mut host).expect("run");
 }

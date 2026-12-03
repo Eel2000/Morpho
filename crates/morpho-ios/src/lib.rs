@@ -3,6 +3,9 @@
 //! M0 uses Skia's CPU raster path and hands pixels to the view. The Metal
 //! surface described in docs/hosts.md replaces this at milestone M1i.
 
+#[cfg(target_os = "ios")]
+pub mod wake;
+
 /// Draw the M0 scene into `out` as BGRA8 premultiplied pixels.
 /// `out` must hold `width * height * 4` bytes. Returns false on bad input.
 ///

@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::rc::Rc;
+use std::sync::Arc;
 
+use super::executor::{Sent, Shared};
 use super::with_inner;
 
 /// An observable value in the runtime's arena.
@@ -110,6 +112,27 @@ impl<T: 'static> State<T> {
         }
     }
 
+    /// A handle other threads use to set this state (`Send + Clone`). Values
+    /// are applied on the UI thread at the start of the next frame, the
+    /// latest one per state; values sent after the state is freed are
+    /// dropped.
+    ///
+    /// ```ignore
+    /// let tx = progress.sender();
+    /// std::thread::spawn(move || for p in work() { tx.set(p) });
+    /// ```
+    pub fn sender(&self) -> StateSender<T>
+    where
+        T: Send,
+    {
+        StateSender {
+            index: self.index,
+            generation: self.generation,
+            shared: with_inner(|rt| rt.shared()),
+            _marker: PhantomData,
+        }
+    }
+
     /// Free the slot. Every copy of this handle becomes invalid.
     pub fn dispose(self) {
         let value = with_inner(|rt| {
@@ -117,6 +140,56 @@ impl<T: 'static> State<T> {
             rt.free(self.index)
         });
         drop(value);
+    }
+}
+
+/// Sets a [`State`] from any thread. See [`State::sender`].
+pub struct StateSender<T> {
+    index: usize,
+    generation: u32,
+    shared: Arc<Shared>,
+    _marker: PhantomData<fn(T)>,
+}
+
+impl<T> Clone for StateSender<T> {
+    fn clone(&self) -> Self {
+        StateSender {
+            index: self.index,
+            generation: self.generation,
+            shared: self.shared.clone(),
+            _marker: PhantomData,
+        }
+    }
+}
+
+impl<T: Send + 'static> StateSender<T> {
+    /// Replaces the value on the UI thread. A newer `set` replaces one still
+    /// waiting.
+    pub fn set(&self, value: T) {
+        let (index, generation) = (self.index, self.generation);
+        self.shared.send(Sent {
+            key: Some((index, generation)),
+            apply: Box::new(move || {
+                let state = State::<T>::from_slot(index, generation);
+                if state.is_alive() {
+                    state.set(value);
+                }
+            }),
+        });
+    }
+
+    /// Changes the value in place on the UI thread.
+    pub fn update(&self, f: impl FnOnce(&mut T) + Send + 'static) {
+        let (index, generation) = (self.index, self.generation);
+        self.shared.send(Sent {
+            key: None,
+            apply: Box::new(move || {
+                let state = State::<T>::from_slot(index, generation);
+                if state.is_alive() {
+                    state.update(f);
+                }
+            }),
+        });
     }
 }
 

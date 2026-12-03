@@ -14,5 +14,6 @@ morpho-core = { path = "../morpho-core" }
 morpho-skia = { path = "../morpho-skia" }
 ndk = { version = "0.9", default-features = false }
 ndk-sys = "0.6"
+libc = "0.2"
 # The version ndk 0.9 uses, so `NativeWindow::from_surface` takes our JNIEnv.
 jni-sys = "0.3"

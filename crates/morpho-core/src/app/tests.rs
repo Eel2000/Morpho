@@ -927,3 +927,227 @@ fn a_lazy_stack_outside_a_scroll_builds_what_fits_the_window() {
     assert_eq!(drawn_rows(&mut app).len(), 8);
     assert_eq!(runs() - before, 8, "nothing scrolls, so no margin is built");
 }
+
+// Async: tasks on the UI executor, `.task`, `StateSender`, `compute`.
+
+use std::cell::RefCell as Cell2;
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll, Waker};
+
+/// A future the test resolves by hand, on the UI thread.
+#[derive(Clone, Default)]
+struct Signal(Rc<Cell2<(bool, Option<Waker>)>>);
+
+impl Signal {
+    fn fire(&self) {
+        let waker = {
+            let mut s = self.0.borrow_mut();
+            s.0 = true;
+            s.1.take()
+        };
+        if let Some(w) = waker {
+            w.wake();
+        }
+    }
+}
+
+impl Future for Signal {
+    type Output = ();
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        let mut s = self.0.borrow_mut();
+        if s.0 {
+            s.0 = false;
+            Poll::Ready(())
+        } else {
+            s.1 = Some(cx.waker().clone());
+            Poll::Pending
+        }
+    }
+}
+
+/// Counts drops, to see a cancelled future go.
+struct Guard(Rc<std::cell::Cell<u32>>);
+impl Drop for Guard {
+    fn drop(&mut self) {
+        self.0.set(self.0.get() + 1);
+    }
+}
+
+#[test]
+fn a_spawned_task_sets_state_when_woken() {
+    let signal = Signal::default();
+    let s = signal.clone();
+    let mut app = app(component(move || {
+        let status = state("waiting".to_string());
+        let s = s.clone();
+        remember(move || {
+            spawn(async move {
+                s.await;
+                status.set("done".into());
+            })
+        });
+        text(status)
+    }));
+    assert_eq!(labels(&mut app), ["waiting"]);
+    assert!(!app.needs_frame(), "a pending task asks for nothing");
+    signal.fire();
+    assert!(app.needs_frame(), "waking a task asks for a frame");
+    assert_eq!(labels(&mut app), ["done"]);
+}
+
+#[test]
+fn a_task_view_runs_while_shown_and_is_cancelled_when_removed() {
+    let signal = Signal::default();
+    let dropped = Rc::new(std::cell::Cell::new(0));
+    let (s, d) = (signal.clone(), dropped.clone());
+    let mut app = app(component(move || {
+        let ticks = state(0);
+        let show = state(true);
+        let (s, d) = (s.clone(), d.clone());
+        vstack((
+            show.get().then(move || {
+                text(ticks).task(async move {
+                    let _guard = Guard(d);
+                    loop {
+                        s.clone().await;
+                        ticks.update(|t| *t += 1);
+                    }
+                })
+            }),
+            button("hide", move || show.set(false)),
+        ))
+    }));
+    assert_eq!(labels(&mut app)[0], "0");
+    signal.fire();
+    assert_eq!(labels(&mut app)[0], "1");
+    signal.fire();
+    assert_eq!(labels(&mut app)[0], "2");
+    assert_eq!(dropped.get(), 0);
+
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "hide"));
+    assert_eq!(labels(&mut app), ["hide"]);
+    assert_eq!(dropped.get(), 1, "the task's future was dropped");
+    signal.fire();
+    assert!(!app.needs_frame(), "a cancelled task is not woken");
+}
+
+#[test]
+fn a_task_spawned_by_a_component_is_cancelled_with_it() {
+    let dropped = Rc::new(std::cell::Cell::new(0));
+    let d = dropped.clone();
+    let mut app = app(component(move || {
+        let show = state(true);
+        let d = d.clone();
+        vstack((
+            show.get().then(move || {
+                component(move || {
+                    let d = d.clone();
+                    remember(move || {
+                        spawn(async move {
+                            let _guard = Guard(d);
+                            std::future::pending::<()>().await;
+                        })
+                    });
+                    text("child")
+                })
+            }),
+            button("hide", move || show.set(false)),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    assert_eq!(dropped.get(), 0);
+    tap(&mut app, find(&drawn, "hide"));
+    app.frame();
+    assert_eq!(dropped.get(), 1);
+}
+
+#[test]
+fn a_state_sender_sets_from_another_thread_latest_value_wins() {
+    let woke = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let w = woke.clone();
+    crate::runtime::set_wake_hook(move || {
+        w.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    let sender: Rc<Cell2<Option<StateSender<u32>>>> = Rc::default();
+    let out = sender.clone();
+    let mut app = app(component(move || {
+        let progress = state(0u32);
+        out.borrow_mut().get_or_insert_with(|| progress.sender());
+        text(progress)
+    }));
+    assert_eq!(labels(&mut app), ["0"]);
+    let tx = sender.borrow().clone().unwrap();
+    let runs_before = runs();
+    std::thread::spawn(move || {
+        for p in 1..=100 {
+            tx.set(p);
+        }
+    })
+    .join()
+    .unwrap();
+    assert!(
+        woke.load(std::sync::atomic::Ordering::SeqCst) > 0,
+        "the host was woken"
+    );
+    assert!(app.needs_frame());
+    assert_eq!(labels(&mut app), ["100"]);
+    assert_eq!(runs(), runs_before);
+    crate::runtime::set_wake_hook(|| {});
+}
+
+#[test]
+fn values_sent_to_a_freed_state_are_dropped() {
+    let sender: Rc<Cell2<Option<StateSender<u32>>>> = Rc::default();
+    let out = sender.clone();
+    let mut app = app(component(move || {
+        let show = state(true);
+        let out = out.clone();
+        vstack((
+            show.get().then(move || {
+                component(move || {
+                    let v = state(1u32);
+                    out.borrow_mut().get_or_insert_with(|| v.sender());
+                    text(v)
+                })
+            }),
+            button("hide", move || show.set(false)),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "hide"));
+    app.frame();
+    let tx = sender.borrow().clone().unwrap();
+    std::thread::spawn(move || tx.update(|v| *v += 1))
+        .join()
+        .unwrap();
+    assert_eq!(labels(&mut app), ["hide"], "no panic, nothing shown");
+}
+
+#[test]
+fn compute_runs_off_the_ui_thread_and_resolves_on_it() {
+    let ui = std::thread::current().id();
+    let mut app = app(component(move || {
+        let answer = state("…".to_string());
+        remember(move || {
+            spawn(async move {
+                let (value, thread) = compute(|| (6 * 7, std::thread::current().id())).await;
+                assert_ne!(thread, ui, "computed elsewhere");
+                assert_eq!(std::thread::current().id(), ui, "resumed on the UI thread");
+                answer.set(value.to_string());
+            })
+        });
+        text(answer)
+    }));
+    assert_eq!(labels(&mut app), ["…"]);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !app.needs_frame() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "compute never woke the task"
+        );
+        std::thread::yield_now();
+    }
+    assert_eq!(labels(&mut app), ["42"]);
+}
