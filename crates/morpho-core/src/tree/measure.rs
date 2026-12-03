@@ -90,6 +90,9 @@ impl Tree {
         );
         self.stats.measures += 1;
         let layers = self.node(id).modifiers.len();
+        self.node_mut(id)
+            .layer_boxes
+            .resize(layers + 1, (Size::default(), (0.0, 0.0)));
         let (size, offset) = self.measure_layer(id, layers, c);
         let node = self.node_mut(id);
         node.measured_pass = pass;
@@ -103,14 +106,27 @@ impl Tree {
 
     /// Measures layer `layer` (1 = innermost modifier, `len` = outermost);
     /// layer 0 is the control itself. Returns the layer's size and the offset
-    /// of the content origin inside it.
+    /// of the content origin inside it, and records the layer's box for
+    /// painting (see `Node::layer_boxes`).
     fn measure_layer(&mut self, id: NodeId, layer: usize, c: Constraints) -> (Size, (f32, f32)) {
+        let (size, content_offset, inner_offset) = self.measure_layer_inner(id, layer, c);
+        self.node_mut(id).layer_boxes[layer] = (size, inner_offset);
+        (size, content_offset)
+    }
+
+    /// Like `measure_layer`, also returning where the next layer in sits.
+    fn measure_layer_inner(
+        &mut self,
+        id: NodeId,
+        layer: usize,
+        c: Constraints,
+    ) -> (Size, (f32, f32), (f32, f32)) {
         if layer == 0 {
             self.node_mut(id).layout.content_tight = c.is_tight();
-            return (self.measure_content(id, c), (0.0, 0.0));
+            return (self.measure_content(id, c), (0.0, 0.0), (0.0, 0.0));
         }
         let modifier = self.node(id).modifiers[layer - 1];
-        match modifier {
+        let (size, offset) = match modifier {
             Modifier::Padding(p) => {
                 let (inner, off) =
                     self.measure_layer(id, layer - 1, c.deflate(p.horizontal(), p.vertical()));
@@ -118,7 +134,7 @@ impl Tree {
                     inner.width + p.horizontal(),
                     inner.height + p.vertical(),
                 ));
-                (size, (off.0 + p.left, off.1 + p.top))
+                return (size, (off.0 + p.left, off.1 + p.top), (p.left, p.top));
             }
             Modifier::SizeIn {
                 min_w,
@@ -161,13 +177,18 @@ impl Tree {
             }
             Modifier::Offset { x, y } => {
                 let (inner, off) = self.measure_layer(id, layer - 1, c);
-                (inner, (off.0 + x, off.1 + y))
+                return (inner, (off.0 + x, off.1 + y), (x, y));
             }
-            // Parent data is read by the parent, not applied here.
-            Modifier::Weight(_) | Modifier::Align(_) | Modifier::MatchParentSize => {
-                self.measure_layer(id, layer - 1, c)
-            }
-        }
+            // Parent data is read by the parent, and drawing modifiers by the
+            // paint pass; neither changes layout.
+            Modifier::Weight(_)
+            | Modifier::Align(_)
+            | Modifier::MatchParentSize
+            | Modifier::Background(_)
+            | Modifier::Border { .. }
+            | Modifier::CornerRadius(_) => self.measure_layer(id, layer - 1, c),
+        };
+        (size, offset, (0.0, 0.0))
     }
 
     fn measure_content(&mut self, id: NodeId, c: Constraints) -> Size {

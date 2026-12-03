@@ -5,13 +5,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[lib]
-crate-type = ["cdylib", "lib"]
-
-[dependencies]
+# On other targets the crate only exports `main!` (which expands to nothing)
+# and the pixel conversion helper, so the host's dependencies are Android-only.
+[target.'cfg(target_os = "android")'.dependencies]
 morpho-core = { path = "../morpho-core" }
 morpho-skia = { path = "../morpho-skia" }
-
-[target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6", features = ["native-activity"] }
 ndk = "0.9"

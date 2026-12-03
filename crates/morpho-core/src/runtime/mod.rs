@@ -1,6 +1,6 @@
 //! Reactive runtime: state, dependency tracking and recomposition scopes.
 //!
-//! See docs/architecture.md §4. This is the first slice: a main-thread arena of
+//! See docs/architecture.md Â§4. This is the first slice: a main-thread arena of
 //! state slots, scopes that record which state they read, invalidation when
 //! state is set, and a once-per-frame `recompose` pass. Positional memory
 //! (`remember`), skipping and `#[component]` come in later changes.
@@ -28,6 +28,10 @@ struct Slot {
 struct ScopeEntry {
     body: Option<ScopeBody>,
     deps: Vec<usize>,
+    /// Values kept by `remember`, in call order.
+    memo: Vec<Rc<dyn Any>>,
+    /// Next `memo` index while the body runs.
+    cursor: usize,
     invalid: bool,
     alive: bool,
 }
@@ -137,6 +141,8 @@ impl Scope {
             rt.scopes.push(ScopeEntry {
                 body: Some(body.clone()),
                 deps: Vec::new(),
+                memo: Vec::new(),
+                cursor: 0,
                 invalid: false,
                 alive: true,
             });
@@ -150,6 +156,61 @@ impl Scope {
     pub fn is_invalid(&self) -> bool {
         with_inner(|rt| rt.scopes[self.id].invalid)
     }
+
+    /// Run the body again now, for example because the parent passed new
+    /// parameters. Values from `remember` and `state` are kept.
+    pub fn run(&self) {
+        let body = with_inner(|rt| rt.scopes[self.id].body.clone());
+        if let Some(body) = body {
+            run_scope(self.id, &body);
+        }
+    }
+}
+
+/// Keep a value across recompositions of the running scope.
+///
+/// The first run calls `init`; later runs return a clone of the stored value.
+/// Identity is the call order inside the body, as in Compose: a `remember`
+/// inside a loop or a condition must run the same number of times each pass
+/// (keys for loops come later). Outside any scope, `init` runs every time.
+pub fn remember<T: Clone + 'static>(init: impl FnOnce() -> T) -> T {
+    let found = with_inner(|rt| {
+        let scope = *rt.current.last()?;
+        let entry = &mut rt.scopes[scope];
+        let index = entry.cursor;
+        entry.cursor += 1;
+        Some((scope, index, entry.memo.get(index).cloned()))
+    });
+    match found {
+        None => init(),
+        Some((_, _, Some(stored))) => stored
+            .downcast_ref::<T>()
+            .expect(
+                "remember: a different type at this position; calls changed order between passes",
+            )
+            .clone(),
+        Some((scope, index, None)) => {
+            // `init` may create state, so the runtime is not borrowed here.
+            let value = init();
+            with_inner(|rt| {
+                let memo = &mut rt.scopes[scope].memo;
+                debug_assert_eq!(memo.len(), index, "remember: calls changed order");
+                memo.push(Rc::new(value.clone()));
+            });
+            value
+        }
+    }
+}
+
+/// A state value remembered by the running scope: created with `init` on the
+/// first run, the same `State` on every later run.
+///
+/// ```ignore
+/// let count = state(0);
+/// button("Tap", move || count.update(|c| *c += 1))
+/// ```
+pub fn state<T: 'static>(init: T) -> State<T> {
+    remember(|| State::new(init))
 }
 
 impl Drop for Scope {
@@ -160,6 +221,7 @@ impl Drop for Scope {
             scope.alive = false;
             scope.invalid = false;
             scope.body = None;
+            scope.memo.clear();
         });
     }
 }
@@ -168,6 +230,7 @@ fn run_scope(id: ScopeId, body: &ScopeBody) {
     with_inner(|rt| {
         rt.clear_deps(id);
         rt.scopes[id].invalid = false;
+        rt.scopes[id].cursor = 0;
         rt.current.push(id);
     });
     // The runtime is not borrowed while user code runs, so the body may read

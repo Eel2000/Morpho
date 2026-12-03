@@ -1,4 +1,5 @@
 use super::Constraints;
+use crate::Color;
 
 /// Per-side spacing.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -114,6 +115,15 @@ pub enum Modifier {
     Align(Alignment),
     /// Parent data: in a `zstack`, measure at the stack's final size.
     MatchParentSize,
+    /// Fills the box of everything written before it. Does not change layout.
+    Background(Color),
+    /// Outlines the box of everything written before it, inside its edges.
+    Border {
+        width: f32,
+        color: Color,
+    },
+    /// Corner radius for this node's backgrounds and borders.
+    CornerRadius(f32),
 }
 
 impl Modifier {

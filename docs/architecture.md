@@ -114,11 +114,14 @@ The tree is **retained**: controls are created once and then updated in place. R
 ```rust
 pub trait View {
     type State;                                                     // per-instance data kept between passes
-    fn build(&self, cx: &mut BuildCx) -> (NodeId, Self::State);
-    fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut RebuildCx);
-    fn teardown(&self, state: Self::State, cx: &mut TeardownCx);
+    fn build(&self, cx: &mut Cx) -> (NodeId, Self::State);
+    fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx);
+    fn teardown(&self, state: Self::State, cx: &mut Cx);
+    fn node(state: &Self::State) -> NodeId;                         // current root node
 }
 ```
+
+One context type (`Cx`: the tree, the text system, tap handlers) serves all three passes. `node` exists because a branch can replace a view's root node during `rebuild`; the view puts the new node in the old one's place (`Tree::replace`), and wrappers such as modifiers ask `node` to follow it.
 
 - **Identity comes from types**, as in SwiftUI and Xilem. A recomposed body returns a value of the same concrete type as before, so `rebuild` walks the old and new values side by side. Rust checks this at compile time; there is no runtime tree diff.
 - **Property changes:** for each property, `rebuild` compares old and new values. Only changed properties are written and passed to the handler's mapper (§6): one changed property, one mapper call.

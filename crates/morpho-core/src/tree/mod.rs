@@ -5,10 +5,12 @@
 //! node per pass, with cached results and relayout boundaries.
 
 mod measure;
+mod paint;
 #[cfg(test)]
 mod tests;
 
 use crate::layout::{Align, Alignment, Arrangement, Constraints, Modifier};
+use crate::text::TextStyle;
 use crate::{Rect, Size};
 
 pub use measure::{Axis, LayoutError};
@@ -54,6 +56,13 @@ pub enum Kind {
     Leaf(Box<dyn Measure>),
 }
 
+/// What a node draws inside its content box, after its backgrounds and
+/// before its children.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Content {
+    Text { text: String, style: TextStyle },
+}
+
 #[derive(Clone, Copy)]
 struct LayoutCache {
     /// Constraints of the last measurement (`None` = never measured).
@@ -76,6 +85,11 @@ struct Node {
     children: Vec<NodeId>,
     parent: Option<NodeId>,
     layout: LayoutCache,
+    /// For each layer `k` (0 = the control, `k` = after the k-th modifier):
+    /// the layer's size and where layer `k - 1` sits inside it. Lets the paint
+    /// pass place each drawing modifier on the exact box it wraps.
+    layer_boxes: Vec<(Size, (f32, f32))>,
+    content: Option<Content>,
     /// This node's own size could change.
     dirty: bool,
     /// A descendant is dirty, so the measure body must run again.
@@ -129,6 +143,8 @@ impl Tree {
                 position: (0.0, 0.0),
                 content_tight: false,
             },
+            layer_boxes: Vec::new(),
+            content: None,
             dirty: true,
             child_dirty: false,
             measured_pass: 0,
@@ -203,10 +219,46 @@ impl Tree {
         }
     }
 
+    /// The modifier list in DSL order.
+    pub fn modifiers(&self, id: NodeId) -> &[Modifier] {
+        &self.node(id).modifiers
+    }
+
     /// Replaces a node's kind (properties changed, for example spacing).
     pub fn set_kind(&mut self, id: NodeId, kind: Kind) {
         self.node_mut(id).kind = kind;
         self.invalidate(id);
+    }
+
+    /// What the node draws. Changing it does not affect layout; change the
+    /// kind's measure as well when the size can change.
+    pub fn set_content(&mut self, id: NodeId, content: Option<Content>) {
+        self.node_mut(id).content = content;
+    }
+
+    pub fn content(&self, id: NodeId) -> Option<&Content> {
+        self.node(id).content.as_ref()
+    }
+
+    /// Puts the detached node `new` where `old` is (same parent, same
+    /// position), then removes `old` and its subtree.
+    pub fn replace(&mut self, old: NodeId, new: NodeId) {
+        assert!(
+            self.node(new).parent.is_none(),
+            "new node already has a parent"
+        );
+        if let Some(parent) = self.node(old).parent {
+            let children = &mut self.node_mut(parent).children;
+            let index = children
+                .iter()
+                .position(|c| *c == old)
+                .expect("child is listed by its parent");
+            children[index] = new;
+            self.node_mut(old).parent = None;
+            self.node_mut(new).parent = Some(parent);
+            self.invalidate(parent);
+        }
+        self.remove(old);
     }
 
     /// Removes `id` and its whole subtree, freeing the slots.

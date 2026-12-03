@@ -29,6 +29,21 @@ impl Rect {
             height,
         }
     }
+
+    /// True if the point lies inside (edges included on the top-left only).
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        x >= self.x && y >= self.y && x < self.x + self.width && y < self.y + self.height
+    }
+
+    /// Shrinks the rectangle by `d` on every side.
+    pub fn inset(&self, d: f32) -> Rect {
+        Rect::new(
+            self.x + d,
+            self.y + d,
+            (self.width - 2.0 * d).max(0.0),
+            (self.height - 2.0 * d).max(0.0),
+        )
+    }
 }
 
 /// A non-premultiplied sRGB colour.
@@ -52,4 +67,10 @@ impl Color {
     pub const WHITE: Color = Color::rgb(255, 255, 255);
     pub const ORANGE: Color = Color::rgb(0xF7, 0x6B, 0x1C);
     pub const VIOLET: Color = Color::rgb(0x7B, 0x3F, 0xF2);
+    pub const BLACK: Color = Color::rgb(0, 0, 0);
+    pub const TRANSPARENT: Color = Color::rgba(0, 0, 0, 0);
+    /// Default text colour (Material 3 "on surface").
+    pub const TEXT: Color = Color::rgb(0x1C, 0x1B, 0x1F);
+    /// Default accent for buttons (Material 3 baseline primary).
+    pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);
 }

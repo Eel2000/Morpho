@@ -49,11 +49,11 @@ fn counter() -> impl View {
 
 ## Try it on a phone
 
-The M0 demo draws the same scene from Rust and Skia on each platform.
+The sample app is the counter from [docs/dsl.md](docs/dsl.md), in [examples/counter](examples/counter/src/lib.rs). The same source runs on Android and in a desktop window (`cargo run -p counter`).
 
-| iOS simulator | Android emulator |
-|---|---|
-| <img src="docs/demo/images/ios-m0-simulator.png" width="240" alt="Morpho M0 demo on the iOS simulator"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
+| Counter on an Android phone | M0 on the iOS simulator | M0 on the Android emulator |
+|---|---|---|
+| <img src="docs/demo/images/android-counter-phone.png" width="240" alt="The Morpho counter sample on a Samsung Galaxy A15, showing Taps: 15, a Tap button and a party popper emoji with Ten!"> | <img src="docs/demo/images/ios-m0-simulator.png" width="240" alt="Morpho M0 demo on the iOS simulator"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
 
 `run` builds the app, starts an emulator or simulator if none is running, installs the app and launches it. `build` only builds it. Both work from Windows, macOS or Linux (iOS needs a Mac).
 

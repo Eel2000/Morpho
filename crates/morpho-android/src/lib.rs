@@ -1,7 +1,13 @@
-//! Android host glue. M0 uses a `NativeActivity` (no Kotlin yet): Rust owns the
-//! event loop, renders the shared demo scene with Skia's CPU raster path and
-//! copies the pixels into the window. The Kotlin `Activity`, EGL/GL surface and
+//! Android host. M0/M1 use a `NativeActivity` (no Kotlin yet): Rust owns the
+//! event loop, runs the app, renders with Skia's CPU raster path and copies
+//! the pixels into the window. The Kotlin `Activity`, EGL/GL surface and
 //! `AChoreographer` frame loop from docs/hosts.md replace this later.
+//!
+//! An app crate (a `cdylib`) starts itself with:
+//!
+//! ```ignore
+//! morpho_android::main!(my_app);   // fn my_app() -> impl View
+//! ```
 
 /// Convert tightly packed BGRA pixels to RGBA, writing `rows` rows of `width`
 /// pixels into `dst`, where each destination row starts every `dst_stride`
@@ -18,29 +24,57 @@ pub fn bgra_to_rgba_rows(src: &[u8], width: usize, rows: usize, dst: &mut [u8], 
     }
 }
 
+/// Defines the `android_main` entry point that runs `root` (a function
+/// returning the app's root view). Expands to nothing on other targets.
+#[macro_export]
+macro_rules! main {
+    ($root:expr) => {
+        #[cfg(target_os = "android")]
+        #[no_mangle]
+        fn android_main(app: $crate::AndroidApp) {
+            $crate::run(app, $root);
+        }
+    };
+}
+
 #[cfg(target_os = "android")]
-mod app {
+pub use host::{run, AndroidApp};
+
+#[cfg(target_os = "android")]
+mod host {
     use super::bgra_to_rgba_rows;
-    use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
+    use android_activity::input::{InputEvent, MotionAction};
+    pub use android_activity::AndroidApp;
+    use android_activity::{InputStatus, MainEvent, PollEvent};
+    use morpho_core::app::App;
+    use morpho_core::view::View;
+    use morpho_core::Size;
+    use morpho_skia::Renderer;
     use ndk::{hardware_buffer_format::HardwareBufferFormat, native_window::NativeWindow};
     use std::time::Duration;
 
-    fn draw(window: &NativeWindow) {
+    /// Device pixels per logical pixel (Android's density / 160 dpi).
+    fn density_scale(app: &AndroidApp) -> f32 {
+        app.config().density().map_or(1.0, |dpi| dpi as f32 / 160.0)
+    }
+
+    fn draw(window: &NativeWindow, ui: &mut App, renderer: &Renderer, scale: f32) {
         let _ = window.set_buffers_geometry(0, 0, Some(HardwareBufferFormat::R8G8B8A8_UNORM));
         let (w, h) = (window.width(), window.height());
         if w <= 0 || h <= 0 {
             return;
         }
-        let scene = morpho_core::demo::m0_scene(w as f32, h as f32);
-        let Some(pixels) = morpho_skia::render_bgra(&scene, w, h) else {
+        ui.resize(Size::new(w as f32 / scale, h as f32 / scale));
+        let list = ui.frame();
+        let Some(pixels) = renderer.render_bgra(&list, w, h, scale) else {
             return;
         };
         let Ok(mut guard) = window.lock(None) else {
             return;
         };
         let stride = guard.stride();
-        let rows = (guard.height() as usize).min(h as usize);
-        let width = (guard.width() as usize).min(w as usize);
+        let rows = guard.height().min(h as usize);
+        let width = guard.width().min(w as usize);
         if let Some(buf) = guard.bytes() {
             // SAFETY: the window buffer is plain bytes that we fully overwrite below.
             let dst: &mut [u8] =
@@ -49,34 +83,60 @@ mod app {
         }
     }
 
-    #[no_mangle]
-    fn android_main(app: AndroidApp) {
+    /// Runs the app until the activity is destroyed.
+    pub fn run<V: View>(app: AndroidApp, root: impl FnOnce() -> V) {
+        let renderer = Renderer::new();
+        let mut ui = App::new(root(), renderer.text());
+        let mut scale = density_scale(&app);
         let mut redraw = false;
         let mut quit = false;
         while !quit {
-            // Idle app: block until an event arrives; draw only when asked.
-            app.poll_events(Some(Duration::from_secs(3600)), |event| {
+            // Idle app: block until an event arrives; draw only when something changed.
+            let timeout = if ui.needs_frame() {
+                Duration::ZERO
+            } else {
+                Duration::from_secs(3600)
+            };
+            app.poll_events(Some(timeout), |event| {
                 if let PollEvent::Main(main) = event {
                     match main {
                         MainEvent::InitWindow { .. }
                         | MainEvent::WindowResized { .. }
                         | MainEvent::RedrawNeeded { .. }
+                        | MainEvent::ConfigChanged { .. }
                         | MainEvent::GainedFocus => redraw = true,
                         MainEvent::Destroy => quit = true,
                         _ => {}
                     }
                 }
             });
-            // Every input event must be answered, or Android declares the app
-            // frozen (ANR) about five seconds after the first touch. Touch handling
-            // comes with M1; until then, report each event as unhandled.
-            if let Ok(mut events) = app.input_events_iter() {
-                while events.next(|_| InputStatus::Unhandled) {}
-            }
             if redraw {
+                scale = density_scale(&app);
+            }
+
+            // Every input event must be answered, or Android declares the app
+            // frozen (ANR) about five seconds after the first touch.
+            if let Ok(mut events) = app.input_events_iter() {
+                while events.next(|event| match event {
+                    InputEvent::MotionEvent(motion) => {
+                        let p = motion.pointer_at_index(0);
+                        let (x, y) = (p.x() / scale, p.y() / scale);
+                        match motion.action() {
+                            MotionAction::Down => ui.pointer_down(x, y),
+                            MotionAction::Up => ui.pointer_up(x, y),
+                            MotionAction::Cancel => ui.pointer_cancel(),
+                            _ => {}
+                        }
+                        InputStatus::Handled
+                    }
+                    _ => InputStatus::Unhandled,
+                }) {}
+            }
+
+            if redraw || ui.needs_frame() {
                 redraw = false;
                 if let Some(window) = app.native_window() {
-                    draw(&window);
+                    draw(&window, &mut ui, &renderer, scale);
                 }
             }
         }

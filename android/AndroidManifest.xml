@@ -10,7 +10,7 @@
             android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|density"
             android:label="Morpho">
-            <meta-data android:name="android.app.lib_name" android:value="morpho_android" />
+            <meta-data android:name="android.app.lib_name" android:value="@LIB_NAME@" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

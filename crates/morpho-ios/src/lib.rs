@@ -23,7 +23,7 @@ pub unsafe extern "C" fn morpho_render_bgra(
         return false;
     }
     let scene = morpho_core::demo::m0_scene(width as f32, height as f32);
-    match morpho_skia::render_bgra(&scene, width, height) {
+    match morpho_skia::Renderer::new().render_bgra(&scene, width, height, 1.0) {
         Some(pixels) => {
             std::ptr::copy_nonoverlapping(pixels.as_ptr(), out, needed);
             true
