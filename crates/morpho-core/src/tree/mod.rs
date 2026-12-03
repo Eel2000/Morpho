@@ -1,13 +1,16 @@
-//! The retained control tree and its layout pass.
+﻿//! The retained control tree and its layout pass.
 //!
 //! Nodes live in an arena and are addressed by [`NodeId`]. Layout follows
-//! `docs/architecture.md` §7: constraints down, sizes up, one measurement per
+//! `docs/architecture.md` Â§7: constraints down, sizes up, one measurement per
 //! node per pass, with cached results and relayout boundaries.
 
 mod measure;
 mod paint;
 #[cfg(test)]
 mod tests;
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use crate::image::ImageData;
 use crate::layout::{Align, Alignment, Arrangement, Constraints, Modifier};
@@ -61,6 +64,192 @@ pub enum Kind {
     Scroll {
         axis: Axis,
     },
+    /// A stack of `count` items of which only some are built (the node's
+    /// children). Items not built take the average size of those measured.
+    /// Shared with the lazy view, which reads the offsets to decide what to
+    /// build.
+    Lazy(Rc<RefCell<LazyLayout>>),
+}
+
+/// Layout data of a [`Kind::Lazy`] node.
+///
+/// Item sizes are kept in two Fenwick trees (sum and count of the measured
+/// ones), so an item's offset and the stack's length cost O(log items) and
+/// a frame's work does not grow with the number of items.
+#[derive(Debug)]
+pub struct LazyLayout {
+    pub axis: Axis,
+    pub spacing: f32,
+    /// Main-axis size of each item, once measured (by item index).
+    sizes: Vec<Option<f32>>,
+    known_sum: Fenwick,
+    known_count: Fenwick,
+    total_known: f64,
+    count_known: usize,
+    /// The item index of each child node, in child order (ascending).
+    pub built: Vec<usize>,
+    /// Size assumed for items never measured, when none is known yet.
+    pub default_size: f32,
+}
+
+impl LazyLayout {
+    pub fn new(axis: Axis) -> Self {
+        Self {
+            axis,
+            spacing: 0.0,
+            sizes: Vec::new(),
+            known_sum: Fenwick::new(0),
+            known_count: Fenwick::new(0),
+            total_known: 0.0,
+            count_known: 0,
+            built: Vec::new(),
+            default_size: 48.0,
+        }
+    }
+
+    /// Number of items.
+    pub fn len(&self) -> usize {
+        self.sizes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.sizes.is_empty()
+    }
+
+    /// Replaces every item's known size (the items changed). O(items).
+    pub fn set_sizes(&mut self, sizes: Vec<Option<f32>>) {
+        let n = sizes.len();
+        self.known_sum = Fenwick::new(n);
+        self.known_count = Fenwick::new(n);
+        self.total_known = 0.0;
+        self.count_known = 0;
+        for (i, size) in sizes.iter().enumerate() {
+            if let Some(v) = *size {
+                self.known_sum.add(i, v as f64);
+                self.known_count.add(i, 1.0);
+                self.total_known += v as f64;
+                self.count_known += 1;
+            }
+        }
+        self.sizes = sizes;
+    }
+
+    /// The measured size of item `i`.
+    pub fn size(&self, i: usize) -> Option<f32> {
+        self.sizes.get(i).copied().flatten()
+    }
+
+    /// Records the measured size of item `i`. O(log items).
+    pub fn set_size(&mut self, i: usize, size: f32) {
+        let Some(slot) = self.sizes.get_mut(i) else {
+            return;
+        };
+        match *slot {
+            Some(old) if old == size => return,
+            Some(old) => {
+                self.known_sum.add(i, (size - old) as f64);
+                self.total_known += (size - old) as f64;
+            }
+            None => {
+                self.known_sum.add(i, size as f64);
+                self.known_count.add(i, 1.0);
+                self.total_known += size as f64;
+                self.count_known += 1;
+            }
+        }
+        *slot = Some(size);
+    }
+
+    /// True once any item was measured.
+    pub fn any_measured(&self) -> bool {
+        self.count_known > 0
+    }
+
+    /// The size used for an item that was never measured: the average of
+    /// those that were.
+    pub fn estimate(&self) -> f32 {
+        if self.count_known == 0 {
+            self.default_size
+        } else {
+            (self.total_known / self.count_known as f64) as f32
+        }
+    }
+
+    /// Where item `i` starts along the main axis (`i == len()` gives the end
+    /// plus one spacing). O(log items).
+    pub fn offset(&self, i: usize) -> f32 {
+        let known = self.known_sum.prefix(i);
+        let counted = self.known_count.prefix(i);
+        (known + (i as f64 - counted) * self.estimate() as f64 + i as f64 * self.spacing as f64)
+            as f32
+    }
+
+    /// The whole length of the stack.
+    pub fn total(&self) -> f32 {
+        if self.sizes.is_empty() {
+            0.0
+        } else {
+            self.offset(self.sizes.len()) - self.spacing
+        }
+    }
+
+    /// Item indices overlapping `[start, end)` along the main axis.
+    pub fn items_in(&self, start: f32, end: f32) -> std::ops::Range<usize> {
+        let n = self.sizes.len();
+        let estimate = self.estimate();
+        let end_of = |i: usize| self.offset(i) + self.size(i).unwrap_or(estimate);
+        let first = partition_point(n, |i| end_of(i) <= start);
+        let last = first + partition_point(n - first, |k| self.offset(first + k) < end);
+        first..last
+    }
+}
+
+/// The first `i` in `0..n` for which `pred` is false (`pred` is true then
+/// false). O(log n) calls.
+fn partition_point(n: usize, pred: impl Fn(usize) -> bool) -> usize {
+    let (mut lo, mut hi) = (0, n);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if pred(mid) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// A Fenwick (binary indexed) tree of sums.
+#[derive(Debug)]
+struct Fenwick {
+    tree: Vec<f64>,
+}
+
+impl Fenwick {
+    fn new(n: usize) -> Self {
+        Self {
+            tree: vec![0.0; n + 1],
+        }
+    }
+
+    fn add(&mut self, i: usize, delta: f64) {
+        let mut k = i + 1;
+        while k < self.tree.len() {
+            self.tree[k] += delta;
+            k += k.isolate_lowest_one();
+        }
+    }
+
+    /// Sum of the first `i` values.
+    fn prefix(&self, i: usize) -> f64 {
+        let mut k = i.min(self.tree.len() - 1);
+        let mut sum = 0.0;
+        while k > 0 {
+            sum += self.tree[k];
+            k -= k.isolate_lowest_one();
+        }
+        sum
+    }
 }
 
 /// What a node draws inside its content box, after its backgrounds and
@@ -266,6 +455,49 @@ impl Tree {
             } => (x - n.scroll, y),
             _ => (x, y),
         }
+    }
+
+    /// The part of a node that shows through the window and every scroll
+    /// viewport above it, along `axis`, in the node's own coordinates
+    /// (`start >= end` when nothing shows). `window` is the root's size.
+    pub fn visible_range(&self, id: NodeId, axis: Axis, window: Size) -> (f32, f32) {
+        let frame = self.frame(id);
+        let mut view = Rect::new(0.0, 0.0, window.width, window.height);
+        let mut cur = self.node(id).parent;
+        while let Some(p) = cur {
+            if matches!(self.node(p).kind, Kind::Scroll { .. }) {
+                view = view.intersection(&self.frame(p));
+            }
+            cur = self.node(p).parent;
+        }
+        match axis {
+            Axis::Vertical => (view.y - frame.y, view.y + view.height - frame.y),
+            Axis::Horizontal => (view.x - frame.x, view.x + view.width - frame.x),
+        }
+    }
+
+    /// True if a scroll along `axis` contains `id`.
+    pub fn in_scroll(&self, id: NodeId, axis: Axis) -> bool {
+        let mut cur = self.node(id).parent;
+        while let Some(p) = cur {
+            if matches!(self.node(p).kind, Kind::Scroll { axis: a } if a == axis) {
+                return true;
+            }
+            cur = self.node(p).parent;
+        }
+        false
+    }
+
+    /// True if `id` is `root` or inside it.
+    pub fn is_attached(&self, id: NodeId, root: NodeId) -> bool {
+        let mut cur = Some(id);
+        while let Some(n) = cur {
+            if n == root {
+                return true;
+            }
+            cur = self.node(n).parent;
+        }
+        false
     }
 
     /// The scroll axis of a `Kind::Scroll` node.

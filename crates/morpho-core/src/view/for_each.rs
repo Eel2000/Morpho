@@ -12,7 +12,7 @@ use crate::tree::NodeId;
 /// The item a row was made from. It is the row's only prop: the row's body is
 /// skipped while its item stays equal.
 #[derive(Clone)]
-pub struct Row<T>(T);
+pub struct Row<T>(pub(crate) T);
 
 impl<T: Clone + PartialEq + 'static> Props for Row<T> {
     fn update(&mut self, new: Self) -> bool {

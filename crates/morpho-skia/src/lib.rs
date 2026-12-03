@@ -36,9 +36,51 @@ const FAMILIES: [&str; 5] = [
     "sans-serif",
 ];
 
+/// Byte order of a buffer to render into (see [`Renderer::render_into`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PixelFormat {
+    /// Blue, green, red, alpha: Windows and softbuffer.
+    Bgra8,
+    /// Red, green, blue, alpha: Android windows.
+    Rgba8,
+}
+
+/// Shaped paragraphs kept at most; the cache is emptied when it fills up.
+const PARAGRAPH_CACHE: usize = 1024;
+
+/// What a shaped paragraph depends on: text, style and layout width.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct ParagraphKey {
+    text: String,
+    size: u32,
+    color: [u8; 4],
+    bold: bool,
+    align: u8,
+    width: u32,
+}
+
+impl ParagraphKey {
+    fn new(text: &str, style: &TextStyle, width: f32) -> Self {
+        let c = style.color;
+        Self {
+            text: text.to_owned(),
+            size: style.size.to_bits(),
+            color: [c.r, c.g, c.b, c.a],
+            bold: style.bold,
+            align: style.align as u8,
+            width: width.to_bits(),
+        }
+    }
+}
+
 /// Text measurement and shaping with Skia's paragraph layout (SkParagraph).
+///
+/// Shaped paragraphs are cached by text, style and width: layout measures a
+/// text once, and every frame draws the same paragraph again instead of
+/// shaping it anew.
 pub struct SkiaText {
     fonts: FontCollection,
+    cache: RefCell<HashMap<ParagraphKey, Rc<Paragraph>>>,
 }
 
 impl Default for SkiaText {
@@ -51,10 +93,28 @@ impl SkiaText {
     pub fn new() -> Self {
         let mut fonts = FontCollection::new();
         fonts.set_default_font_manager(FontMgr::new(), None);
-        Self { fonts }
+        Self {
+            fonts,
+            cache: RefCell::new(HashMap::new()),
+        }
     }
 
-    fn paragraph(&self, text: &str, style: &TextStyle, width: f32) -> Paragraph {
+    /// The shaped paragraph, from the cache when it was shaped before.
+    fn paragraph(&self, text: &str, style: &TextStyle, width: f32) -> Rc<Paragraph> {
+        let key = ParagraphKey::new(text, style, width);
+        if let Some(found) = self.cache.borrow().get(&key) {
+            return found.clone();
+        }
+        let paragraph = Rc::new(self.shape(text, style, width));
+        let mut cache = self.cache.borrow_mut();
+        if cache.len() >= PARAGRAPH_CACHE {
+            cache.clear();
+        }
+        cache.insert(key, paragraph.clone());
+        paragraph
+    }
+
+    fn shape(&self, text: &str, style: &TextStyle, width: f32) -> Paragraph {
         let mut sk_style = SkTextStyle::new();
         sk_style.set_font_size(style.size);
         sk_style.set_color(sk_color(style.color));
@@ -189,9 +249,40 @@ impl Renderer {
         }
     }
 
-    /// Render to a CPU raster surface of `width` x `height` device pixels,
-    /// `scale` device pixels per logical pixel, and return tightly packed
-    /// BGRA8 pixels (premultiplied alpha), `width * height * 4` bytes.
+    /// Renders into `pixels`, a `width` x `height` buffer of device pixels
+    /// in `format` (premultiplied alpha) whose rows are `row_bytes` apart,
+    /// `scale` device pixels per logical pixel. Nothing is allocated, so
+    /// hosts keep one buffer (or the window's) and draw every frame into it.
+    /// Returns false if the buffer is too small for the size.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_into(
+        &self,
+        list: &DisplayList,
+        width: i32,
+        height: i32,
+        scale: f32,
+        format: PixelFormat,
+        pixels: &mut [u8],
+        row_bytes: usize,
+    ) -> bool {
+        let color_type = match format {
+            PixelFormat::Bgra8 => ColorType::BGRA8888,
+            PixelFormat::Rgba8 => ColorType::RGBA8888,
+        };
+        let info = ImageInfo::new((width, height), color_type, AlphaType::Premul, None);
+        let Some(mut surface) = surfaces::wrap_pixels(&info, pixels, row_bytes, None) else {
+            return false;
+        };
+        let canvas = surface.canvas();
+        canvas.scale((scale, scale));
+        self.replay(list, canvas);
+        true
+    }
+
+    /// Render to a new buffer of `width` x `height` device pixels, `scale`
+    /// device pixels per logical pixel, and return tightly packed BGRA8
+    /// pixels (premultiplied alpha), `width * height * 4` bytes. Allocates
+    /// every call: hosts drawing every frame use [`Renderer::render_into`].
     pub fn render_bgra(
         &self,
         list: &DisplayList,
@@ -199,22 +290,21 @@ impl Renderer {
         height: i32,
         scale: f32,
     ) -> Option<Vec<u8>> {
-        let info = ImageInfo::new(
-            (width, height),
-            ColorType::BGRA8888,
-            AlphaType::Premul,
-            None,
-        );
-        let mut surface = surfaces::raster(&info, None, None)?;
-        let canvas = surface.canvas();
-        canvas.scale((scale, scale));
-        self.replay(list, canvas);
-        let mut pixels = vec![0u8; (width * height * 4) as usize];
-        if surface.read_pixels(&info, &mut pixels, (width * 4) as usize, (0, 0)) {
-            Some(pixels)
-        } else {
-            None
+        if width <= 0 || height <= 0 {
+            return None;
         }
+        let mut pixels = vec![0u8; (width * height * 4) as usize];
+        let row_bytes = (width * 4) as usize;
+        self.render_into(
+            list,
+            width,
+            height,
+            scale,
+            PixelFormat::Bgra8,
+            &mut pixels,
+            row_bytes,
+        )
+        .then_some(pixels)
     }
 }
 
@@ -286,5 +376,34 @@ mod tests {
         let buf = renderer.render_bgra(&list, w, h, 1.0).expect("render");
         let dark = buf.chunks(4).filter(|px| px[0] < 128).count();
         assert!(dark > 20, "some pixels are inked ({dark})");
+    }
+
+    #[test]
+    fn render_into_writes_rgba_rows_and_leaves_the_stride_padding() {
+        let mut list = DisplayList::new();
+        list.push(DrawCmd::Clear(Color::rgb(10, 20, 30)));
+        // 2 x 2 pixels, rows 3 pixels apart, padding pre-filled.
+        let mut buf = [7u8; 3 * 2 * 4];
+        let ok = Renderer::new().render_into(&list, 2, 2, 1.0, PixelFormat::Rgba8, &mut buf, 12);
+        assert!(ok);
+        assert_eq!(&buf[0..4], &[10, 20, 30, 255], "R, G, B, A");
+        assert_eq!(&buf[8..12], &[7, 7, 7, 7], "stride padding untouched");
+        assert_eq!(&buf[12..16], &[10, 20, 30, 255]);
+        assert!(!Renderer::new().render_into(&list, 4, 4, 1.0, PixelFormat::Rgba8, &mut buf, 16));
+    }
+
+    #[test]
+    fn paragraphs_are_shaped_once() {
+        let text = SkiaText::new();
+        let style = TextStyle {
+            size: 14.0,
+            color: Color::BLACK,
+            bold: false,
+            align: TextAlign::Start,
+        };
+        let a = text.paragraph("Hello", &style, 100.0);
+        let b = text.paragraph("Hello", &style, 100.0);
+        assert!(Rc::ptr_eq(&a, &b));
+        assert!(!Rc::ptr_eq(&a, &text.paragraph("Hello", &style, 50.0)));
     }
 }

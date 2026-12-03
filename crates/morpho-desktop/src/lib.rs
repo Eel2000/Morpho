@@ -13,7 +13,7 @@ use std::{num::NonZeroU32, rc::Rc};
 use morpho_core::app::App;
 use morpho_core::view::View;
 use morpho_core::Size;
-use morpho_skia::Renderer;
+use morpho_skia::{PixelFormat, Renderer};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -61,16 +61,25 @@ impl Host {
             size.height as f32 / scale,
         ));
         let list = self.ui.frame();
-        let Some(bgra) =
-            self.renderer
-                .render_bgra(&list, size.width as i32, size.height as i32, scale)
-        else {
-            return;
-        };
         let mut buffer = surface.buffer_mut().expect("buffer");
-        let (pixels, _) = bgra.as_chunks::<4>();
-        for (dst, px) in buffer.iter_mut().zip(pixels) {
-            *dst = u32::from_le_bytes([px[0], px[1], px[2], 0]);
+        // Draw straight into the window buffer: little-endian BGRA bytes are
+        // softbuffer's 0RGB words once the alpha byte is cleared.
+        // SAFETY: a `[u32]` viewed as its bytes; u8 has no alignment needs.
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut(buffer.as_mut_ptr().cast::<u8>(), buffer.len() * 4)
+        };
+        let row_bytes = size.width as usize * 4;
+        self.renderer.render_into(
+            &list,
+            size.width as i32,
+            size.height as i32,
+            scale,
+            PixelFormat::Bgra8,
+            bytes,
+            row_bytes,
+        );
+        for px in buffer.iter_mut() {
+            *px &= 0x00FF_FFFF;
         }
         buffer.present().expect("present");
         // A fling keeps asking for frames until it stops.

@@ -136,14 +136,18 @@ impl App {
         runtime::recompose();
         apply_pending(&mut self.cx);
         self.place_in_safe_area();
-        for error in self
-            .cx
-            .tree
-            .layout(self.root, Constraints::tight(self.size))
-        {
-            eprintln!("morpho layout: {error}");
-        }
+        // Before layout, so lazy stacks build what the fling uncovers.
         self.step_fling();
+        self.layout();
+        // Lazy stacks build the rows that now show; their sizes can move
+        // other rows in or out, so repeat a few times.
+        for _ in 0..4 {
+            if !self.show_lazy_rows() {
+                break;
+            }
+            apply_pending(&mut self.cx);
+            self.layout();
+        }
         let mut list = DisplayList::new();
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);
@@ -151,6 +155,35 @@ impl App {
             runtime::request_frame();
         }
         list
+    }
+
+    fn layout(&mut self) {
+        for error in self
+            .cx
+            .tree
+            .layout(self.root, Constraints::tight(self.size))
+        {
+            eprintln!("morpho layout: {error}");
+        }
+    }
+
+    /// Asks every lazy stack to build the rows near what shows. True if any
+    /// changed.
+    fn show_lazy_rows(&mut self) -> bool {
+        self.cx.lazies.retain(|l| l.strong_count() > 0);
+        let hosts: Vec<_> = self.cx.lazies.iter().filter_map(|l| l.upgrade()).collect();
+        let mut changed = false;
+        for host in hosts {
+            let node = host.node();
+            if !self.cx.tree.contains(node) || !self.cx.tree.is_attached(node, self.root) {
+                continue;
+            }
+            let axis = host.axis();
+            let (start, end) = self.cx.tree.visible_range(node, axis, self.size);
+            let scrolls = self.cx.tree.in_scroll(node, axis);
+            changed |= host.show(start, end, scrolls, &mut self.cx);
+        }
+        changed
     }
 
     /// Moves a flinging scroll by the time since the last frame, slowing it

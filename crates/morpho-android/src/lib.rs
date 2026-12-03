@@ -18,21 +18,6 @@
 /// meaning changes.
 pub const PROTOCOL_VERSION: i32 = 2;
 
-/// Convert tightly packed BGRA pixels to RGBA, writing `rows` rows of `width`
-/// pixels into `dst`, where each destination row starts every `dst_stride`
-/// pixels (the window buffer stride can be wider than its width).
-pub fn bgra_to_rgba_rows(src: &[u8], width: usize, rows: usize, dst: &mut [u8], dst_stride: usize) {
-    for y in 0..rows {
-        let s = &src[y * width * 4..(y + 1) * width * 4];
-        let d = &mut dst[y * dst_stride * 4..y * dst_stride * 4 + width * 4];
-        let (s_px, _) = s.as_chunks::<4>();
-        let (d_px, _) = d.as_chunks_mut::<4>();
-        for (d, s) in d_px.iter_mut().zip(s_px) {
-            *d = [s[2], s[1], s[0], s[3]];
-        }
-    }
-}
-
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
 /// nothing on other targets.
@@ -132,13 +117,13 @@ pub use jni_sys as jni;
 
 #[cfg(target_os = "android")]
 mod host {
-    use super::{bgra_to_rgba_rows, PROTOCOL_VERSION};
+    use super::PROTOCOL_VERSION;
     use jni_sys::{jobject, JNIEnv};
     use morpho_core::app::App;
     use morpho_core::layout::Insets;
     use morpho_core::view::View;
     use morpho_core::Size;
-    use morpho_skia::Renderer;
+    use morpho_skia::{PixelFormat, Renderer};
     use ndk::{hardware_buffer_format::HardwareBufferFormat, native_window::NativeWindow};
     use std::cell::{Cell, RefCell};
     use std::ffi::{c_char, c_int, c_void, CString};
@@ -234,20 +219,20 @@ mod host {
         let [left, top, right, bottom] = host.insets.map(|px| px as f32 / scale);
         host.ui.set_safe_area(Insets::new(left, top, right, bottom));
         let list = host.ui.frame();
-        let Some(pixels) = host.renderer.render_bgra(&list, w, h, scale) else {
-            return;
-        };
         let Ok(mut guard) = window.lock(None) else {
             return;
         };
-        let stride = guard.stride();
-        let rows = guard.height().min(h as usize);
-        let width = guard.width().min(w as usize);
+        // Draw straight into the window buffer (RGBA, `stride` pixels per
+        // row): no frame-sized allocation or copy.
+        let row_bytes = guard.stride() * 4;
+        let (bw, bh) = (guard.width() as i32, guard.height() as i32);
         if let Some(buf) = guard.bytes() {
-            // SAFETY: the window buffer is plain bytes that we fully overwrite below.
+            // SAFETY: the window buffer is plain bytes that Skia fully
+            // overwrites (every display list starts with a clear).
             let dst: &mut [u8] =
                 unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<u8>(), buf.len()) };
-            bgra_to_rgba_rows(&pixels, width, rows, dst, stride);
+            host.renderer
+                .render_into(&list, bw, bh, scale, PixelFormat::Rgba8, dst, row_bytes);
         }
     }
 
@@ -362,24 +347,5 @@ mod host {
                 previous(info);
             }));
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn swaps_channels_and_respects_stride() {
-        // 2x2 image, BGRA. Destination stride is 3 pixels wide.
-        let src = [
-            1, 2, 3, 255, 4, 5, 6, 255, //
-            7, 8, 9, 255, 10, 11, 12, 255,
-        ];
-        let mut dst = [0u8; 3 * 2 * 4];
-        bgra_to_rgba_rows(&src, 2, 2, &mut dst, 3);
-        assert_eq!(&dst[0..8], &[3, 2, 1, 255, 6, 5, 4, 255]);
-        assert_eq!(&dst[8..12], &[0, 0, 0, 0]); // stride padding untouched
-        assert_eq!(&dst[12..20], &[9, 8, 7, 255, 12, 11, 10, 255]);
     }
 }
