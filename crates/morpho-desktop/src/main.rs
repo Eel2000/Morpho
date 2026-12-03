@@ -2,24 +2,13 @@
 
 use std::{num::NonZeroU32, rc::Rc};
 
-use morpho_core::{Color, DisplayList, DrawCmd, FrameScheduler, Rect};
+use morpho_core::FrameScheduler;
 use winit::{
     application::ApplicationHandler,
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     window::{Window, WindowId},
 };
-
-fn build_scene(w: f32, h: f32) -> DisplayList {
-    let mut list = DisplayList::new();
-    list.push(DrawCmd::Clear(Color::WHITE))
-        .push(DrawCmd::FillRoundRect {
-            rect: Rect::new(w * 0.2, h * 0.3, w * 0.6, h * 0.4),
-            radius: 24.0,
-            color: Color::ORANGE,
-        });
-    list
-}
 
 #[derive(Default)]
 struct App {
@@ -67,7 +56,7 @@ impl ApplicationHandler for App {
                     return;
                 };
                 surface.resize(w, h).expect("resize");
-                let scene = build_scene(size.width as f32, size.height as f32);
+                let scene = morpho_core::demo::m0_scene(size.width as f32, size.height as f32);
                 if let Some(bgra) =
                     morpho_skia::render_bgra(&scene, size.width as i32, size.height as i32)
                 {
