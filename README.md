@@ -47,9 +47,23 @@ fn counter() -> impl View {
 | `morpho-http`, `morpho-sqlite` | Optional networking and local storage |
 | `morpho-cli` | `morpho new / run / build / preview` |
 
-## Try it on the iOS simulator
+## Try it on a phone
 
-Requires Xcode and the Rust iOS targets (`rustup target add aarch64-apple-ios-sim x86_64-apple-ios`).
+The M0 demo draws the same scene from Rust and Skia on each platform.
+
+| iOS simulator | Android emulator |
+|---|---|
+| <img src="docs/demo/images/ios-m0-simulator.png" width="240" alt="Morpho M0 demo on the iOS simulator"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
+
+**Android** (needs the Android SDK and NDK, `cargo install cargo-ndk`, and `rustup target add x86_64-linux-android aarch64-linux-android`):
+
+```bash
+android/build-apk.sh
+adb install -r target/android/morpho-demo.apk
+adb shell am start -n dev.morpho.demo/android.app.NativeActivity
+```
+
+**iOS** (needs Xcode and `rustup target add aarch64-apple-ios-sim x86_64-apple-ios`):
 
 ```bash
 ios/build-sim.sh
