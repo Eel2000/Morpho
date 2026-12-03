@@ -6,6 +6,8 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over).
 
+Open, stacked, merge in this order: #6 `feat/xtask-run` (cargo xtask, ANR fix) → #7 `feat/counter-sample` (counter sample, M1 view layer) → #8 `feat/kotlin-host` (Kotlin host, Gradle-free builds, hot-swap, logo icon and splash; based on `feat/counter-sample`, retarget to `main` after #7). #8's first commit carries the counter PR's message by mistake: fix it with an amend and force-push, or give the right message when squash-merging.
+
 ## Done
 
 - **M0 surfaces:** Skia CPU raster surface, frame scheduler, desktop host, iOS simulator host, Android emulator host. Screenshots in `docs/demo/images`.
@@ -29,7 +31,11 @@ Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout
 
 ## Next (M1)
 
-1. `#[component]` macro (`morpho-macros`) with parameter skipping.
+0. **Finish the Kotlin host PR (#8):** check its CI (the Android job now installs SDK packages and builds both paths on Linux, never run there before), fix the commit message, merge #6 → #7 → #8. Then, small follow-ups on Android:
+   - Window insets: with target SDK 36 the app draws under the status bar. Pass the system-bar and cutout insets from `MorphoSurfaceView` to Rust and expose them to layout (safe-area padding).
+   - Install the Gradle release AAB on the phone once (`bundletool`) to confirm R8 keeps the JNI bridge.
+   - Dark mode for the splash and window background.
+1. `#[component]` macro (`morpho-macros`) with parameter skipping. Separate PR, same phase.
 2. **iOS host in Rust (`objc2`)**, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) §3, §4, §12). Needs the Mac.
    - `morpho-ios` defines `MorphoViewController`, `MorphoView` (backed by a `CAMetalLayer`, CPU raster copied in until the Metal backend lands) and later the `UITextInput` view, as `objc2` classes. No Swift or Objective-C glue to keep in sync.
    - The Swift template shrinks to an `AppDelegate` / `SceneDelegate` whose only job is to call `morpho_start(windowScene)`. Apps can still add SDKs in Swift. `ios/main.swift` and `morpho_render_bgra` go away.
@@ -56,6 +62,8 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 - One feature per branch, tested, pushed, with a pull request.
 - `morpho-core` must stay free of Skia and platform crates (CI checks it).
 - No AI attribution in commits or PR text.
+- At the end of every task, update this file: pull requests, done, next, known gaps.
+- On the Windows dev PC, test Android on the phone only, never the emulator.
 
 ## Known gaps
 
