@@ -54,6 +54,20 @@ fn tapping_the_button_updates_the_text() {
 }
 
 #[test]
+fn a_host_frame_hook_keeps_needs_frame_working() {
+    let mut app = app(counter());
+    let requests = Rc::new(std::cell::Cell::new(0));
+    let r = requests.clone();
+    app.on_frame_request(move || r.set(r.get() + 1));
+    let button = texts(&app.frame())[1].1;
+
+    tap(&mut app, button);
+    assert_eq!(requests.get(), 1, "the host is asked for a frame");
+    assert!(app.needs_frame(), "and the app still knows it must draw");
+    assert_eq!(texts(&app.frame())[0].0, "Taps: 1");
+}
+
+#[test]
 fn a_branch_appears_and_layout_follows() {
     let mut app = app(counter());
     let button = texts(&app.frame())[1].1;

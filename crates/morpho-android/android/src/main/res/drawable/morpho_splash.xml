@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch screen before Android 12: shown as the window background until
+     Rust draws the first frame over it. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@android:color/white" />
+    <item
+        android:width="128dp"
+        android:height="128dp"
+        android:drawable="@drawable/morpho_logo"
+        android:gravity="center" />
+</layer-list>

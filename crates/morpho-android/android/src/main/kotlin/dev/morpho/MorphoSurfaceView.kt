@@ -1,0 +1,40 @@
+package dev.morpho
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+
+/**
+ * The surface Rust draws into, and the source of touches (docs/hosts.md §4).
+ * Surface callbacks and touches go straight to Rust; Rust schedules frames
+ * itself with the NDK choreographer.
+ */
+@SuppressLint("ViewConstructor")
+internal class MorphoSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+    init {
+        holder.addCallback(this)
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        // Size and format arrive in surfaceChanged, which always follows.
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        MorphoNative.nativeSurfaceChanged(holder.surface)
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        // Rust releases the window before returning, as Android requires.
+        MorphoNative.nativeSurfaceDestroyed()
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // taps are hit-tested in Rust
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        MorphoNative.nativeTouch(event.actionMasked, event.x, event.y)
+        return true
+    }
+}

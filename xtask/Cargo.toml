@@ -6,5 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-# Only used to add the native libraries to the APK, stored uncompressed.
-zip = { version = "9.9", default-features = false }
+# Writes the APK of the fast Android path and unpacks the pinned kotlinc.
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
+# Checks downloads and keys the cached host DEX and installed-app fingerprints.
+sha2 = "0.10"

@@ -92,22 +92,6 @@ pub fn home() -> PathBuf {
         .expect("HOME or USERPROFILE is set")
 }
 
-/// The subdirectory of `dir` with the highest version number, such as the newest NDK.
-pub fn latest_version_dir(dir: &Path) -> Option<PathBuf> {
-    std::fs::read_dir(dir)
-        .ok()?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.is_dir())
-        .max_by_key(|p| version_key(&p.file_name().unwrap_or_default().to_string_lossy()))
-}
-
-fn version_key(s: &str) -> Vec<u64> {
-    s.split(|c: char| !c.is_ascii_digit())
-        .filter(|part| !part.is_empty())
-        .map(|part| part.parse().unwrap_or(0))
-        .collect()
-}
-
 /// Parses `--flag value` pairs, accepting only the flags in `known`.
 pub fn parse_flags<'a>(args: &[&'a str], known: &[&str]) -> Result<Vec<(&'a str, &'a str)>> {
     let mut flags = Vec::new();
@@ -127,13 +111,6 @@ pub fn parse_flags<'a>(args: &[&'a str], known: &[&str]) -> Result<Vec<(&'a str,
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn versions_compare_numerically() {
-        assert!(version_key("27.2.12479018") > version_key("27.0.9"));
-        assert!(version_key("36.1.0") > version_key("36.0.0"));
-        assert!(version_key("10.0") > version_key("9.9"));
-    }
 
     #[test]
     fn flags_need_values_and_known_names() {

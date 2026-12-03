@@ -57,13 +57,18 @@ The sample app is the counter from [docs/dsl.md](docs/dsl.md), in [examples/coun
 
 `run` builds the app, starts an emulator or simulator if none is running, installs the app and launches it. `build` only builds it. Both work from Windows, macOS or Linux (iOS needs a Mac).
 
-**Android** (needs the Android SDK and NDK, `cargo install cargo-ndk`, and `rustup target add x86_64-linux-android aarch64-linux-android`):
+**Android** (needs the Android SDK and NDK, a JDK 17+ (Android Studio's is enough), `cargo install cargo-ndk`, and `rustup target add x86_64-linux-android aarch64-linux-android`):
 
 ```bash
 cargo xtask android run                  # connected device, or boots the first emulator
 cargo xtask android run --avd Pixel_8    # a specific emulator
 cargo xtask android build --abi arm64-v8a --abi x86_64
+cargo xtask android release              # .aab through Gradle
 ```
+
+A thin Kotlin host (`dev.morpho.MorphoActivity`, shipped inside the `morpho-android` crate) hands the surface, touches and lifecycle to Rust. `build` and `run` skip Gradle: cargo-ndk builds the library, kotlinc compiles the host once (downloaded and cached on first use) and the SDK tools package the APK. When only Rust changed, `run` pushes the new library and restarts the app without reinstalling (`--full` reinstalls).
+
+Release builds and Android Studio use the app's Gradle project ([examples/counter/android](examples/counter/android)): `cargo xtask android release`, or open that folder in Android Studio and press Run.
 
 **iOS** (needs Xcode and `rustup target add aarch64-apple-ios-sim x86_64-apple-ios`):
 
