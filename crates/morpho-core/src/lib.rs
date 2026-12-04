@@ -31,7 +31,7 @@ pub mod prelude {
     pub use crate::image::ImageData;
     pub use crate::layout::{Align, Alignment, Arrangement, Insets};
     pub use crate::runtime::{
-        compute, derived, remember, sleep, spawn, state, Derived, State, StateSender, Task,
+        compute, derived, key, remember, sleep, spawn, state, Derived, State, StateSender, Task,
     };
     pub use crate::rx;
     pub use crate::text::{TextAlign, TextStyle};
