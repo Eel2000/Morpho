@@ -127,14 +127,24 @@ impl App {
 
     /// True when state changed or the window changed since the last frame.
     pub fn needs_frame(&self) -> bool {
-        self.needs_frame.get()
+        self.needs_frame.get() || runtime::has_work()
     }
 
     /// Recomposes what changed, lays out and paints. Logical pixels.
     pub fn frame(&mut self) -> DisplayList {
         self.needs_frame.set(false);
-        runtime::recompose();
-        apply_pending(&mut self.cx);
+        // Values sent from other threads, tasks that woke, then the
+        // components they invalidated. Tasks started by views that just
+        // appeared run in the next round.
+        for _ in 0..4 {
+            runtime::apply_sent();
+            runtime::run_ready();
+            runtime::recompose();
+            apply_pending(&mut self.cx);
+            if !runtime::has_work() {
+                break;
+            }
+        }
         self.place_in_safe_area();
         // Before layout, so lazy stacks build what the fling uncovers.
         self.step_fling();

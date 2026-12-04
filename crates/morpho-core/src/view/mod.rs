@@ -16,6 +16,7 @@ mod reactive;
 mod scroll;
 mod seq;
 mod stack;
+mod task;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -35,6 +36,7 @@ pub use reactive::{IntoReactive, Reactive};
 pub use scroll::{scroll, Scroll};
 pub use seq::ViewSeq;
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
+pub use task::{TaskExt, WithTask};
 
 pub(crate) use component::apply_pending;
 

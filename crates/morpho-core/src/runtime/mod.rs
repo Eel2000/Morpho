@@ -11,15 +11,19 @@
 //! The runtime is thread-local and `!Send`: it belongs to the UI thread.
 
 mod derived;
+mod executor;
 mod state;
 
 pub use derived::{derived, Derived};
-pub use state::State;
+pub(crate) use executor::{apply_sent, has_work, run_ready, spawn_unowned};
+pub use executor::{compute, set_wake_hook, sleep, spawn, Compute, Task};
+pub use state::{State, StateSender};
 
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
+use std::sync::Arc;
 
 pub(crate) type ScopeId = usize;
 type ScopeBody = Rc<RefCell<dyn FnMut()>>;
@@ -39,6 +43,8 @@ struct ScopeEntry {
     cursor: usize,
     /// State slots created while this scope ran; freed when it is dropped.
     owned: Vec<usize>,
+    /// Tasks spawned while this scope ran; cancelled when it is dropped.
+    tasks: Vec<Task>,
     /// Settled before ordinary scopes in `recompose` (`derived` values), so
     /// their readers see the new value in the same frame.
     eager: bool,
@@ -53,6 +59,10 @@ pub(crate) struct Inner {
     scopes: Vec<ScopeEntry>,
     current: Vec<ScopeId>,
     frame_requester: Option<Rc<dyn Fn()>>,
+    tasks: Vec<executor::TaskSlot>,
+    free_tasks: Vec<usize>,
+    /// What other threads use to reach this UI thread.
+    shared: Arc<executor::Shared>,
 }
 
 thread_local! {
@@ -177,6 +187,7 @@ impl Scope {
                 memo: Vec::new(),
                 cursor: 0,
                 owned: Vec::new(),
+                tasks: Vec::new(),
                 eager,
                 invalid: false,
                 alive: true,
@@ -252,7 +263,7 @@ impl Drop for Scope {
     /// Disposes the scope as an owner: its remembered values are dropped and
     /// the state it created is freed.
     fn drop(&mut self) {
-        let (body, memo, values) = with_inner(|rt| {
+        let (body, memo, values, futures) = with_inner(|rt| {
             rt.clear_deps(self.id);
             let scope = &mut rt.scopes[self.id];
             scope.alive = false;
@@ -260,11 +271,14 @@ impl Drop for Scope {
             let body = scope.body.take();
             let memo = std::mem::take(&mut scope.memo);
             let owned = std::mem::take(&mut scope.owned);
+            let tasks = std::mem::take(&mut scope.tasks);
             let values: Vec<_> = owned.into_iter().filter_map(|i| rt.free(i)).collect();
-            (body, memo, values)
+            let futures: Vec<_> = tasks.into_iter().filter_map(|t| t.cancel_in(rt)).collect();
+            (body, memo, values, futures)
         });
         // Dropped here, outside the borrow: a remembered value may be another
-        // scope (a `derived`), whose drop uses the runtime.
+        // scope (a `derived`), whose drop uses the runtime; so may a future.
+        drop(futures);
         drop(memo);
         drop(values);
         drop(body);

@@ -30,13 +30,15 @@ pub mod prelude {
     pub use crate::env::safe_area;
     pub use crate::image::ImageData;
     pub use crate::layout::{Align, Alignment, Arrangement, Insets};
-    pub use crate::runtime::{derived, remember, state, Derived, State};
+    pub use crate::runtime::{
+        compute, derived, remember, sleep, spawn, state, Derived, State, StateSender, Task,
+    };
     pub use crate::rx;
     pub use crate::text::{TextAlign, TextStyle};
     pub use crate::tree::Axis;
     pub use crate::view::{
         button, component, for_each, hstack, image, lazy_hstack, lazy_vstack, scroll, spacer, text,
-        vstack, zstack, View, ViewExt,
+        vstack, zstack, TaskExt, View, ViewExt,
     };
     pub use crate::{Color, Size};
 }
