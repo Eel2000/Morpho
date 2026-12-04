@@ -60,6 +60,7 @@ impl Host {
             size.width as f32 / scale,
             size.height as f32 / scale,
         ));
+        self.ui.set_scale(scale);
         let list = self.ui.frame();
         let mut buffer = surface.buffer_mut().expect("buffer");
         // Draw straight into the window buffer: little-endian BGRA bytes are

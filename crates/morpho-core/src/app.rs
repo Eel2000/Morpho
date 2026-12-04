@@ -52,6 +52,8 @@ pub struct App {
     root: NodeId,
     _root_state: Box<dyn Any>,
     size: Size,
+    /// Device pixels per logical pixel, for pixel snapping.
+    scale: f32,
     safe_area: Insets,
     background: Color,
     needs_frame: Rc<Cell<bool>>,
@@ -83,6 +85,7 @@ impl App {
             root: container,
             _root_state: Box::new((root, state)),
             size: Size::default(),
+            scale: 1.0,
             safe_area: Insets::default(),
             background: Color::WHITE,
             needs_frame,
@@ -100,6 +103,16 @@ impl App {
     pub fn resize(&mut self, size: Size) {
         if size != self.size {
             self.size = size;
+            self.needs_frame.set(true);
+        }
+    }
+
+    /// Device pixels per logical pixel (Android density, the desktop scale
+    /// factor, iOS `contentScaleFactor`). Edges in the display list are
+    /// snapped to device pixels at this scale.
+    pub fn set_scale(&mut self, scale: f32) {
+        if scale != self.scale && scale > 0.0 {
+            self.scale = scale;
             self.needs_frame.set(true);
         }
     }
@@ -161,6 +174,7 @@ impl App {
         let mut list = DisplayList::new();
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);
+        list.snap_to_pixels(self.scale);
         if self.fling.is_some() {
             runtime::request_frame();
         }

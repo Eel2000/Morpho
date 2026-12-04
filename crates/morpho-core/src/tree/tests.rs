@@ -383,3 +383,97 @@ fn set_children_reorders_and_lays_out_again() {
     assert_eq!(t.parent(a), None, "left-out children are detached");
     assert!(t.contains(a), "but not removed");
 }
+
+// Custom layouts.
+
+fn flow_of(t: &mut Tree, flow: Flow, widths: &[f32]) -> (NodeId, Vec<NodeId>) {
+    let f = t.insert(Kind::Custom(std::rc::Rc::new(flow)));
+    let kids: Vec<_> = widths
+        .iter()
+        .enumerate()
+        .map(|(i, &w)| {
+            let k = t.fixed(w, 10.0 + i as f32);
+            t.append_child(f, k);
+            k
+        })
+        .collect();
+    (f, kids)
+}
+
+#[test]
+fn flow_wraps_onto_new_lines() {
+    let mut t = Tree::new();
+    let flow = Flow {
+        spacing: 5.0,
+        line_spacing: 4.0,
+        ..Default::default()
+    };
+    // 100 wide: 40 + 5 + 40 fits, the third 40 does not.
+    let (f, k) = flow_of(&mut t, flow, &[40.0, 40.0, 40.0, 90.0]);
+    t.layout(f, root_c(100.0, 400.0));
+    assert_eq!(t.frame(k[0]), Rect::new(0.0, 0.0, 40.0, 10.0));
+    assert_eq!(t.frame(k[1]), Rect::new(45.0, 0.0, 40.0, 11.0));
+    // Line 1 is as tall as its tallest child (11), then the line gap.
+    assert_eq!(t.frame(k[2]), Rect::new(0.0, 15.0, 40.0, 12.0));
+    assert_eq!(t.frame(k[3]), Rect::new(0.0, 31.0, 90.0, 13.0));
+    assert_eq!(
+        t.size(f),
+        Size::new(90.0, 44.0),
+        "as wide as the widest line"
+    );
+}
+
+#[test]
+fn flow_centres_each_line() {
+    let mut t = Tree::new();
+    let flow = Flow {
+        alignment: Align::Center,
+        ..Default::default()
+    };
+    let (f, k) = flow_of(&mut t, flow, &[60.0, 30.0, 20.0]);
+    t.layout(f, root_c(100.0, 400.0));
+    // Lines: [60, 30] (90 wide) and [20], centred in 90.
+    assert_eq!(t.frame(k[0]).x, 0.0);
+    assert_eq!(t.frame(k[2]).x, 35.0);
+}
+
+#[test]
+fn a_child_too_wide_for_any_line_gets_its_own() {
+    let mut t = Tree::new();
+    let (f, k) = flow_of(&mut t, Flow::default(), &[150.0, 20.0]);
+    t.layout(f, root_c(100.0, 400.0));
+    assert_eq!(t.frame(k[0]), Rect::new(0.0, 0.0, 100.0, 10.0), "clamped");
+    assert_eq!(t.frame(k[1]).y, 10.0);
+}
+
+#[derive(Clone, PartialEq)]
+struct Diagonal;
+
+impl LayoutPolicy for Diagonal {
+    fn layout(&self, children: &mut LayoutChildren<'_>, c: Constraints) -> Size {
+        let (mut x, mut y) = (0.0, 0.0);
+        for i in 0..children.len() {
+            let s = children.measure(i, c.loosen());
+            children.place(i, x, y);
+            (x, y) = (x + s.width, y + s.height);
+        }
+        Size::new(x, y)
+    }
+}
+
+#[test]
+fn a_custom_policy_places_children_and_sizes_the_node() {
+    let mut t = Tree::new();
+    let d = t.insert(Kind::Custom(std::rc::Rc::new(Diagonal)));
+    let (a, b) = (t.fixed(10.0, 20.0), t.fixed(30.0, 5.0));
+    t.append_child(d, a);
+    t.append_child(d, b);
+    t.modify(d, Modifier::padding(2.0));
+    t.layout(d, root_c(400.0, 400.0));
+    assert_eq!(t.frame(b), Rect::new(12.0, 22.0, 30.0, 5.0));
+    assert_eq!(t.size(d), Size::new(44.0, 29.0));
+    // Nothing changed: the cached size is used, nothing is measured again.
+    let before = t.stats().measures;
+    t.layout(d, root_c(400.0, 400.0));
+    assert_eq!(t.stats().measures, before);
+}

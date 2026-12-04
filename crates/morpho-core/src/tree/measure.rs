@@ -218,6 +218,10 @@ impl Tree {
                 let lazy = lazy.clone();
                 self.measure_lazy(id, &lazy, c)
             }
+            Kind::Custom(policy) => {
+                let policy = policy.clone();
+                self.measure_custom(id, &*policy, c)
+            }
         }
     }
 
