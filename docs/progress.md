@@ -6,7 +6,7 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping, #10 edge-to-edge with safe-area insets and a dark-mode launch screen #11 `#[component]` generics, `Rc` / `Arc` pointer-first and the not-`PartialEq` report, #12 owners, `derived` and `rx!`, #13 MAUI-style sample with `image`, `text_align` and button styling, #14 keyed rows with `for_each`, #15 scroll containers, #16 lazy stacks with the 120 Hz fix (#8 to #16 squash-merged; #16 without a phone check of its direct-to-window drawing; #15 without a phone check of touch drag and fling; #13 without its iOS check, whose job never got a macOS runner).
 
-Open: #17 UI executor and `StateSender` (branch `feat/tasks`), #18 `key(id, || ..)`, `Vec` children and `.task_id` (branch `feat/keys`, stacked on #17), #19 `layout(children, policy)`, `flow` and pixel snapping (branch `feat/layout`, stacked on #18).
+Open: #17 UI executor and `StateSender` (branch `feat/tasks`), #18 `key(id, || ..)`, `Vec` children and `.task_id` (branch `feat/keys`, stacked on #17), #19 `layout(children, policy)`, `flow` and pixel snapping (branch `feat/layout`, stacked on #18), #20 README refresh and the Morpho guide (branch `feat/docs`, stacked on #19).
 
 ## Done
 
@@ -47,6 +47,8 @@ Open: #17 UI executor and `StateSender` (branch `feat/tasks`), #18 `key(id, || .
   - **Fast path, no Gradle** (`cargo xtask android build|run`, the daily loop): cargo-ndk builds the library; kotlinc 2.5.0 (from `KOTLINC_HOME`, `PATH`, or downloaded once into `~/.morpho` and checked by SHA-256) and d8 compile the host with the Kotlin stdlib into a DEX cached in `~/.morpho/host/<hash>` until the host sources change; aapt2, zipalign and apksigner make a debuggable APK from `xtask/templates/AndroidManifest.xml`.
   - **Hot-swap:** when the device already has the same manifest, host and resources (fingerprint in `target/android/<app>/installed-<serial>.txt`), `run` pushes only `lib<app>.so` into the app's `files/morpho/` with `run-as` and restarts it, about 3 s from build end on the Galaxy A15. A debuggable `MorphoActivity` loads that copy when it is newer than the install; a full install clears it. `--full` forces a reinstall.
   - **Gradle** (`examples/counter/android`, Gradle 9.9.3 wrapper, AGP 9.5.3 with built-in Kotlin): `cargo xtask android release` (an AAB, R8-shrunk), Android Studio, and apps whose Gradle project adds dependencies or `java` / `kotlin` / `res` / `assets` under `app/src/main` (then `build` / `run` use it and say why). `settings.gradle.kts` finds morpho-android through `cargo metadata`; a `cargoBuild` task runs cargo-ndk into a generated jniLibs folder.
+
+- **Docs:** [guide.md](guide.md) is the user guide: a Learning section (eleven steps from a first view to async work and custom layouts, every snippet compiled against the prelude), a reference of views, state and rules, and a walk through the frame pipeline, runtime, views and input. The README now describes what works, the crates' state, the examples and the roadmap status, and links the guide first. Keep both current when a feature lands.
 
 ## Next (M1)
 
