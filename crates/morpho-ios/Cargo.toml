@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[dependencies]
+# The host (and its dependencies) exists only on iOS, so other targets build
+# an empty crate. The Swift half lives in `ios/`.
+[target.'cfg(target_os = "ios")'.dependencies]
 morpho-core = { path = "../morpho-core" }
 morpho-skia = { path = "../morpho-skia" }

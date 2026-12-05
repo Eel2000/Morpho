@@ -1,16 +1,21 @@
-//! `cargo xtask ios build|run`: the simulator app without an Xcode project.
+//! `cargo xtask ios build|run`: iOS simulator apps without an Xcode project.
 //!
 //! The app crate is built as a static library (`cargo rustc --crate-type
-//! staticlib`) and linked with the Swift host `ios/main.swift` by swiftc into
-//! `target/ios/<app>/Morpho.app`, which is ad-hoc signed for the simulator.
+//! staticlib`) and linked by swiftc with the Swift host in
+//! `crates/morpho-ios/ios`. Its asset catalog (app icon, launch screen) is
+//! compiled with actool, and the bundle `target/ios/<app>/<app>.app` is
+//! ad-hoc signed for the simulator.
+//!
+//! An app may override the host's defaults in `examples/<app>/ios/`:
+//! `Info.plist` (a template, see the host's copy) and `Assets.xcassets`
+//! (needs `AppIcon`, `MorphoLaunchLogo` and `MorphoLaunchBackground`).
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::bail;
 use crate::util::{capture, cargo, cmd, exec, parse_flags, root, Result};
 
-const BUNDLE_ID: &str = "dev.morpho.demo";
 const FRAMEWORKS: [&str; 7] = [
     "UIKit",
     "CoreGraphics",
@@ -21,18 +26,24 @@ const FRAMEWORKS: [&str; 7] = [
     "MobileCoreServices",
 ];
 
+const MIN_IOS: &str = "15.0";
+
 pub struct Options {
     app: String,
     device: Option<String>,
+    release: bool,
 }
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
+        let release = args.contains(&"--release");
+        let args: Vec<&str> = args.iter().copied().filter(|a| *a != "--release").collect();
         let mut opts = Options {
             app: "counter".to_string(),
             device: None,
+            release,
         };
-        for (flag, value) in parse_flags(args, &["--app", "--device"])? {
+        for (flag, value) in parse_flags(&args, &["--app", "--device"])? {
             match flag {
                 "--app" => opts.app = value.to_string(),
                 _ => opts.device = Some(value.to_string()),
@@ -40,6 +51,55 @@ impl Options {
         }
         Ok(opts)
     }
+}
+
+/// An app crate and what the bundle needs to know about it.
+struct App {
+    /// Cargo package name.
+    name: String,
+    /// `lib<lib_name>.a`.
+    lib_name: String,
+    /// `dev.morpho.<name>`, like the Android application ID (bundle IDs
+    /// allow `-` but not `_`).
+    bundle_id: String,
+}
+
+impl App {
+    fn new(name: &str) -> Self {
+        App {
+            name: name.to_string(),
+            lib_name: name.replace('-', "_"),
+            bundle_id: bundle_id(name),
+        }
+    }
+
+    /// The app's own iOS files, if any: `examples/<app>/ios/<file>`.
+    fn own(&self, file: &str) -> Option<PathBuf> {
+        let path = root()
+            .join("examples")
+            .join(&self.name)
+            .join("ios")
+            .join(file);
+        path.exists().then_some(path)
+    }
+}
+
+fn bundle_id(name: &str) -> String {
+    format!("dev.morpho.{}", name.replace('_', "-"))
+}
+
+/// The host's Swift sources, header, Info.plist template and assets.
+fn host_dir() -> PathBuf {
+    root().join("crates").join("morpho-ios").join("ios")
+}
+
+/// Fills the `$(...)` values of an Info.plist template.
+fn fill_plist(template: &str, app: &App, platform: &str) -> String {
+    template
+        .replace("$(BUNDLE_ID)", &app.bundle_id)
+        .replace("$(APP_NAME)", &app.name)
+        .replace("$(EXECUTABLE)", &app.name)
+        .replace("$(PLATFORM)", platform)
 }
 
 fn require_mac() -> Result {
@@ -51,46 +111,54 @@ fn require_mac() -> Result {
 
 pub fn build(opts: &Options) -> Result<PathBuf> {
     require_mac()?;
+    let app = App::new(&opts.app);
     let (rust_target, swift_target) = if std::env::consts::ARCH == "aarch64" {
         ("aarch64-apple-ios-sim", "arm64-apple-ios15.0-simulator")
     } else {
         ("x86_64-apple-ios", "x86_64-apple-ios15.0-simulator")
     };
-    exec(
-        cargo()
-            .args([
-                "rustc",
-                "-p",
-                &opts.app,
-                "--lib",
-                "--crate-type",
-                "staticlib",
-            ])
-            .args(["--target", rust_target]),
-    )?;
-
-    let app = root()
-        .join("target")
-        .join("ios")
-        .join(&opts.app)
-        .join("Morpho.app");
-    if app.exists() {
-        fs::remove_dir_all(&app)?;
+    let profile = if opts.release { "release" } else { "debug" };
+    let mut rustc = cargo();
+    rustc.args([
+        "rustc",
+        "-p",
+        &app.name,
+        "--lib",
+        "--crate-type",
+        "staticlib",
+    ]);
+    rustc.args(["--target", rust_target]);
+    if opts.release {
+        rustc.arg("--release");
     }
-    fs::create_dir_all(&app)?;
+    exec(&mut rustc)?;
+
+    let out = root().join("target").join("ios").join(&app.name);
+    let bundle = out.join(format!("{}.app", app.name));
+    if bundle.exists() {
+        fs::remove_dir_all(&bundle)?;
+    }
+    fs::create_dir_all(&bundle)?;
 
     let sdk = capture(cmd("xcrun").args(["--sdk", "iphonesimulator", "--show-sdk-path"]))?;
     let static_lib = root()
         .join("target")
         .join(rust_target)
-        .join("debug")
-        .join(format!("lib{}.a", opts.app.replace('-', "_")));
+        .join(profile)
+        .join(format!("lib{}.a", app.lib_name));
+    let host = host_dir();
+    // `--sdk` also points the linker at the simulator SDK (without it clang
+    // warns that it links against the macOS sysroot).
     let mut swiftc = cmd("xcrun");
     swiftc
-        .args(["swiftc", "-sdk", sdk.trim(), "-target", swift_target])
-        .args(["-import-objc-header", "ios/Morpho.h", "-o"])
-        .arg(app.join("MorphoDemo"))
-        .arg("ios/main.swift")
+        .args(["--sdk", "iphonesimulator", "swiftc", "-sdk", sdk.trim()])
+        .args(["-target", swift_target])
+        .arg("-import-objc-header")
+        .arg(host.join("Morpho.h"))
+        .arg(if opts.release { "-O" } else { "-Onone" })
+        .arg("-o")
+        .arg(bundle.join(&app.name))
+        .arg(host.join("main.swift"))
         .arg(static_lib)
         .args(["-lc++", "-lz"]);
     for framework in FRAMEWORKS {
@@ -98,13 +166,56 @@ pub fn build(opts: &Options) -> Result<PathBuf> {
     }
     exec(&mut swiftc)?;
 
-    fs::copy(
-        root().join("ios").join("Info.plist"),
-        app.join("Info.plist"),
+    let template_path = app
+        .own("Info.plist")
+        .unwrap_or_else(|| host.join("Info.plist"));
+    let template = fs::read_to_string(&template_path)?;
+    let plist = bundle.join("Info.plist");
+    fs::write(&plist, fill_plist(&template, &app, "iPhoneSimulator"))?;
+
+    let assets = app
+        .own("Assets.xcassets")
+        .unwrap_or_else(|| host.join("Assets.xcassets"));
+    compile_assets(&assets, &bundle, &out, &plist)?;
+
+    exec(
+        cmd("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(&bundle),
     )?;
-    exec(cmd("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
-    eprintln!("Built {}", app.display());
-    Ok(app)
+    eprintln!("Built {}", bundle.display());
+    Ok(bundle)
+}
+
+/// Compiles the asset catalog into `Assets.car` and the icon files, and
+/// merges the icon keys actool reports into the bundle's Info.plist.
+fn compile_assets(assets: &Path, bundle: &Path, out: &Path, plist: &Path) -> Result {
+    let partial = out.join("assets-info.plist");
+    exec(
+        cmd("xcrun")
+            .arg("actool")
+            .arg(assets)
+            .arg("--compile")
+            .arg(bundle)
+            .args(["--platform", "iphonesimulator"])
+            .args(["--minimum-deployment-target", MIN_IOS])
+            .args(["--app-icon", "AppIcon"])
+            .args(["--target-device", "iphone", "--target-device", "ipad"])
+            .args([
+                "--output-format",
+                "human-readable-text",
+                "--notices",
+                "--warnings",
+            ])
+            .arg("--output-partial-info-plist")
+            .arg(&partial),
+    )?;
+    exec(
+        cmd("/usr/libexec/PlistBuddy")
+            .arg("-c")
+            .arg(format!("Merge {}", partial.display()))
+            .arg(plist),
+    )
 }
 
 pub fn run(opts: &Options) -> Result {
@@ -137,7 +248,14 @@ pub fn run(opts: &Options) -> Result {
             .args(["simctl", "install", &device.udid])
             .arg(&app),
     )?;
-    exec(cmd("xcrun").args(["simctl", "launch", &device.udid, BUNDLE_ID]))?;
+    // Restarts the app if it is already running, as `android run` does.
+    exec(cmd("xcrun").args([
+        "simctl",
+        "launch",
+        "--terminate-running-process",
+        &device.udid,
+        &bundle_id(&opts.app),
+    ]))?;
     eprintln!("Running on {} ({})", device.name, device.udid);
     Ok(())
 }
@@ -224,6 +342,29 @@ mod tests {
         );
         assert_eq!(devices[2].udid, "33333333-3333-3333-3333-333333333333");
         assert!(devices[2].booted && !devices[1].booted);
+    }
+
+    #[test]
+    fn bundle_ids_and_plist_values() {
+        assert_eq!(bundle_id("my_app"), "dev.morpho.my-app");
+        let app = App::new("my_app");
+        assert_eq!(app.lib_name, "my_app");
+        let plist = fill_plist(
+            "<string>$(BUNDLE_ID)</string><string>$(EXECUTABLE)</string><string>$(PLATFORM)</string>",
+            &app,
+            "iPhoneSimulator",
+        );
+        assert_eq!(
+            plist,
+            "<string>dev.morpho.my-app</string><string>my_app</string><string>iPhoneSimulator</string>"
+        );
+    }
+
+    #[test]
+    fn release_is_a_switch() {
+        let opts = Options::parse(&["--release", "--app", "demo"]).unwrap();
+        assert!(opts.release);
+        assert_eq!(opts.app, "demo");
     }
 
     #[test]

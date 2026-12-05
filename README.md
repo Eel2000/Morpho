@@ -81,7 +81,11 @@ Release builds and Android Studio use the app's Gradle project ([examples/counte
 ```bash
 cargo xtask ios run                      # booted simulator, or the newest iPhone
 cargo xtask ios run --device "iPhone 16 Pro"
+cargo xtask ios run --release            # optimized build
+cargo xtask ios build --app counter
 ```
+
+A thin Swift host (a `UIView` and an app delegate, shipped inside the `morpho-ios` crate) hands the size, safe area, touches and lifecycle to Rust and shows the frames it draws. No Xcode project: cargo builds the app as a static library, swiftc links it with the host, actool compiles the icon and launch screen, and the simulator app is ad-hoc signed. An app can bring its own `Info.plist` and `Assets.xcassets` in `examples/<app>/ios/`.
 
 `cargo xtask help` lists every option.
 

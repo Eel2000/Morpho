@@ -31,9 +31,12 @@ Android:
   open and run that project directly.
 
 iOS (macOS only):
-  ios build [--app NAME]           Build target/ios/<app>/Morpho.app for the simulator
-  ios run [--app NAME] [--device NAME|UDID]
-                                   Build, boot a simulator if needed, install and launch
+  ios build [--app NAME] [--release]
+                                   Build target/ios/<app>/<app>.app for the simulator
+  ios run [--app NAME] [--release] [--device NAME|UDID]
+                                   Build, boot a simulator if needed, install and launch.
+                                   examples/<app>/ios/ may hold the app's own
+                                   Info.plist and Assets.xcassets.
 
 ABIs: arm64-v8a, armeabi-v7a, x86_64, x86
 ";
