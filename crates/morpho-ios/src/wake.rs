@@ -1,12 +1,10 @@
 //! Waking the main thread from any thread, through the main dispatch queue
 //! (docs/architecture.md §11, "UI executor").
 //!
-//! The Rust iOS host (progress.md, "iOS host in Rust") calls
-//! [`install_wake_hook`] on the main thread after building its `App`, with a
-//! function that requests a frame (starts its `CADisplayLink`). Tasks woken
+//! The host calls [`install_wake_hook`] on the main thread after building
+//! its `App`, with a function that requests a frame (starts the view's
+//! `CADisplayLink`). Tasks woken
 //! on other threads and values sent with `StateSender` then reach the app.
-//!
-//! Not run yet: the current Swift host shows the M0 scene and has no `App`.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};

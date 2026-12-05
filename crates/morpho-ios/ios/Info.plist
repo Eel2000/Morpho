@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: cargo xtask ios fills in the $(...) values. An app can ship its
+     own copy as examples/<app>/ios/Info.plist. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>$(BUNDLE_ID)</string>
+  <key>CFBundleName</key><string>$(APP_NAME)</string>
+  <key>CFBundleDisplayName</key><string>$(APP_NAME)</string>
+  <key>CFBundleExecutable</key><string>$(EXECUTABLE)</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.0.1</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleSupportedPlatforms</key><array><string>$(PLATFORM)</string></array>
+  <key>MinimumOSVersion</key><string>15.0</string>
+  <key>LSRequiresIPhoneOS</key><true/>
+  <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+  <key>UILaunchScreen</key>
+  <dict>
+    <key>UIImageName</key><string>MorphoLaunchLogo</string>
+    <key>UIColorName</key><string>MorphoLaunchBackground</string>
+    <key>UIImageRespectsSafeAreaInsets</key><true/>
+  </dict>
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+  <key>UISupportedInterfaceOrientations~ipad</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationPortraitUpsideDown</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+  <key>UIApplicationSupportsIndirectInputEvents</key><true/>
+  <key>CADisableMinimumFrameDurationOnPhone</key><true/>
+</dict>
+</plist>
