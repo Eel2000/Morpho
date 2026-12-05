@@ -1,4 +1,4 @@
-﻿<p align="center">
+<p align="center">
   <img src="assets/logo-wordmark.svg" alt="Morpho" width="320">
 </p>
 
@@ -51,9 +51,9 @@ fn counter() -> impl View {
 
 The sample app, laid out like the default .NET MAUI app page, is in [examples/counter](examples/counter/src/lib.rs). The same source runs on Android and in a desktop window (`cargo run -p counter`).
 
-| Sample on an Android phone | M0 on the iOS simulator | M0 on the Android emulator |
+| Sample on an Android phone | Sample on the iOS simulator | M0 on the Android emulator |
 |---|---|---|
-| <img src="docs/demo/images/android-maui-style-sample.png" width="240" alt="The Morpho sample on a Samsung Galaxy Note20: a Home title, the Morpho gear logo, Hello, World!, Welcome to Morpho, and a purple Click me button"> | <img src="docs/demo/images/ios-m0-simulator.png" width="240" alt="Morpho M0 demo on the iOS simulator"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
+| <img src="docs/demo/images/android-maui-style-sample.png" width="240" alt="The Morpho sample on a Samsung Galaxy Note20: a Home title, the Morpho gear logo, Hello, World!, Welcome to Morpho, and a purple Click me button"> | <img src="docs/demo/images/ios-maui-style-sample.png" width="240" alt="The Morpho sample on the iPhone 16 Pro simulator after three taps: Home title, gear logo, Hello, World!, Welcome to Morpho, and a purple Clicked 3 times button"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
 
 ### Desktop (planned, upcoming)
 

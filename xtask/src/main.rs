@@ -31,8 +31,9 @@ Android:
   open and run that project directly.
 
 iOS (macOS only):
-  ios build                        Build target/ios/Morpho.app for the simulator
-  ios run [--device NAME|UDID]     Build, boot a simulator if needed, install and launch
+  ios build [--app NAME]           Build target/ios/<app>/Morpho.app for the simulator
+  ios run [--app NAME] [--device NAME|UDID]
+                                   Build, boot a simulator if needed, install and launch
 
 ABIs: arm64-v8a, armeabi-v7a, x86_64, x86
 ";
@@ -51,7 +52,7 @@ fn try_main() -> Result {
         ["android", "build", rest @ ..] => android::build(&android::Options::parse(rest)?),
         ["android", "run", rest @ ..] => android::run(&android::Options::parse(rest)?),
         ["android", "release", rest @ ..] => android::release(&android::Options::parse(rest)?),
-        ["ios", "build"] => ios::build().map(drop),
+        ["ios", "build", rest @ ..] => ios::build(&ios::Options::parse(rest)?).map(drop),
         ["ios", "run", rest @ ..] => ios::run(&ios::Options::parse(rest)?),
         [] | ["help" | "-h" | "--help"] => {
             print!("{USAGE}");

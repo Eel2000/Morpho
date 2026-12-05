@@ -1,7 +1,8 @@
 //! `cargo xtask ios build|run`: the simulator app without an Xcode project.
 //!
-//! The Rust static library and `ios/main.swift` are linked with swiftc into
-//! `target/ios/Morpho.app`, which is ad-hoc signed for the simulator.
+//! The app crate is built as a static library (`cargo rustc --crate-type
+//! staticlib`) and linked with the Swift host `ios/main.swift` by swiftc into
+//! `target/ios/<app>/Morpho.app`, which is ad-hoc signed for the simulator.
 
 use std::fs;
 use std::path::PathBuf;
@@ -20,16 +21,22 @@ const FRAMEWORKS: [&str; 7] = [
     "MobileCoreServices",
 ];
 
-#[derive(Default)]
 pub struct Options {
+    app: String,
     device: Option<String>,
 }
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let mut opts = Options::default();
-        for (_, value) in parse_flags(args, &["--device"])? {
-            opts.device = Some(value.to_string());
+        let mut opts = Options {
+            app: "counter".to_string(),
+            device: None,
+        };
+        for (flag, value) in parse_flags(args, &["--app", "--device"])? {
+            match flag {
+                "--app" => opts.app = value.to_string(),
+                _ => opts.device = Some(value.to_string()),
+            }
         }
         Ok(opts)
     }
@@ -42,16 +49,31 @@ fn require_mac() -> Result {
     Ok(())
 }
 
-pub fn build() -> Result<PathBuf> {
+pub fn build(opts: &Options) -> Result<PathBuf> {
     require_mac()?;
     let (rust_target, swift_target) = if std::env::consts::ARCH == "aarch64" {
         ("aarch64-apple-ios-sim", "arm64-apple-ios15.0-simulator")
     } else {
         ("x86_64-apple-ios", "x86_64-apple-ios15.0-simulator")
     };
-    exec(cargo().args(["build", "-p", "morpho-ios", "--target", rust_target]))?;
+    exec(
+        cargo()
+            .args([
+                "rustc",
+                "-p",
+                &opts.app,
+                "--lib",
+                "--crate-type",
+                "staticlib",
+            ])
+            .args(["--target", rust_target]),
+    )?;
 
-    let app = root().join("target").join("ios").join("Morpho.app");
+    let app = root()
+        .join("target")
+        .join("ios")
+        .join(&opts.app)
+        .join("Morpho.app");
     if app.exists() {
         fs::remove_dir_all(&app)?;
     }
@@ -62,7 +84,7 @@ pub fn build() -> Result<PathBuf> {
         .join("target")
         .join(rust_target)
         .join("debug")
-        .join("libmorpho_ios.a");
+        .join(format!("lib{}.a", opts.app.replace('-', "_")));
     let mut swiftc = cmd("xcrun");
     swiftc
         .args(["swiftc", "-sdk", sdk.trim(), "-target", swift_target])
@@ -87,7 +109,7 @@ pub fn build() -> Result<PathBuf> {
 
 pub fn run(opts: &Options) -> Result {
     require_mac()?;
-    let app = build()?;
+    let app = build(opts)?;
     let devices = simulators()?;
     let device = match &opts.device {
         Some(wanted) => devices

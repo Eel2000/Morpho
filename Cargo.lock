@@ -322,6 +322,7 @@ dependencies = [
  "morpho-android",
  "morpho-core",
  "morpho-desktop",
+ "morpho-ios",
 ]
 
 [[package]]
