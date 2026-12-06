@@ -1,0 +1,425 @@
+# The Morpho guide
+
+This guide describes Morpho as it is built today. It has two parts. **Learning Morpho** is a step-by-step tutorial that builds a small app, from a first line of text to async work and custom layouts. **Reference** and **How it works** then cover each feature in detail, along with what happens inside the framework.
+
+The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hosts.md](hosts.md)) describe where Morpho is going. This guide sticks to what you can run now. [progress.md](progress.md) tracks the build pull request by pull request.
+
+**Contents**
+
+- [What works today](#what-works-today)
+- [Learning Morpho](#learning-morpho)
+  1. [Set up and run the sample](#1-set-up-and-run-the-sample)
+  2. [Your first view](#2-your-first-view)
+  3. [State and buttons](#3-state-and-buttons)
+  4. [Components and their parameters](#4-components-and-their-parameters)
+  5. [Layout: stacks and modifiers](#5-layout-stacks-and-modifiers)
+  6. [Lists: `for_each`, `key` and `Vec` children](#6-lists-for_each-key-and-vec-children)
+  7. [Scrolling](#7-scrolling)
+  8. [Reading state cheaply: `derived` and `rx!`](#8-reading-state-cheaply-derived-and-rx)
+  9. [Async work](#9-async-work)
+  10. [Your own layout](#10-your-own-layout)
+  11. [On a phone](#11-on-a-phone)
+- [Reference](#reference)
+- [How it works](#how-it-works)
+- [Limits today](#limits-today)
+
+---
+
+## What works today
+
+| Area | What you get |
+|---|---|
+| Views | `text`, `button`, `image`, `spacer`, `vstack` / `hstack` / `zstack`, `scroll`, `for_each`, `lazy_vstack` / `lazy_hstack`, `flow`, `layout(children, policy)`, `Option<V>` branches, tuples and `Vec`s of children |
+| Modifiers | padding, size, `fill_max_*`, offset, weight, align, background, border, corner radius, `ignores_safe_area` |
+| State | `state`, `remember`, `derived`, `rx!`, `key(id, \|\| ..)`, owners that free state with its component |
+| Components | `#[component] fn` with parameter skipping, generic components, `component(\|\| ..)` inline scopes |
+| Async | `spawn`, `.task(..)`, `.task_id(..)`, `compute`, `sleep`, `StateSender` from any thread |
+| Input | Taps, drags, flings and the mouse wheel on scroll containers |
+| Rendering | Skia on the CPU, logical pixels snapped to device pixels |
+| Hosts | Android (thin Kotlin host, phone-tested), desktop window (preview), iOS (M0 scene; the Rust host is next) |
+| Tooling | `cargo xtask android run` with hot-swap of the Rust library, `cargo xtask ios run` |
+
+Text input and the keyboard come with milestone M2.
+
+---
+
+## Learning Morpho
+
+The tutorial builds a small "tags" app step by step. Every snippet compiles against `morpho_core::prelude::*`. Run each step in a desktop window, since that is the fastest loop, then on a phone at the end.
+
+### 1. Set up and run the sample
+
+You need stable Rust. Clone the repository and run the sample in a window:
+
+```bash
+git clone https://github.com/Eel2000/Morpho && cd Morpho
+cargo run -p counter                              # the MAUI-style sample
+cargo run -p morpho-desktop --example tasks       # async work
+cargo run -p morpho-desktop --example flow        # wrapping chips
+cargo test --workspace
+```
+
+A Morpho app is a library crate whose entry point is a function returning a view. To follow along, copy `examples/counter` and keep its `Cargo.toml`. That file makes the library a `cdylib` (for Android) plus a small desktop binary:
+
+```rust
+// src/main.rs, the desktop preview
+fn main() {
+    morpho_desktop::run(my_app::app);
+}
+```
+
+### 2. Your first view
+
+A view is a value that describes part of the screen. Views are built by functions and combined by stacks:
+
+```rust
+use morpho_core::prelude::*;
+
+pub fn app() -> impl View {
+    vstack((
+        text("Tags").font_size(24.0).bold(),
+        text("Nothing here yet").color(Color::TEXT),
+    ))
+    .spacing(12.0)
+    .padding(24.0)
+}
+```
+
+- `vstack` puts its children one above the other. Its children are a tuple, so they can be different view types.
+- `.font_size`, `.bold`, `.color` and `.text_align` style the text itself.
+- `.spacing` belongs to the stack. `.padding` is a *modifier*: it wraps any view.
+
+All sizes are **logical pixels** (Android dp, iOS points). The host converts them to device pixels.
+
+### 3. State and buttons
+
+A view that changes needs state. `state(initial)` makes a `State<T>` that belongs to the component running it. Reading it with `.get()` subscribes that component, and setting it schedules a new frame:
+
+```rust
+#[component]
+pub fn app() -> impl View {
+    let taps = state(0);
+
+    vstack((
+        text(format!("Tapped {} times", taps.get())),
+        button("Tap", move || taps.update(|t| *t += 1)),
+    ))
+    .spacing(12.0)
+    .padding(24.0)
+}
+```
+
+- `State<T>` is `Copy`, so closures can `move` it in freely.
+- `.get()` clones the value; `.with(|v| ..)` borrows it. `.set(v)` replaces it; `.update(|v| ..)` changes it in place.
+- `#[component]` turns the function into a **recomposition scope**. When `taps` changes, this function runs again and Morpho updates only what changed in the views it returns.
+
+`state` is `remember(|| State::new(..))`. `remember(|| value)` keeps any value across runs. Identity is the **call order**, as in Jetpack Compose: a `remember` inside an `if` or a loop must run the same number of times on every pass. Section 6 shows what to do when a loop's items change.
+
+### 4. Components and their parameters
+
+Split the page into components. A component's parameters are its *props*:
+
+```rust
+#[component]
+fn tag_chip(name: String, selected: bool, on_tap: impl Fn()) -> impl View {
+    button(name, move || on_tap())
+        .background(if selected { Color::PRIMARY } else { Color::rgb(0xEC, 0xE8, 0xF8) })
+        .color(if selected { Color::WHITE } else { Color::PRIMARY })
+        .corner_radius(16.0)
+}
+```
+
+- When the parent runs again and every parameter is `PartialEq` and equal, the child's body is **skipped**.
+- `impl Fn(..)` parameters are callbacks. A new closure does not count as a change, and calls always go to the latest one.
+- `Rc` and `Arc` parameters compare by pointer first, then by value.
+- Parameters must be owned and `Clone`. Generic components work.
+- In debug builds, a parameter that is not `PartialEq` is reported once on stderr, because it makes the component run every time.
+
+For a one-off scope without parameters, `component(|| ..)` works inline.
+
+### 5. Layout: stacks and modifiers
+
+Morpho uses Compose's layout model: **constraints go down, sizes come up, and each child is measured once**.
+
+```rust
+hstack((
+    text("Left"),
+    spacer(),                       // takes the leftover width
+    text("Right").padding(8.0).background(Color::ORANGE),
+))
+.alignment(Align::Center)           // cross axis
+.fill_max_width()
+```
+
+- **Stacks:** `vstack`, `hstack` and `zstack` (layers, last in front). Linear stacks take `.spacing`, `.arrangement(Arrangement::SpaceBetween)` (also `Start`, `Center`, `End`, `SpaceAround`, `SpaceEvenly`) and `.alignment(Align::..)`. A zstack takes `.alignment(Alignment::CENTER)` and similar.
+- **Sizing:** `.size(w, h)`, `.width`, `.height`, `.fill_max_width()`, `.fill_max_height()`, `.fill_max_size()`, and `.weight(w)` for a share of the leftover space in a stack (`spacer()` has weight 1).
+- **Placement:** `.align(Alignment::..)` inside the parent, and `.offset(x, y)`, which moves a view without changing its size.
+- **Drawing:** `.background(color)`, `.border(width, color)`, `.corner_radius(r)`.
+
+**Order matters, and reads outside-in like SwiftUI.** `.padding(8).background(c)` puts the background around the padding. `.background(c).padding(8)` leaves the padding transparent outside the background.
+
+### 6. Lists: `for_each`, `key` and `Vec` children
+
+Children of a stack can be a tuple, a `Vec`, `for_each` rows, or a mix inside one tuple. Three tools cover lists.
+
+**`for_each(items, key, row)`** builds one *component* per item. A row's body is skipped while its item stays equal, and its state follows its key:
+
+```rust
+#[component]
+fn tag_list(tags: Vec<String>) -> impl View {
+    vstack((
+        text("Tags"),
+        for_each(tags, |t| t.clone(), |t| {
+            let taps = state(0);                // belongs to this tag
+            button(format!("{t} {}", taps.get()), move || taps.update(|n| *n += 1))
+        }),
+    ))
+}
+```
+
+**`key(id, || ..)`** does the same for a plain loop. Inside it, `remember`, `state` and `spawn` attach to the key rather than to the call order:
+
+```rust
+vstack(
+    tags.get().into_iter()
+        .map(|t| key(t.clone(), move || {
+            let selected = state(false);        // follows `t` when the list reorders
+            button(t.clone(), move || selected.update(|s| *s = !*s))
+        }))
+        .collect::<Vec<_>>(),
+)
+```
+
+- A `Vec` of `key(..)` views is matched **by key**, so nodes move with their items.
+- A key that a run does not use is dropped at the end of that run: its values are dropped, its state freed and its tasks cancelled.
+- Keys must be unique. Debug builds panic on a duplicate.
+
+**A plain `Vec<V>`** is matched **by position**. That is fine for lists that only grow or shrink at the end.
+
+Use `for_each` when rows are worth skipping, and `key` when you build views inline.
+
+### 7. Scrolling
+
+Wrap content that may not fit in `scroll(..)`:
+
+```rust
+scroll(
+    vstack(rows).spacing(8.0).padding(16.0),
+)
+// sideways: scroll(row).axis(Axis::Horizontal)
+```
+
+- The viewport takes all the space it is given. Its content gets unbounded space along the scroll axis, so `fill_max_height()` inside a vertical scroll is a layout error, reported on stderr.
+- Drags past an 8 px touch slop scroll the innermost scroll container that can move that way, and cancel the tap. A fast release flings, and the fling slows down until it stops. The mouse wheel scrolls whatever is under the cursor.
+- Content outside the viewport is clipped and skipped when painting.
+
+For long lists, put a **lazy stack** in the scroll. It builds only the rows near the visible area:
+
+```rust
+scroll(
+    lazy_vstack(messages.get(), |m| m.id, message_row).spacing(8.0),
+)
+```
+
+- Rows are matched by key and skipped while their item is equal, as with `for_each`.
+- A row that scrolls a full viewport away is torn down and its state freed. It is built again, with fresh state, when it comes back, so keep lasting state in the items.
+- Rows not built yet count as the average size of the ones measured, so the scroll length settles as rows are seen.
+- `lazy_hstack` does the same sideways. `cargo run -p morpho-desktop --example lazy_list` scrolls 10,000 rows.
+
+### 8. Reading state cheaply: `derived` and `rx!`
+
+Two tools keep recomposition small.
+
+`derived(|| ..)` caches a computed value. Readers run again only when the result changes (`PartialEq`):
+
+```rust
+let count = state(0);
+let is_big = derived(move || count.get() >= 10);   // readers react only when this flips
+```
+
+`rx!` makes a **deferred read**. `text(..)` accepts a closure, and `rx!("..")` is shorthand for `move || format!(..)`. The closure runs as a tiny effect that updates that one text node, *without* running the component again:
+
+```rust
+text(rx!("Tapped {taps} times"))    // the component body does not re-run on each tap
+```
+
+### 9. Async work
+
+All UI state lives on the UI thread. Morpho brings work back to that thread for you.
+
+```rust
+#[component]
+fn search(query: String) -> impl View {
+    let results = state(Vec::<String>::new());
+    let progress = state(0u32);
+
+    vstack((
+        // Restarts whenever `query` changes; cancelled when the view goes away.
+        text(rx!("{} results", results.get().len())).task_id(query.clone(), {
+            let q = query.clone();
+            async move {
+                let found = compute(move || slow_search(&q)).await;  // your function, on another thread
+                results.set(found);                                  // back on the UI thread
+            }
+        }),
+        button("Import", move || {
+            let tx = progress.sender();                 // Send + Clone
+            std::thread::spawn(move || {
+                for p in 0..=100 { tx.set(p); }          // the latest value wins
+            });
+        }),
+    ))
+}
+```
+
+- `spawn(future)` runs a future on the UI executor. Called in a component body, the task belongs to that component and is cancelled when the component leaves.
+- `view.task(fut)` starts with the view and is cancelled when the view is torn down. `view.task_id(id, fut)` also restarts when `id` changes.
+- `compute(f)` runs `f` on another thread and resolves on the UI thread. `sleep(d)` waits.
+- `state.sender()` returns a `StateSender<T>` for plain threads. Its `set` and `update` are applied at the start of the next frame.
+
+### 10. Your own layout
+
+`flow` wraps children onto new lines, which is good for tags:
+
+```rust
+flow(chips).spacing(8.0).line_spacing(8.0).alignment(Align::Center)
+```
+
+When no built-in layout fits, write a `LayoutPolicy`. It measures each child once and places it:
+
+```rust
+#[derive(Clone, PartialEq)]
+struct Diagonal { step: f32 }
+
+impl LayoutPolicy for Diagonal {
+    fn layout(&self, children: &mut LayoutChildren, c: Constraints) -> Size {
+        let (mut x, mut y) = (0.0, 0.0);
+        for i in 0..children.len() {
+            let s = children.measure(i, c.loosen());
+            children.place(i, x, y);
+            x += self.step;
+            y += s.height;
+        }
+        Size::new(x, y)
+    }
+}
+
+layout((text("one"), text("two"), text("three")), Diagonal { step: 24.0 })
+```
+
+The node is laid out again when the policy changes (`PartialEq`) or when a child's size may have changed. Otherwise the cached result is used.
+
+### 11. On a phone
+
+Android, on Windows, macOS or Linux, needs the Android SDK and NDK, a JDK 17+, `cargo install cargo-ndk` and the Android Rust targets:
+
+```bash
+cargo xtask android run            # builds, installs and launches on the connected phone
+```
+
+Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your library, as the sample does. The first run installs the app. Later runs, when only Rust changed, push the new library and restart the app in about 3 seconds. The Rust iOS host is the next milestone. `cargo xtask ios run` currently shows the M0 scene on the simulator.
+
+---
+
+## Reference
+
+### Views
+
+| View | Notes |
+|---|---|
+| `text(value)` | `value` is a `&str` / `String`, a `State`, a `Derived`, or a closure (`rx!`). `.font_size`, `.bold`, `.color`, `.text_align` |
+| `button(label, on_tap)` | Filled, rounded. `.background(color)` replaces its fill, `.color(c)` sets the label colour, `.corner_radius(r)` |
+| `image(ImageData)` | `ImageData::png(bytes)`. Aspect-fit and centred. Decoded once and cached by the renderer |
+| `spacer()` | Weight 1 by default |
+| `vstack` / `hstack` | `.spacing`, `.arrangement`, `.alignment` |
+| `zstack` | `.alignment(Alignment)`. Children can override it with `.align(..)` |
+| `scroll(content)` | `.axis(Axis::Horizontal)` for sideways |
+| `for_each(items, key, row)` | Rows are components. Items `Clone + PartialEq`, keys `Eq + Hash + Clone` |
+| `lazy_vstack` / `lazy_hstack(items, key, row)` | Like `for_each`, but builds only the rows near the visible area. `.spacing` |
+| `key(id, \|\| view)` | Returns `Keyed`. A `Vec<Keyed>` is matched by key |
+| `flow(children)` | `.spacing`, `.line_spacing`, `.alignment` |
+| `layout(children, policy)` | Any `LayoutPolicy + Clone + PartialEq` |
+| `Option<V>` | `cond.then(\|\| view)` shows or hides a branch |
+
+### State and runtime
+
+| Function | What it does |
+|---|---|
+| `state(init)` | A `State<T>` owned by the running component |
+| `remember(\|\| v)` | Keeps `v` across runs, by call order (or by key inside `key`) |
+| `derived(\|\| ..)` | A cached `Derived<T>`. Readers re-run only when it changes |
+| `rx!("..{x}..")` | A deferred `format!` for `text` |
+| `key(id, \|\| ..)` | Groups remembered values under `id` |
+| `spawn(fut)` → `Task` | `Task::cancel`, `Task::is_finished` |
+| `compute(f)`, `sleep(d)` | Futures for other-thread work and timers |
+| `State::sender()` | A `StateSender<T>` for other threads |
+| `env::safe_area()` | System bar and cutout insets, reactive |
+
+### Rules worth remembering
+
+1. `remember` and `state` are identified by call order. Inside loops whose items change, use `key` or `for_each`.
+2. A child is measured once per layout pass. Custom policies must not measure a child twice (debug builds panic).
+3. State belongs to the component that created it. Reading a `State` after its component left the tree panics.
+4. UI state is touched only on the UI thread. Use `compute`, `spawn` or `StateSender` to come back to it.
+5. A tuple holds up to 10 children. Nest tuples for more; they flatten into the same stack.
+6. `fill_max_*` needs bounded space. It does nothing along a scroll axis, and an error is reported.
+
+---
+
+## How it works
+
+### The crates
+
+| Crate | Role |
+|---|---|
+| `morpho-core` | Runtime, views, control tree, layout, paint into a display list, input and gestures. No Skia or platform code (CI checks this) |
+| `morpho-macros` | `#[component]` |
+| `morpho-skia` | Replays display lists with Skia, and lays out text with Skia paragraphs |
+| `morpho-android` | JNI side of the thin Kotlin host: surface, Choreographer frames, touches, insets, the wake pipe |
+| `morpho-desktop` | A winit window for previews and tests |
+| `morpho-ios` | M0 iOS scene and the main-queue wake hook |
+| `xtask` | `cargo xtask android/ios build/run/release` |
+
+### One frame
+
+Hosts call `App::frame()` when something asked for a frame: a state change, a touch, a resize or a woken task. A frame runs these steps:
+
+1. **Async:** apply values sent from other threads, poll woken tasks, and recompose. This is repeated up to 4 rounds, so a task started by a view that just appeared still runs this frame.
+2. **Recompose:** run every invalid scope once, parents first. `derived` values settle before the ordinary scopes.
+3. **Rebuild:** each re-run component returns new views. `View::rebuild(prev)` compares them with the previous ones and changes only the affected nodes in the control tree.
+4. **Layout:** constraints go down and sizes come up. Nodes that did not change and got the same constraints are reused. Nodes whose content was measured with tight constraints are relayout boundaries.
+5. **Lazy rows:** lazy stacks build the rows that are now visible and drop the ones a viewport away. Layout runs again, up to 4 rounds, because new rows' sizes can move others.
+6. **Paint:** the tree becomes a `DisplayList` of commands in logical pixels, clipped and culled inside scroll viewports. Edges are then snapped to device pixels.
+7. **Render:** Skia draws the list at the host's scale straight into the window buffer.
+
+If nothing changed, no frame runs at all.
+
+### The reactive runtime
+
+- **Slots and scopes.** State lives in a thread-local arena of slots. A *scope* is a body that ran. It records which slots it read, and when one of them is set, the scope is marked invalid and a frame is requested.
+- **Owners.** A scope owns the state it created, the values it remembered, its keyed groups and the tasks it spawned. When the scope is dropped (its component left the tree), all of them are freed. Values are dropped outside the runtime borrow, so their destructors may use the runtime.
+- **Keyed groups.** Inside `key`, `remember` uses the group's own cursor and memo instead of the scope's. Groups that a run did not visit are released at the end of that run.
+- **The executor.** A task is a pinned future in a slab, with a generation counter. Wakers push `(index, generation)` onto a mutex-protected ready list and call the host's wake hook. On Android that hook writes to a pipe on the main looper. On the desktop it is an event-loop proxy, and on iOS `dispatch_async` on the main queue. Cancelled tasks bump their generation, so late wakes do nothing.
+
+### Views and the control tree
+
+- A `View` has `build` (create nodes), `rebuild(prev)` (diff against the last value), `teardown` and `node`.
+- **Components** are views that own a scope. Their props decide whether the body runs.
+- **Children** are a `ViewSeq`. Tuples flatten, `for_each` and `Vec<Keyed>` match by key, and `Vec<V>` matches by position. After a rebuild, the stack takes the new node list and the tree reorders its children.
+- The **control tree** is an arena of nodes (`Kind`: stacks, leaves, scroll, custom) with modifiers, cached layout and layer boxes. The paint pass uses those boxes to draw each background or border on exactly the box it wraps.
+
+### Input
+
+- `App` hit-tests a tap on the deepest control under the pointer, and fires it when the pointer goes down and up on the same control.
+- Drags past the touch slop go to the innermost scroll container that can move along the drag. Velocity over the last 100 ms starts an exponential fling (time constant 0.325 s).
+
+---
+
+## Limits today
+
+- Rendering is CPU Skia. Metal and GL backends come later, and size and memory budgets are not measured yet.
+- There is no text input or keyboard yet (M2), no navigation, and no theming (dark mode keeps a light app).
+- The iOS host still shows the M0 scene. The Rust `objc2` host is next.
+- `compute` and `sleep` use a thread per call until there is a worker pool and a timer.
+- Custom layout policies do not read parent data (`weight`, `align`) yet.
+- `for_each` and `Vec` children build every row; use a lazy stack for long lists. Lazy rows lose their state when they scroll far away.

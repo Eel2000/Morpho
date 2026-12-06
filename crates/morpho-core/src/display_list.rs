@@ -65,4 +65,28 @@ impl DisplayList {
     pub fn is_empty(&self) -> bool {
         self.cmds.is_empty()
     }
+
+    /// Moves every edge to the nearest device pixel (`scale` device pixels
+    /// per logical pixel), so fills, borders and clips are crisp and
+    /// neighbours neither overlap nor leave a hairline gap. Text keeps its
+    /// width (a narrower box could wrap a line); only its origin moves.
+    pub fn snap_to_pixels(&mut self, scale: f32) {
+        if !(scale > 0.0 && scale.is_finite()) {
+            return;
+        }
+        for cmd in &mut self.cmds {
+            match cmd {
+                DrawCmd::FillRect { rect, .. }
+                | DrawCmd::FillRoundRect { rect, .. }
+                | DrawCmd::StrokeRoundRect { rect, .. }
+                | DrawCmd::Image { rect, .. }
+                | DrawCmd::PushClip { rect } => *rect = rect.snapped(scale),
+                DrawCmd::Text { rect, .. } => {
+                    let s = rect.snapped(scale);
+                    (rect.x, rect.y) = (s.x, s.y);
+                }
+                DrawCmd::Clear(_) | DrawCmd::PopClip => {}
+            }
+        }
+    }
 }

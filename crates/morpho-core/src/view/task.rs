@@ -38,6 +38,28 @@ pub trait TaskExt: View + Sized {
             future: RefCell::new(Some(Box::pin(future))),
         }
     }
+
+    /// Like [`task`](TaskExt::task), restarted when `id` changes: the
+    /// running task is cancelled and the future from this pass starts
+    /// (Compose's `LaunchedEffect(key)`, SwiftUI's `.task(id:)`):
+    ///
+    /// ```ignore
+    /// text(results).task_id(query.get(), async move {
+    ///     let found = compute(move || search(&q)).await;
+    ///     results.set(found);
+    /// })
+    /// ```
+    fn task_id<I: PartialEq + 'static>(
+        self,
+        id: I,
+        future: impl Future<Output = ()> + 'static,
+    ) -> WithTaskId<Self, I> {
+        WithTaskId {
+            view: self,
+            id,
+            future: RefCell::new(Some(Box::pin(future))),
+        }
+    }
 }
 
 impl<V: View> TaskExt for V {}
@@ -53,6 +75,45 @@ impl<V: View> View for WithTask<V> {
 
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx) {
         self.view.rebuild(&prev.view, &mut state.0, cx);
+    }
+
+    fn teardown(&self, state: Self::State, cx: &mut Cx) {
+        if let Some(task) = state.1 {
+            task.cancel();
+        }
+        self.view.teardown(state.0, cx);
+    }
+
+    fn node(state: &Self::State) -> NodeId {
+        V::node(&state.0)
+    }
+}
+
+/// A view with a task that restarts when its id changes. See
+/// [`TaskExt::task_id`].
+pub struct WithTaskId<V, I> {
+    view: V,
+    id: I,
+    future: RefCell<Option<Pin<Box<dyn Future<Output = ()>>>>>,
+}
+
+impl<V: View, I: PartialEq + 'static> View for WithTaskId<V, I> {
+    type State = (V::State, Option<Task>);
+
+    fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
+        let (id, state) = self.view.build(cx);
+        let task = self.future.borrow_mut().take().map(spawn_unowned);
+        (id, (state, task))
+    }
+
+    fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx) {
+        self.view.rebuild(&prev.view, &mut state.0, cx);
+        if self.id != prev.id {
+            if let Some(task) = state.1.take() {
+                task.cancel();
+            }
+            state.1 = self.future.borrow_mut().take().map(spawn_unowned);
+        }
     }
 
     fn teardown(&self, state: Self::State, cx: &mut Cx) {

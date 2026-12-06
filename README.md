@@ -8,44 +8,75 @@
 
 Morpho is a mobile-first, cross-platform UI framework for Rust. You write your interface once as plain Rust functions. Morpho draws it on Android and iOS with Skia, using Material on Android and Cupertino on iOS.
 
-> **Status: design phase.** There is no code yet. The design documents in [`docs/`](docs) are the plan the implementation will follow, and they are open for feedback.
+> **Status: early, working core (milestone M1).** The reactive runtime, layout, the basic views, scrolling, lists and async work run on Android phones and in a desktop window. Text input, navigation and the Rust iOS host are next. It is not ready for production apps yet.
 
 ```rust
+use morpho_core::prelude::*;
+
 #[component]
 fn counter() -> impl View {
     let count = state(0);
 
     vstack((
-        text(format!("Taps: {}", count.get())),
-        button("Tap", move || count.inc()),
+        text(rx!("Taps: {count}")),
+        button("Tap", move || count.update(|c| *c += 1)),
         (count.get() >= 10).then(|| text("Ten taps!")),
     ))
-    .padding(16)
+    .spacing(12.0)
+    .padding(16.0)
 }
 ```
+
+**New here? Start with the [Morpho guide](docs/guide.md).** Its Learning section walks from a first view to lists, scrolling, async work and custom layouts, and its reference explains how each part works inside.
 
 ## Why Morpho
 
 - **Declarative UI in plain Rust.** Components are ordinary functions. State, `if`, `match` and iterators work the way you already know.
 - **Smart recomposition.** When state changes, only the components that read it run again. Components with equal parameters are skipped, and only changed properties reach the screen.
 - **A familiar vocabulary.** SwiftUI names (`VStack`, `HStack`, `ZStack`, `Text`, `Button`) and chained modifiers (`.padding(16).background(..).corner_radius(12)`).
-- **Predictable layout.** Constraints go down, sizes come up, and each child is measured once, as in Jetpack Compose.
+- **Predictable layout.** Constraints go down, sizes come up, and each child is measured once, as in Jetpack Compose. Write your own layouts with a `LayoutPolicy`.
+- **Async built in.** `spawn`, `.task(..)`, `compute(..)` and `StateSender` bring work from any thread back to the UI thread safely.
 - **Text and keyboard input done properly.** Text rendering, editing and IME support are the main focus of V1, including languages such as Japanese.
 - **Right look on each platform.** Material on Android and Cupertino on iOS are chosen automatically.
 - **Made to grow.** V1 renders everything with Skia. The design already leaves room for real native controls later, through MAUI-style handlers and property mappers, without changing app code.
 - **Small and fast by design.** Size and memory budgets are part of the plan and are checked in CI.
 
-## Planned architecture
+## What works today
 
-| Crate | Role |
+| Area | Available now |
 |---|---|
-| `morpho-core` | Reactive runtime, control tree, layout, editing model. Compiles without Skia or any platform crate |
-| `morpho-skia` | Skia painting, text layout, Material and Cupertino styles |
-| `morpho-android` / `morpho-ios` | Platform hosts: lifecycle, surfaces, input, IME |
-| `morpho-desktop` | Preview and test host for Windows and macOS |
-| `morpho-ui` | The umbrella crate you depend on: `use morpho::prelude::*` |
-| `morpho-http`, `morpho-sqlite` | Optional networking and local storage |
-| `morpho-cli` | `morpho new / run / build / preview` |
+| Views | `text`, `button`, `image`, `spacer`, `vstack` / `hstack` / `zstack`, `scroll`, `for_each`, `lazy_vstack` / `lazy_hstack`, `flow`, `layout(children, policy)` |
+| Modifiers | padding, size, `fill_max_*`, offset, weight, align, background, border, corner radius, safe area |
+| State | `state`, `remember`, `derived`, `rx!`, `key(id, \|\| ..)`; state is freed with its component |
+| Components | `#[component]` functions whose body is skipped when their parameters are equal |
+| Async | `spawn`, `.task`, `.task_id`, `compute`, `sleep`, `StateSender` |
+| Input | Taps; drag, fling and mouse-wheel scrolling |
+| Platforms | Android (tested on Samsung Galaxy A15 and Note20), desktop preview window, iOS M0 scene |
+
+Next: the Rust iOS host, text input and the keyboard. [docs/progress.md](docs/progress.md) tracks every step.
+
+## Architecture
+
+| Crate | Role | State |
+|---|---|---|
+| `morpho-core` | Reactive runtime, views, control tree, layout, gestures. Compiles without Skia or any platform crate | Working |
+| `morpho-macros` | `#[component]` | Working |
+| `morpho-skia` | Skia painting and text layout | CPU raster |
+| `morpho-android` | Thin Kotlin host plus JNI: surface, frames, touches, insets | Working |
+| `morpho-desktop` | Preview and test host for Windows and macOS | Preview |
+| `morpho-ios` | iOS host | M0 scene; Rust host next |
+| `xtask` | `cargo xtask android/ios build/run/release` | Working |
+| `morpho-ui`, `morpho-http`, `morpho-sqlite`, `morpho-cli` | Umbrella crate, networking, storage, CLI | Planned |
+
+## Examples
+
+| Command | Shows |
+|---|---|
+| `cargo run -p counter` | The MAUI-style sample: image, text, a counting button, scrolling |
+| `cargo run -p morpho-desktop --example tasks` | A `.task` clock, `compute` on another thread, a thread reporting progress |
+| `cargo run -p morpho-desktop --example lazy_list` | 10,000 rows in a lazy stack, built only while near the screen |
+| `cargo run -p morpho-desktop --example flow` | Wrapping chips with `flow`, each keeping its selection with `key` |
+| `cargo xtask android run` | The sample on a connected Android phone |
 
 ## Try it on a phone
 
@@ -57,9 +88,11 @@ The sample app, laid out like the default .NET MAUI app page, is in [examples/co
 
 ### Desktop (planned, upcoming)
 
-Desktop support is planned and has not shipped yet. Today the desktop window is a preview host for development. The sample runs there unchanged, laid out like the default .NET MAUI app page:
+Desktop support is planned and has not shipped yet. Today the desktop window is a preview host for development. The sample runs there unchanged, laid out like the default .NET MAUI app page. The `flow` example shows wrapping chips:
 
-<img src="docs/demo/images/desktop-windows-sample.png" width="640" alt="The Morpho sample in a Windows desktop window: a Home title, the Morpho gear logo, Hello, World!, Welcome to Morpho, and a full-width purple Click me button">
+| Sample | `flow` example |
+|---|---|
+| <img src="docs/demo/images/desktop-windows-sample.png" width="400" alt="The Morpho sample in a Windows desktop window: a Home title, the Morpho gear logo, Hello, World!, Welcome to Morpho, and a full-width purple Click me button"> | <img src="docs/demo/images/desktop-flow-sample.png" width="400" alt="The flow example: chips named Rust, Android, iOS, Desktop, Skia, Layout, State, Async and Keys wrapping over three lines, Rust selected, with Add and Remove buttons"> |
 
 `run` builds the app, starts an emulator or simulator if none is running, installs the app and launches it. `build` only builds it. Both work from Windows, macOS or Linux (iOS needs a Mac).
 
@@ -91,22 +124,24 @@ A thin Swift host (a `UIView` and an app delegate, shipped inside the `morpho-io
 
 ## Roadmap
 
-| Milestone | Goal |
-|---|---|
-| **M0** Surfaces | A Skia surface and frame loop on Android and desktop |
-| **M1** Core | Reactive runtime, layout, basic controls, touch. The counter example runs on Android |
-| **M1i** iOS surfaces | The same on the iOS simulator |
-| **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS |
-| **M2.5** Seam spike | Prove native controls can plug in without changing app code |
-| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite |
-| **M4** Polish | Material and Cupertino styling, CLI, experimental release |
+| Milestone | Goal | Status |
+|---|---|---|
+| **M0** Surfaces | A Skia surface and frame loop on Android and desktop | Done |
+| **M1** Core | Reactive runtime, layout, basic controls, touch. The counter example runs on Android | Mostly done |
+| **M1i** iOS surfaces | The same on the iOS simulator | M0 scene runs; Rust host next |
+| **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS | Planned |
+| **M2.5** Seam spike | Prove native controls can plug in without changing app code | Planned |
+| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Lazy lists and async tasks done |
+| **M4** Polish | Material and Cupertino styling, CLI, experimental release | Planned |
 
 Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 
-## Design documents
+## Documentation
 
 | Document | What it covers |
 |---|---|
+| [docs/guide.md](docs/guide.md) | **Start here.** Learning Morpho step by step, a reference of what is built, and how it works inside |
+| [docs/progress.md](docs/progress.md) | Build progress, pull requests, what is next, known gaps |
 | [docs/dsl.md](docs/dsl.md) | The public API: components, state, modifiers, layout, async |
 | [docs/architecture.md](docs/architecture.md) | Crates, recomposition runtime, handlers, layout, rendering, threading |
 | [docs/hosts.md](docs/hosts.md) | Android, iOS and desktop hosts: startup, surfaces, lifecycle, insets |
@@ -116,8 +151,8 @@ Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 
 ## Contributing
 
-Morpho is at the stage where feedback on the design matters most. If something in the API or architecture looks wrong, open an issue.
+Feedback on the API and the design is the most useful contribution right now: open an issue if something looks wrong. For code, keep one feature per branch with tests, and keep `morpho-core` free of Skia and platform crates. `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` must pass.
 
 ## License
 
-The Morpho core is released under the [MIT License](LICENSE). Paid developer tools and support are planned separately (see [docs/dsl.md](docs/dsl.md) Â§18).
+The Morpho core is released under the [MIT License](LICENSE). Paid developer tools and support are planned separately (see [docs/dsl.md](docs/dsl.md) §18).

@@ -29,16 +29,16 @@ pub mod prelude {
     pub use crate::app::App;
     pub use crate::env::safe_area;
     pub use crate::image::ImageData;
-    pub use crate::layout::{Align, Alignment, Arrangement, Insets};
+    pub use crate::layout::{Align, Alignment, Arrangement, Constraints, Insets};
     pub use crate::runtime::{
-        compute, derived, remember, sleep, spawn, state, Derived, State, StateSender, Task,
+        compute, derived, key, remember, sleep, spawn, state, Derived, State, StateSender, Task,
     };
     pub use crate::rx;
     pub use crate::text::{TextAlign, TextStyle};
-    pub use crate::tree::Axis;
+    pub use crate::tree::{Axis, Flow, LayoutChildren, LayoutPolicy};
     pub use crate::view::{
-        button, component, for_each, hstack, image, lazy_hstack, lazy_vstack, scroll, spacer, text,
-        vstack, zstack, TaskExt, View, ViewExt,
+        button, component, flow, for_each, hstack, image, layout, lazy_hstack, lazy_vstack, scroll,
+        spacer, text, vstack, zstack, TaskExt, View, ViewExt,
     };
     pub use crate::{Color, Size};
 }

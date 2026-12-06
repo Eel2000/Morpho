@@ -236,6 +236,7 @@ pub mod host {
         let buf = unsafe { std::slice::from_raw_parts_mut(pixels, row_bytes * height as usize) };
         with_host(|h| {
             h.dirty = false;
+            h.ui.set_scale(h.scale);
             let list = h.ui.frame();
             h.renderer.render_into(
                 &list,

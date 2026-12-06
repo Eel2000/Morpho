@@ -21,6 +21,15 @@ pub struct Rect {
 }
 
 impl Rect {
+    /// The rectangle with its edges moved to the nearest device pixel, for
+    /// `scale` device pixels per logical pixel.
+    pub fn snapped(&self, scale: f32) -> Rect {
+        let snap = |v: f32| (v * scale).round() / scale;
+        let (x0, y0) = (snap(self.x), snap(self.y));
+        let (x1, y1) = (snap(self.x + self.width), snap(self.y + self.height));
+        Rect::new(x0, y0, x1 - x0, y1 - y0)
+    }
+
     pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             x,

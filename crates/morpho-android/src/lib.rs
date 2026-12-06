@@ -216,6 +216,7 @@ mod host {
         let scale = host.scale;
         host.ui
             .resize(Size::new(w as f32 / scale, h as f32 / scale));
+        host.ui.set_scale(scale);
         let [left, top, right, bottom] = host.insets.map(|px| px as f32 / scale);
         host.ui.set_safe_area(Insets::new(left, top, right, bottom));
         let list = host.ui.frame();
