@@ -265,6 +265,7 @@ impl View for Text {
 pub struct Button {
     label: String,
     color: Color,
+    label_color: Color,
     radius: f32,
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
 }
@@ -277,6 +278,7 @@ pub fn button(label: impl Into<String>, on_tap: impl FnMut() + 'static) -> Butto
     Button {
         label: label.into(),
         color: Color::PRIMARY,
+        label_color: Color::WHITE,
         radius: 20.0,
         on_tap: RefCell::new(Some(Box::new(on_tap))),
     }
@@ -296,6 +298,19 @@ impl Button {
     pub fn background(mut self, color: Color) -> Self {
         self.color = color;
         self
+    }
+
+    /// The label colour (white by default).
+    pub fn color(mut self, color: Color) -> Self {
+        self.label_color = color;
+        self
+    }
+
+    fn label_style(&self) -> TextStyle {
+        TextStyle {
+            color: self.label_color,
+            ..BUTTON_LABEL
+        }
     }
 
     /// Corner radius (20, a pill, by default).
@@ -324,7 +339,7 @@ impl View for Button {
     type State = NodeId;
 
     fn build(&self, cx: &mut Cx) -> (NodeId, NodeId) {
-        let id = insert_text(cx, &self.label, BUTTON_LABEL);
+        let id = insert_text(cx, &self.label, self.label_style());
         cx.tree.set_modifiers(id, self.modifiers());
         cx.taps
             .insert(id, Rc::new(RefCell::new(self.take_callback())));
@@ -332,8 +347,8 @@ impl View for Button {
     }
 
     fn rebuild(&self, prev: &Self, id: &mut NodeId, cx: &mut Cx) {
-        if self.label != prev.label {
-            set_text(cx, *id, &self.label, BUTTON_LABEL);
+        if self.label != prev.label || self.label_color != prev.label_color {
+            set_text(cx, *id, &self.label, self.label_style());
         }
         if self.color != prev.color || self.radius != prev.radius {
             cx.tree.set_modifiers(*id, self.modifiers());
