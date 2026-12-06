@@ -6,7 +6,14 @@ license.workspace = true
 repository.workspace = true
 
 # The host (and its dependencies) exists only on iOS, so other targets build
-# an empty crate. The Swift half lives in `ios/`.
+# an empty crate. `ios/` holds the Swift app template that calls
+# `morpho_start`.
 [target.'cfg(target_os = "ios")'.dependencies]
 morpho-core = { path = "../morpho-core" }
 morpho-skia = { path = "../morpho-skia" }
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-core-foundation = "0.3"
+objc2-ui-kit = "0.3"
+objc2-quartz-core = "0.3"
+objc2-metal = "0.3"

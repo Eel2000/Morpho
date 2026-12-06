@@ -1,8 +1,9 @@
 //! `cargo xtask ios build|run`: iOS simulator apps without an Xcode project.
 //!
 //! The app crate is built as a static library (`cargo rustc --crate-type
-//! staticlib`) and linked by swiftc with the Swift host in
-//! `crates/morpho-ios/ios`. Its asset catalog (app icon, launch screen) is
+//! staticlib`) and linked by swiftc with the Swift template in
+//! `crates/morpho-ios/ios` (an app and a scene delegate that call
+//! `morpho_start`; the host itself is Rust). Its asset catalog (app icon, launch screen) is
 //! compiled with actool, and the bundle `target/ios/<app>/<app>.app` is
 //! ad-hoc signed for the simulator.
 //!
@@ -16,8 +17,10 @@ use std::path::{Path, PathBuf};
 use crate::bail;
 use crate::util::{capture, cargo, cmd, exec, parse_flags, root, Result};
 
-const FRAMEWORKS: [&str; 7] = [
+const FRAMEWORKS: [&str; 9] = [
     "UIKit",
+    "Metal",
+    "QuartzCore",
     "CoreGraphics",
     "CoreText",
     "CoreFoundation",
