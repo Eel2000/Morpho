@@ -5,6 +5,9 @@
 //! cargo run -p morpho-skia --example render_logo -- examples/counter/assets/logo.png 555
 //! ```
 //!
+//! A third argument, `icon`, draws an app icon instead: the logo at 70% on an
+//! opaque white square, as iOS icons must be opaque.
+//!
 //! The shapes are copied from assets/logo.svg; keep them in step.
 
 use skia_safe::gradient::{shaders, Colors, Gradient, Interpolation};
@@ -49,11 +52,19 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let out = args.next().unwrap_or_else(|| "logo.png".into());
     let size: i32 = args.next().and_then(|s| s.parse().ok()).unwrap_or(512);
+    let icon = args.next().as_deref() == Some("icon");
 
     let mut surface = surfaces::raster_n32_premul((size, size)).expect("a raster surface");
     let canvas = surface.canvas();
-    canvas.clear(Color::TRANSPARENT);
-    canvas.scale((size as f32 / 64.0, size as f32 / 64.0));
+    if icon {
+        canvas.clear(Color::WHITE);
+        let inset = size as f32 * 0.15;
+        canvas.translate((inset, inset));
+        canvas.scale((size as f32 * 0.7 / 64.0, size as f32 * 0.7 / 64.0));
+    } else {
+        canvas.clear(Color::TRANSPARENT);
+        canvas.scale((size as f32 / 64.0, size as f32 / 64.0));
+    }
 
     let mut gear = parse_path::from_svg(GEAR).expect("gear path");
     gear.set_fill_type(PathFillType::EvenOdd);

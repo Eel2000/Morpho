@@ -1,4 +1,4 @@
-﻿<p align="center">
+<p align="center">
   <img src="assets/logo-wordmark.svg" alt="Morpho" width="320">
 </p>
 
@@ -82,9 +82,9 @@ Next: the Rust iOS host, text input and the keyboard. [docs/progress.md](docs/pr
 
 The sample app, laid out like the default .NET MAUI app page, is in [examples/counter](examples/counter/src/lib.rs). The same source runs on Android and in a desktop window (`cargo run -p counter`).
 
-| Sample on an Android phone | M0 on the iOS simulator | M0 on the Android emulator |
+| Sample on an Android phone | Sample on the iOS simulator | M0 on the Android emulator |
 |---|---|---|
-| <img src="docs/demo/images/android-maui-style-sample.png" width="240" alt="The Morpho sample on a Samsung Galaxy Note20: a Home title, the Morpho gear logo, Hello, World!, Welcome to Morpho, and a purple Click me button"> | <img src="docs/demo/images/ios-m0-simulator.png" width="240" alt="Morpho M0 demo on the iOS simulator"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
+| <img src="docs/demo/images/android-maui-style-sample.png" width="240" alt="The Morpho sample on a Samsung Galaxy Note20: a Home title, the Morpho gear logo, Hello, World!, Welcome to Morpho, and a purple Click me button"> | <img src="docs/demo/images/ios-maui-style-sample.png" width="240" alt="The Morpho sample on the iPhone 16 Pro simulator after three taps: Home title, gear logo, Hello, World!, Welcome to Morpho, and a purple Clicked 3 times button"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
 
 ### Desktop (planned, upcoming)
 
@@ -114,7 +114,11 @@ Release builds and Android Studio use the app's Gradle project ([examples/counte
 ```bash
 cargo xtask ios run                      # booted simulator, or the newest iPhone
 cargo xtask ios run --device "iPhone 16 Pro"
+cargo xtask ios run --release            # optimized build
+cargo xtask ios build --app counter
 ```
+
+A thin Swift host (a `UIView` and an app delegate, shipped inside the `morpho-ios` crate) hands the size, safe area, touches and lifecycle to Rust and shows the frames it draws. No Xcode project: cargo builds the app as a static library, swiftc links it with the host, actool compiles the icon and launch screen, and the simulator app is ad-hoc signed. An app can bring its own `Info.plist` and `Assets.xcassets` in `examples/<app>/ios/`.
 
 `cargo xtask help` lists every option.
 

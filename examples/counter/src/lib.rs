@@ -61,9 +61,11 @@ fn title_bar(title: String) -> impl View {
         .fill_max_width()
 }
 
-// The Android entry point. Desktop uses src/main.rs.
+// The Android and iOS entry points. Desktop uses src/main.rs.
 #[cfg(target_os = "android")]
 morpho_android::main!(counter);
+#[cfg(target_os = "ios")]
+morpho_ios::main!(counter);
 
 #[cfg(test)]
 mod tests {
