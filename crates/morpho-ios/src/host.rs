@@ -1,0 +1,241 @@
+//! The running app and what the UIKit classes in [`crate::view`] call.
+//! Everything happens on the main thread.
+
+use crate::gpu::Gpu;
+use crate::view::{MorphoSceneObserver, MorphoView, MorphoViewController};
+use crate::PROTOCOL_VERSION;
+use morpho_core::app::App;
+use morpho_core::layout::Insets;
+use morpho_core::view::View;
+use morpho_core::Size;
+use morpho_skia::{PixelFormat, Renderer};
+use objc2::rc::Retained;
+use objc2::MainThreadMarker;
+use objc2_core_foundation::CGRect;
+use objc2_foundation::NSString;
+use objc2_quartz_core::CAMetalLayer;
+use objc2_ui_kit::{UIScreen, UIWindow, UIWindowScene};
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::sync::Once;
+
+/// Application states passed to [`lifecycle`].
+pub mod lifecycle {
+    /// Active and in front: draw.
+    pub const ACTIVE: i32 = 0;
+    /// Visible but not taking input (Control Center, an alert, the app switcher).
+    pub const INACTIVE: i32 = 1;
+    /// Not visible: no frames until the app is active again.
+    pub const BACKGROUND: i32 = 2;
+}
+
+struct Host {
+    ui: App,
+    renderer: Renderer,
+    gpu: Option<Gpu>,
+    /// Pixels per point (`UIScreen.scale`).
+    scale: f32,
+    /// Redraw even if the app has nothing to recompose (new size, resume…).
+    dirty: bool,
+}
+
+/// UIKit objects the app keeps for its lifetime.
+struct Ui {
+    _window: Retained<UIWindow>,
+    _observer: Retained<MorphoSceneObserver>,
+}
+
+// The view and the background flag live outside HOST because state changes
+// request frames while the host is borrowed (a tap handler runs inside
+// `pointer_up`).
+thread_local! {
+    static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
+    static VIEW: RefCell<Option<Retained<MorphoView>>> = const { RefCell::new(None) };
+    static IN_BACKGROUND: Cell<bool> = const { Cell::new(false) };
+    static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
+}
+
+fn with_host<R>(f: impl FnOnce(&mut Host) -> R) -> Option<R> {
+    HOST.with_borrow_mut(|h| h.as_mut().map(f))
+}
+
+/// Restarts the view's display link, unless the app is in the background.
+fn request_frame() {
+    if IN_BACKGROUND.get() {
+        return;
+    }
+    VIEW.with_borrow(|v| {
+        if let Some(v) = v {
+            v.wake();
+        }
+    });
+}
+
+/// Marks the host for a redraw and schedules a frame.
+fn invalidate() {
+    with_host(|h| h.dirty = true);
+    request_frame();
+}
+
+/// `morpho_start`: builds the app, its window and view controller in
+/// `window_scene`. Returns [`PROTOCOL_VERSION`] for the Swift side to check.
+///
+/// # Safety
+/// `window_scene` must be a `UIWindowScene`; call on the main thread.
+pub unsafe fn start<V: View>(window_scene: *mut c_void, root: impl FnOnce() -> V) -> i32 {
+    install_panic_hook();
+    let mtm = MainThreadMarker::new().expect("morpho_start must be called on the main thread");
+    // SAFETY: the caller passes a UIWindowScene, alive during this call.
+    let scene = unsafe { &*window_scene.cast::<UIWindowScene>() };
+
+    let renderer = Renderer::new();
+    let ui = App::new(root(), renderer.text());
+    ui.on_frame_request(request_frame);
+    crate::wake::install_wake_hook(request_frame);
+    HOST.set(Some(Host {
+        ui,
+        renderer,
+        gpu: Gpu::new(),
+        scale: 1.0,
+        dirty: true,
+    }));
+
+    let window = UIWindow::initWithWindowScene(mtm.alloc(), scene);
+    let controller = MorphoViewController::new(mtm);
+    window.setRootViewController(Some(&controller));
+    window.makeKeyAndVisible();
+    UI.set(Some(Ui {
+        _window: window,
+        _observer: MorphoSceneObserver::register(mtm),
+    }));
+    request_frame();
+    PROTOCOL_VERSION
+}
+
+pub(crate) fn screen_bounds(mtm: MainThreadMarker) -> CGRect {
+    #[allow(deprecated)]
+    UIScreen::mainScreen(mtm).bounds()
+}
+
+pub(crate) fn set_view(view: Retained<MorphoView>) {
+    VIEW.set(Some(view));
+    invalidate();
+}
+
+pub(crate) fn configure_layer(layer: &CAMetalLayer) {
+    with_host(|h| {
+        if let Some(gpu) = &h.gpu {
+            gpu.configure(layer);
+        }
+    });
+}
+
+/// The view's size in points and the screen scale.
+pub(crate) fn resize(width: f32, height: f32, scale: f32) {
+    with_host(|h| {
+        h.scale = scale.max(0.1);
+        h.ui.resize(Size::new(width, height));
+    });
+    invalidate();
+}
+
+/// Status bar, home indicator and cutouts, in points.
+pub(crate) fn safe_area(left: f32, top: f32, right: f32, bottom: f32) {
+    with_host(|h| h.ui.set_safe_area(Insets::new(left, top, right, bottom)));
+    invalidate();
+}
+
+/// One finger, in points.
+pub(crate) fn touch(phase: i32, x: f32, y: f32) {
+    use crate::view::phase;
+    with_host(|h| match phase {
+        phase::DOWN => h.ui.pointer_down(x, y),
+        phase::MOVE => h.ui.pointer_move(x, y),
+        phase::UP => h.ui.pointer_up(x, y),
+        _ => h.ui.pointer_cancel(),
+    });
+    if needs_frame() {
+        request_frame();
+    }
+}
+
+pub(crate) fn cancel_touch() {
+    let view = VIEW.with_borrow(|v| v.clone());
+    if let Some(v) = view {
+        v.cancel_touch();
+    }
+}
+
+/// See [`lifecycle`]. Nothing is drawn in the background; becoming active
+/// redraws.
+pub(crate) fn lifecycle(state: i32) {
+    IN_BACKGROUND.set(state == lifecycle::BACKGROUND);
+    match state {
+        lifecycle::ACTIVE => invalidate(),
+        lifecycle::BACKGROUND => {
+            with_host(|h| h.ui.pointer_cancel());
+        }
+        _ => {}
+    }
+}
+
+/// Whether the display link should keep running.
+pub(crate) fn needs_frame() -> bool {
+    !IN_BACKGROUND.get() && with_host(|h| h.dirty || h.ui.needs_frame()).unwrap_or(false)
+}
+
+/// Runs a frame and presents it on `layer`.
+pub(crate) fn render(layer: &CAMetalLayer) {
+    with_host(|h| {
+        h.dirty = false;
+        h.ui.set_scale(h.scale);
+        let list = h.ui.frame();
+        let Host {
+            renderer,
+            gpu,
+            scale,
+            ..
+        } = h;
+        let Some(gpu) = gpu else {
+            return;
+        };
+        gpu.present(layer, |pixels, width, height, row_bytes| {
+            renderer.render_into(
+                &list,
+                width,
+                height,
+                *scale,
+                PixelFormat::Bgra8,
+                pixels,
+                row_bytes,
+            )
+        });
+    });
+}
+
+unsafe extern "C" {
+    /// Foundation's logger: the unified log, readable in Console.app or with
+    /// `xcrun simctl spawn booted log stream`.
+    fn NSLog(format: *const NSString, ...);
+}
+
+fn log_error(message: &str) {
+    let format = NSString::from_str("%@");
+    let text = NSString::from_str(message);
+    // SAFETY: "%@" takes one object argument.
+    unsafe { NSLog(&*format, &*text as *const NSString) };
+}
+
+/// Panics abort at the C boundary; send the message and a backtrace to the
+/// unified log first, like the Logcat hook on Android.
+fn install_panic_hook() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let backtrace = std::backtrace::Backtrace::force_capture();
+            log_error(&format!("Morpho: {info}\n{backtrace}"));
+            previous(info);
+        }));
+    });
+}

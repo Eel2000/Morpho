@@ -317,7 +317,7 @@ Android, on Windows, macOS or Linux, needs the Android SDK and NDK, a JDK 17+, `
 cargo xtask android run            # builds, installs and launches on the connected phone
 ```
 
-Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your library, as the sample does. The first run installs the app. Later runs, when only Rust changed, push the new library and restart the app in about 3 seconds. The Rust iOS host is the next milestone. `cargo xtask ios run` currently shows the M0 scene on the simulator.
+Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your library, as the sample does. The first run installs the app. Later runs, when only Rust changed, push the new library and restart the app in about 3 seconds. On iOS, `morpho_ios::main!(app);` under `#[cfg(target_os = "ios")]` does the same, and `cargo xtask ios run` builds and launches the app on the simulator.
 
 ---
 
@@ -419,7 +419,7 @@ If nothing changed, no frame runs at all.
 
 - Rendering is CPU Skia. Metal and GL backends come later, and size and memory budgets are not measured yet.
 - There is no text input or keyboard yet (M2), no navigation, and no theming (dark mode keeps a light app).
-- The iOS host still shows the M0 scene. The Rust `objc2` host is next.
+- The iOS host runs on the simulator only so far (an iPhone needs a signing identity), with no App Store build yet.
 - `compute` and `sleep` use a thread per call until there is a worker pool and a timer.
 - Custom layout policies do not read parent data (`weight`, `align`) yet.
 - `for_each` and `Vec` children build every row; use a lazy stack for long lists. Lazy rows lose their state when they scroll far away.

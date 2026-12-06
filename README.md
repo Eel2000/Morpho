@@ -8,7 +8,7 @@
 
 Morpho is a mobile-first, cross-platform UI framework for Rust. You write your interface once as plain Rust functions. Morpho draws it on Android and iOS with Skia, using Material on Android and Cupertino on iOS.
 
-> **Status: early, working core (milestone M1).** The reactive runtime, layout, the basic views, scrolling, lists and async work run on Android phones and in a desktop window. Text input, navigation and the Rust iOS host are next. It is not ready for production apps yet.
+> **Status: early, working core (milestone M1).** The reactive runtime, layout, the basic views, scrolling, lists and async work run on Android phones, the iOS simulator and in a desktop window. Text input and navigation are next. It is not ready for production apps yet.
 
 ```rust
 use morpho_core::prelude::*;
@@ -51,9 +51,9 @@ fn counter() -> impl View {
 | Components | `#[component]` functions whose body is skipped when their parameters are equal |
 | Async | `spawn`, `.task`, `.task_id`, `compute`, `sleep`, `StateSender` |
 | Input | Taps; drag, fling and mouse-wheel scrolling |
-| Platforms | Android (tested on Samsung Galaxy A15 and Note20), desktop preview window, iOS M0 scene |
+| Platforms | Android (tested on Samsung Galaxy A15 and Note20), iOS simulator (Rust host), desktop preview window |
 
-Next: the Rust iOS host, text input and the keyboard. [docs/progress.md](docs/progress.md) tracks every step.
+Next: text input and the keyboard, and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
 
 ## Architecture
 
@@ -64,7 +64,7 @@ Next: the Rust iOS host, text input and the keyboard. [docs/progress.md](docs/pr
 | `morpho-skia` | Skia painting and text layout | CPU raster |
 | `morpho-android` | Thin Kotlin host plus JNI: surface, frames, touches, insets | Working |
 | `morpho-desktop` | Preview and test host for Windows and macOS | Preview |
-| `morpho-ios` | iOS host | M0 scene; Rust host next |
+| `morpho-ios` | iOS host in Rust (`objc2`): window, view controller, Metal layer, touches, lifecycle | Working on the simulator |
 | `xtask` | `cargo xtask android/ios build/run/release` | Working |
 | `morpho-ui`, `morpho-http`, `morpho-sqlite`, `morpho-cli` | Umbrella crate, networking, storage, CLI | Planned |
 
@@ -118,7 +118,7 @@ cargo xtask ios run --release            # optimized build
 cargo xtask ios build --app counter
 ```
 
-A thin Swift host (a `UIView` and an app delegate, shipped inside the `morpho-ios` crate) hands the size, safe area, touches and lifecycle to Rust and shows the frames it draws. No Xcode project: cargo builds the app as a static library, swiftc links it with the host, actool compiles the icon and launch screen, and the simulator app is ad-hoc signed. An app can bring its own `Info.plist` and `Assets.xcassets` in `examples/<app>/ios/`.
+The host is Rust: `morpho-ios` defines the view controller and a `CAMetalLayer`-backed view with `objc2`. The only Swift is a two-class template (app and scene delegates, shipped in the crate) that calls `morpho_start(windowScene)`; apps can add SDKs there. No Xcode project: cargo builds the app as a static library, swiftc links it with the host, actool compiles the icon and launch screen, and the simulator app is ad-hoc signed. An app can bring its own `Info.plist` and `Assets.xcassets` in `examples/<app>/ios/`.
 
 `cargo xtask help` lists every option.
 

@@ -141,6 +141,8 @@ fn app() -> App {
 2. `SceneDelegate.scene(_:willConnectTo:)` calls one C function, `morpho_start(windowScene)`, exported by the generated entry point.
 3. Rust (via `objc2`) creates the `UIWindow`, a `MorphoViewController`, a Metal-backed `MorphoView`, and the `UITextInput` view. These classes are defined in Rust inside `morpho-ios`, so there is no Swift or Objective-C glue to keep in sync.
 
+As built (M1): steps 1 to 3 without the `UITextInput` view (M2). The `AppDelegate` returns a scene configuration whose delegate is the `SceneDelegate`, and `morpho_start` returns the protocol version for the template to check. Until the Ganesh Metal backend lands, Skia draws on the CPU into a shared `MTLBuffer` that is blitted into the layer's drawable.
+
 ### Desktop
 
 `morpho preview` or `cargo run --features desktop` opens a `winit` window (§9).
