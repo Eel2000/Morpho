@@ -84,6 +84,7 @@ fn invalidate() {
 /// `window_scene` must be a `UIWindowScene`; call on the main thread.
 pub unsafe fn start<V: View>(window_scene: *mut c_void, root: impl FnOnce() -> V) -> i32 {
     install_panic_hook();
+    install_logging();
     let mtm = MainThreadMarker::new().expect("morpho_start must be called on the main thread");
     // SAFETY: the caller passes a UIWindowScene, alive during this call.
     let scene = unsafe { &*window_scene.cast::<UIWindowScene>() };
@@ -217,6 +218,23 @@ unsafe extern "C" {
     /// Foundation's logger: the unified log, readable in Console.app or with
     /// `xcrun simctl spawn booted log stream`.
     fn NSLog(format: *const NSString, ...);
+}
+
+/// Sends `log` records to the unified log, under the app's bundle ID.
+fn install_logging() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let level = if cfg!(debug_assertions) {
+            log::LevelFilter::Debug
+        } else {
+            log::LevelFilter::Info
+        };
+        let subsystem = objc2_foundation::NSBundle::mainBundle()
+            .bundleIdentifier()
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| "dev.morpho".into());
+        let _ = oslog::OsLogger::new(&subsystem).level_filter(level).init();
+    });
 }
 
 fn log_error(message: &str) {

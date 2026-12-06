@@ -28,7 +28,7 @@ open class MorphoActivity : Activity() {
         super.onCreate(savedInstanceState)
         loadRustLibrary(libraryName())
 
-        val rust = MorphoNative.nativeCreate(resources.displayMetrics.density)
+        val rust = MorphoNative.nativeCreate(applicationContext, resources.displayMetrics.density)
         check(rust == MorphoNative.PROTOCOL_VERSION) {
             "Morpho version mismatch: Kotlin host speaks protocol " +
                 "${MorphoNative.PROTOCOL_VERSION}, the Rust library speaks $rust. " +

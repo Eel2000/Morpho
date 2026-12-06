@@ -12,11 +12,20 @@
 //!
 //! which defines the `Java_dev_morpho_MorphoNative_*` functions the Kotlin
 //! side calls. Its manifest names the library for `MorphoActivity` to load.
+//!
+//! The app is a plain Rust crate, so existing crates work as they do anywhere:
+//!
+//! - [`ndk_context`] holds the `JavaVM` and the application `Context`, which
+//!   crates that call Android APIs look up (`cpal`, `webbrowser`, `keyring`,
+//!   anything built on the `jni` crate).
+//! - `log` records go to Logcat, tagged with their target; `println!`,
+//!   `eprintln!` and `dbg!` go there too, tagged `stdout`.
+//! - `cargo xtask android run --debug` attaches LLDB (docs/debugging.md).
 
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 2;
+pub const PROTOCOL_VERSION: i32 = 3;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -30,11 +39,13 @@ macro_rules! main {
 
             #[unsafe(no_mangle)]
             extern "system" fn Java_dev_morpho_MorphoNative_nativeCreate(
-                _env: *mut JNIEnv,
+                env: *mut JNIEnv,
                 _class: jclass,
+                context: jobject,
                 density: jfloat,
             ) -> jint {
-                $crate::create($root, density)
+                // SAFETY: called by the JVM with a live env and Context.
+                unsafe { $crate::create(env, context, $root, density) }
             }
 
             #[unsafe(no_mangle)]
@@ -295,8 +306,20 @@ mod host {
 
     /// `nativeCreate`: builds the app. Returns [`PROTOCOL_VERSION`] for the
     /// Kotlin side to check.
-    pub fn create<V: View>(root: impl FnOnce() -> V, density: f32) -> i32 {
+    ///
+    /// # Safety
+    /// `env` and `context` must be the live JNI env and an `android.content.Context`.
+    pub unsafe fn create<V: View>(
+        env: *mut JNIEnv,
+        context: jobject,
+        root: impl FnOnce() -> V,
+        density: f32,
+    ) -> i32 {
         install_panic_hook();
+        install_logging();
+        // SAFETY: guaranteed by the caller.
+        unsafe { init_android_context(env, context) };
+        debug::wait_if_requested();
         let renderer = Renderer::new();
         let ui = App::new(root(), renderer.text());
         ui.on_frame_request(request_frame);
@@ -374,11 +397,151 @@ mod host {
         HOST.set(None);
     }
 
+    /// Gives crates that call Android APIs the `JavaVM` and the application
+    /// `Context` through [`ndk_context`], once per process (the activity may
+    /// be created again; the application outlives it).
+    ///
+    /// # Safety
+    /// `env` and `context` must be the live JNI env and an `android.content.Context`.
+    unsafe fn init_android_context(env: *mut JNIEnv, context: jobject) {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(|| {
+            // SAFETY: `env` is live; GetJavaVM and NewGlobalRef are always
+            // present in the JNI function table.
+            unsafe {
+                let functions = &**env;
+                let mut vm = std::ptr::null_mut();
+                if (functions.GetJavaVM.unwrap())(env, &mut vm) != 0 || vm.is_null() {
+                    log_error("Morpho: GetJavaVM failed; ndk-context is not set");
+                    return;
+                }
+                // A global reference keeps the Context valid on every thread.
+                let global = (functions.NewGlobalRef.unwrap())(env, context);
+                ndk_context::initialize_android_context(vm.cast(), global.cast());
+            }
+        });
+    }
+
+    /// Sends `log` records to Logcat (tagged with their target) and the
+    /// process's stdout and stderr to Logcat under the `stdout` tag, which
+    /// Android otherwise discards. Once per process.
+    fn install_logging() {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(|| {
+            let level = if cfg!(debug_assertions) {
+                log::LevelFilter::Debug
+            } else {
+                log::LevelFilter::Info
+            };
+            android_logger::init_once(android_logger::Config::default().with_max_level(level));
+            redirect_stdio();
+        });
+    }
+
+    /// Points file descriptors 1 and 2 at a pipe and copies its lines to
+    /// Logcat from a background thread.
+    fn redirect_stdio() {
+        use std::io::{BufRead, BufReader};
+        use std::os::fd::FromRawFd;
+
+        let mut fds = [0 as c_int; 2];
+        // SAFETY: `fds` has room for the two descriptors pipe2 writes; dup2
+        // replaces 1 and 2 with the write end, which stays open for the life
+        // of the process.
+        unsafe {
+            if libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) != 0 {
+                return;
+            }
+            libc::dup2(fds[1], 1);
+            libc::dup2(fds[1], 2);
+        }
+        // SAFETY: the read end is ours alone from here on.
+        let reader = unsafe { std::fs::File::from_raw_fd(fds[0]) };
+        let spawned = std::thread::Builder::new()
+            .name("morpho-stdio".into())
+            .spawn(move || {
+                for line in BufReader::new(reader).split(b'\n').map_while(Result::ok) {
+                    let text =
+                        CString::new(line.into_iter().filter(|&b| b != 0).collect::<Vec<_>>())
+                            .unwrap_or_default();
+                    // SAFETY: both strings are valid and NUL-terminated.
+                    unsafe {
+                        __android_log_write(ANDROID_LOG_INFO, c"stdout".as_ptr(), text.as_ptr())
+                    };
+                }
+            });
+        if spawned.is_err() {
+            log_error("Morpho: could not start the stdout thread");
+        }
+    }
+
+    /// `cargo xtask android run --debug` (docs/debugging.md).
+    mod debug {
+        use std::ffi::{c_char, CStr};
+        use std::time::{Duration, Instant};
+
+        /// The system property `run --debug` sets to the package that should
+        /// wait. Properties under `debug.` are writable from `adb shell`.
+        const WAIT_PROPERTY: &CStr = c"debug.morpho.wait";
+        const WAIT_LIMIT: Duration = Duration::from_secs(120);
+
+        /// Holds the app in `nativeCreate` until a debugger attaches, when
+        /// `debug.morpho.wait` names this process, so breakpoints in startup
+        /// code (the root view, the first composition) hit.
+        pub fn wait_if_requested() {
+            let Some(wanted) = property(WAIT_PROPERTY) else {
+                return;
+            };
+            if wanted.is_empty() || process_name().as_deref() != Some(wanted.as_str()) {
+                return;
+            }
+            log::info!(target: "Morpho", "Waiting for a debugger to attach to {wanted}…");
+            let start = Instant::now();
+            while !debugger_attached() {
+                if start.elapsed() > WAIT_LIMIT {
+                    log::warn!(target: "Morpho", "No debugger after {WAIT_LIMIT:?}; starting");
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            log::info!(target: "Morpho", "Debugger attached");
+        }
+
+        fn property(name: &CStr) -> Option<String> {
+            let mut value = [0 as c_char; 92]; // PROP_VALUE_MAX
+                                               // SAFETY: `value` has room for PROP_VALUE_MAX bytes.
+            let len = unsafe { libc::__system_property_get(name.as_ptr(), value.as_mut_ptr()) };
+            // SAFETY: the property value is NUL-terminated.
+            (len > 0).then(|| {
+                unsafe { CStr::from_ptr(value.as_ptr()) }
+                    .to_string_lossy()
+                    .into_owned()
+            })
+        }
+
+        /// The package name: Android names an app's process after it.
+        fn process_name() -> Option<String> {
+            let cmdline = std::fs::read("/proc/self/cmdline").ok()?;
+            let name = cmdline.split(|&b| b == 0).next()?;
+            Some(String::from_utf8_lossy(name).into_owned())
+        }
+
+        fn debugger_attached() -> bool {
+            std::fs::read_to_string("/proc/self/status").is_ok_and(|status| {
+                status
+                    .lines()
+                    .find_map(|line| line.strip_prefix("TracerPid:"))
+                    .is_some_and(|pid| pid.trim() != "0")
+            })
+        }
+    }
+
     #[link(name = "log")]
     unsafe extern "C" {
         fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
     }
 
+    const ANDROID_LOG_INFO: c_int = 4;
     const ANDROID_LOG_ERROR: c_int = 6;
 
     fn log_error(message: &str) {

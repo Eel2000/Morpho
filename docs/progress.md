@@ -8,9 +8,18 @@ Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout
 
 Then #17 UI executor and `StateSender`, #18 `key(id, || ..)`, `Vec` children and `.task_id`, #19 `layout(children, policy)`, `flow` and pixel snapping, #20 README refresh and the Morpho guide, #21 iOS host at the Android host's level (all squash-merged).
 
-Open: #22 the iOS host in Rust (`objc2`), branch `feat/ios-objc2`.
+Then #22 the iOS host in Rust (`objc2`).
+
+Open: the mobile dev loop (logs, LLDB, existing crates), branch `feat/mobile-dev`.
 
 ## Done
+
+- **Mobile dev loop ([debugging.md](debugging.md)), mobile first, desktop later:** an app is a plain Rust crate and is debugged with standard Rust tools on the phone.
+  - **Existing crates on Android:** the host fills `ndk-context` with the `JavaVM` and the application `Context` (global ref, once per process), so crates that call Android APIs (`cpal`, `webbrowser`, `keyring`, `jni`-based crates) work. `nativeCreate` now takes the `Context`: JNI protocol 3.
+  - **Logs:** `log` records go to Logcat (`android_logger`, tag = target) and to the unified log (`oslog`, subsystem = bundle ID, category = target); debug builds show `debug` and up, release `info` and up. On Android, stdout and stderr (`println!`, `dbg!`) are piped to Logcat under `stdout`.
+  - **`run` shows the output, like `cargo run`:** Android follows `adb logcat --pid`; iOS runs `simctl launch --console-pty` plus `log stream` for the bundle ID. `--detach` returns at once.
+  - **`run --debug`:** iOS launches with `--wait-for-debugger` and attaches `rust-lldb`. Android builds the library unoptimised, installs the NDK's `lldb-server` with `run-as`, sets `debug.morpho.wait` so `nativeCreate` waits for a tracer (`TracerPid`, up to 2 min), and attaches the NDK's LLDB with Rust's pretty-printers and the unstripped library.
+  - **Checked:** on the iPhone 16 Pro simulator, `log::info!` from the counter's button shows in `ios run`, and `ios run --debug` stops at `counter::click_label` during the first composition with source, stack and `count = 0`. Android: Clippy and the debug APK build; not run on a device (the phone was disconnected and the x86_64 emulator never came online on the Intel Mac).
 
 - **M0 surfaces:** Skia CPU raster surface, frame scheduler, desktop host, iOS simulator host, Android emulator host. Screenshots in `docs/demo/images`.
 - **Dev loop:** `cargo xtask android|ios build|run` builds the demo app and, with `run`, boots an emulator or simulator, installs and launches it. Works on Windows, macOS and Linux (iOS on a Mac). It stands in for `morpho-cli` until M4.
@@ -67,6 +76,8 @@ Open: #22 the iOS host in Rust (`objc2`), branch `feat/ios-objc2`.
 ## Next (M1)
 
 0. **Android follow-ups:**
+   - Run `cargo xtask android run` and `run --debug` on the phone: Logcat output (`log`, `stdout`), the startup wait, LLDB attach and a breakpoint in `click_label`, and an `ndk-context` user (for example `webbrowser::open`).
+   - App data and cache directories as a Morpho API on both platforms (today through `jni` / `objc2-foundation`).
    - Install the Gradle release AAB on the phone once (`bundletool`, a download) to confirm R8 keeps the JNI bridge, `nativeInsets` included.
    - Watch the dark launch screen on a slower start: on the Note20 (Android 13) the first frame comes before a screenshot can catch the splash. The APK resolves `@color/morpho_window` to `#121212` under `night` and the `night-v31` theme uses it (checked with `aapt2 dump resources`).
    - Keyboard (IME) insets come with text input (M2); bar icon colours with theming.
@@ -96,4 +107,4 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Known gaps
 
-CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view until `navigation_stack` and scroll containers exist; the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no lifetime parameters or `&T` parameters, `impl Trait` parameters only for `Fn(..)`; the not-`PartialEq` report goes to stderr, which Android does not show (a Logcat hook can come with the host's logging). Reactive: `derived` keeps the closure from its first run (capture state handles, like Compose); a `State` used after its component left the tree panics on read; scope entries are marked dead but not reused (ids keep creation order). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.
+CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view until `navigation_stack` and scroll containers exist; the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no lifetime parameters or `&T` parameters, `impl Trait` parameters only for `Fn(..)`; the not-`PartialEq` report goes to stderr, which now reaches Logcat under `stdout`. The desktop preview has no `log` backend yet (desktop comes after mobile). Reactive: `derived` keeps the closure from its first run (capture state handles, like Compose); a `State` used after its component left the tree panics on read; scope entries are marked dead but not reused (ids keep creation order). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.
