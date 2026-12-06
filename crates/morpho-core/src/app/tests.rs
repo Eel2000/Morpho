@@ -1162,3 +1162,185 @@ fn compute_runs_off_the_ui_thread_and_resolves_on_it() {
     }
     assert_eq!(labels(&mut app), ["42"]);
 }
+
+// `key(id, || ..)`: remembered values that follow an item.
+
+/// Keyed tally buttons built with `key` from a plain `Vec`, plus buttons
+/// that reverse the items and drop the first one. Records each row's state.
+type Made = Rc<std::cell::RefCell<Vec<(&'static str, State<i32>)>>>;
+
+fn keyed_rows(made: Made) -> impl View {
+    component(move || {
+        let items = state(vec!["a", "b", "c"]);
+        let made = made.clone();
+        vstack((
+            items
+                .get()
+                .into_iter()
+                .map(|name| {
+                    let made = made.clone();
+                    key(name, move || {
+                        let taps = remember(|| {
+                            let s = State::new(0);
+                            made.borrow_mut().push((name, s));
+                            s
+                        });
+                        button(format!("{name} {}", taps.get()), move || {
+                            taps.update(|t| *t += 1)
+                        })
+                    })
+                })
+                .collect::<Vec<_>>(),
+            button("reverse", move || items.update(|v| v.reverse())),
+            button("drop", move || {
+                items.update(|v| {
+                    v.remove(0);
+                })
+            }),
+        ))
+    })
+}
+
+#[test]
+fn keyed_state_follows_its_item_and_is_freed_with_it() {
+    let made = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut app = app(keyed_rows(made.clone()));
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "b 0"));
+    let drawn = texts(&app.frame());
+    assert_eq!(&labels_of(&drawn)[..3], ["a 0", "b 1", "c 0"]);
+
+    tap(&mut app, find(&drawn, "reverse"));
+    let drawn = texts(&app.frame());
+    assert_eq!(
+        &labels_of(&drawn)[..3],
+        ["c 0", "b 1", "a 0"],
+        "the count moved with b"
+    );
+    assert_eq!(made.borrow().len(), 3, "no state was made again");
+
+    tap(&mut app, find(&drawn, "drop"));
+    assert_eq!(&labels(&mut app)[..2], ["b 1", "a 0"]);
+    let c = made.borrow().iter().find(|(n, _)| *n == "c").unwrap().1;
+    assert!(!c.is_alive(), "the dropped key's state is freed");
+    assert!(made
+        .borrow()
+        .iter()
+        .filter(|(n, _)| *n != "c")
+        .all(|(_, s)| s.is_alive()));
+}
+
+#[test]
+#[should_panic(expected = "same key")]
+fn a_key_used_twice_in_one_run_panics_in_debug() {
+    let mut app = app(component(|| {
+        vstack(vec![key(1, || text("a")), key(1, || text("b"))])
+    }));
+    app.frame();
+}
+
+#[test]
+fn a_dropped_key_cancels_its_tasks() {
+    let dropped = Rc::new(std::cell::Cell::new(0));
+    let d = dropped.clone();
+    let mut app = app(component(move || {
+        let shown = state(true);
+        let d = d.clone();
+        vstack((
+            shown
+                .get()
+                .then(|| {
+                    key("job", move || {
+                        remember(move || {
+                            spawn(async move {
+                                let _guard = Guard(d);
+                                std::future::pending::<()>().await;
+                            })
+                        });
+                    })
+                })
+                .map(|_| text("job"))
+                .into_iter()
+                .collect::<Vec<_>>(),
+            button("stop", move || shown.set(false)),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    assert_eq!(dropped.get(), 0);
+    tap(&mut app, find(&drawn, "stop"));
+    app.frame();
+    assert_eq!(dropped.get(), 1, "the key was not used, so its task went");
+}
+
+#[test]
+fn a_vec_of_views_is_matched_by_position() {
+    let mut app = app(component(|| {
+        let items = state(vec![1, 2]);
+        vstack((
+            items
+                .get()
+                .iter()
+                .map(|n| text(format!("item {n}")))
+                .collect::<Vec<_>>(),
+            button("add", move || items.update(|v| v.push(v.len() as i32 + 1))),
+            button("pop", move || {
+                items.update(|v| {
+                    v.pop();
+                })
+            }),
+        ))
+        .spacing(4.0)
+    }));
+    let drawn = texts(&app.frame());
+    assert_eq!(labels_of(&drawn), ["item 1", "item 2", "add", "pop"]);
+    tap(&mut app, find(&drawn, "add"));
+    let drawn = texts(&app.frame());
+    assert_eq!(
+        labels_of(&drawn),
+        ["item 1", "item 2", "item 3", "add", "pop"]
+    );
+    // The new row sits under the others, with the stack's spacing.
+    let (a, b, c) = (
+        find(&drawn, "item 1"),
+        find(&drawn, "item 2"),
+        find(&drawn, "item 3"),
+    );
+    assert_eq!(c.y - b.y, b.y - a.y);
+    tap(&mut app, find(&drawn, "pop"));
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "pop"));
+    assert_eq!(labels(&mut app), ["item 1", "add", "pop"]);
+}
+
+#[test]
+fn task_id_restarts_when_the_id_changes() {
+    let started = Rc::new(std::cell::Cell::new(0));
+    let dropped = Rc::new(std::cell::Cell::new(0));
+    let (s, d) = (started.clone(), dropped.clone());
+    let mut app = app(component(move || {
+        let id = state(1);
+        let other = state(0);
+        let (s, d) = (s.clone(), d.clone());
+        vstack((
+            text(format!("{} {}", id.get(), other.get())).task_id(id.get(), async move {
+                s.set(s.get() + 1);
+                let _guard = Guard(d);
+                std::future::pending::<()>().await;
+            }),
+            button("next", move || id.update(|i| *i += 1)),
+            button("other", move || other.update(|o| *o += 1)),
+        ))
+    }));
+    let drawn = texts(&app.frame());
+    assert_eq!((started.get(), dropped.get()), (1, 0));
+
+    tap(&mut app, find(&drawn, "other"));
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[0].0, "1 1");
+    assert_eq!((started.get(), dropped.get()), (1, 0), "same id: kept");
+
+    tap(&mut app, find(&drawn, "next"));
+    let drawn = texts(&app.frame());
+    assert_eq!(drawn[0].0, "2 1");
+    assert_eq!((started.get(), dropped.get()), (2, 1), "new id: restarted");
+}
