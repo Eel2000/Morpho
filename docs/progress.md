@@ -16,10 +16,10 @@ Open: #23 the mobile dev loop (logs, LLDB, existing crates), branch `feat/mobile
 
 - **Mobile dev loop ([debugging.md](debugging.md)), mobile first, desktop later:** an app is a plain Rust crate and is debugged with standard Rust tools on the phone.
   - **Existing crates on Android:** the host fills `ndk-context` with the `JavaVM` and the application `Context` (global ref, once per process), so crates that call Android APIs (`cpal`, `webbrowser`, `keyring`, `jni`-based crates) work. `nativeCreate` now takes the `Context`: JNI protocol 3.
-  - **Logs:** `log` records go to Logcat (`android_logger`, tag = target) and to the unified log (`oslog`, subsystem = bundle ID, category = target); debug builds show `debug` and up, release `info` and up. On Android, stdout and stderr (`println!`, `dbg!`) are piped to Logcat under `stdout`.
+  - **Logs, same on both:** `log` records go to Logcat (`android_logger`, tag = target) and to the unified log (`oslog`, subsystem = bundle ID, category = target); debug builds show `debug` and up, release `info` and up. stdout and stderr (`println!`, `dbg!`) are piped there too (Logcat tag / unified-log category `stdout`), so they show from a phone with no terminal. iOS panics go to the unified log at fault level under the bundle ID.
   - **`run` shows the output, like `cargo run`:** Android follows `adb logcat --pid`; iOS runs `simctl launch --console-pty` plus `log stream` for the bundle ID. `--detach` returns at once.
   - **`run --debug`:** iOS launches with `--wait-for-debugger` and attaches `rust-lldb`. Android builds the library unoptimised, installs the NDK's `lldb-server` with `run-as`, sets `debug.morpho.wait` so `nativeCreate` waits for a tracer (`TracerPid`, up to 2 min), and attaches the NDK's LLDB with Rust's pretty-printers and the unstripped library.
-  - **Checked:** on the iPhone 16 Pro simulator, `log::info!` from the counter's button shows in `ios run`, and `ios run --debug` stops at `counter::click_label` during the first composition with source, stack and `count = 0`. Android: Clippy and the debug APK build; not run on a device (the phone was disconnected and the x86_64 emulator never came online on the Intel Mac).
+  - **Checked:** on the iPhone 16 Pro simulator, `log::info!`, `println!` and `eprintln!` from the counter's button show in `ios run`, and `ios run --debug` stops at `counter::click_label` during the first composition with source, stack and `count = 0`. Android: Clippy and the debug APK build; not run on a device (the phone was disconnected and the x86_64 emulator never came online on the Intel Mac).
 
 - **M0 surfaces:** Skia CPU raster surface, frame scheduler, desktop host, iOS simulator host, Android emulator host. Screenshots in `docs/demo/images`.
 - **Dev loop:** `cargo xtask android|ios build|run` builds the demo app and, with `run`, boots an emulator or simulator, installs and launches it. Works on Windows, macOS and Linux (iOS on a Mac). It stands in for `morpho-cli` until M4.
@@ -75,6 +75,7 @@ Open: #23 the mobile dev loop (logs, LLDB, existing crates), branch `feat/mobile
 
 ## Next (M1)
 
+0. **iOS on a real iPhone (the gap with Android):** `ios run` / `run --debug` only drive the simulator. Needs an "Apple Development" signing identity (Xcode > Settings > Accounts) and the iPhone 12 unlocked and connected. Then: build for `aarch64-apple-ios`, embed the development provisioning profile and its entitlements, sign, `devicectl device install app`, `devicectl device process launch --console`, and LLDB attach on the device. Also the iOS counterpart of `android release` (an `.ipa`).
 0. **Android follow-ups:**
    - Run `cargo xtask android run` and `run --debug` on the phone: Logcat output (`log`, `stdout`), the startup wait, LLDB attach and a breakpoint in `click_label`, and an `ndk-context` user (for example `webbrowser::open`).
    - App data and cache directories as a Morpho API on both platforms (today through `jni` / `objc2-foundation`).

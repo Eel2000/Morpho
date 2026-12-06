@@ -220,7 +220,13 @@ unsafe extern "C" {
     fn NSLog(format: *const NSString, ...);
 }
 
-/// Sends `log` records to the unified log, under the app's bundle ID.
+/// The unified log's subsystem for this app: its bundle ID.
+static SUBSYSTEM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Sends `log` records to the unified log (subsystem: the bundle ID,
+/// category: the record's target), and stdout and stderr there too under the
+/// `stdout` category, as on Android: iOS discards them outside the simulator
+/// console. Once per process.
 fn install_logging() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -229,15 +235,56 @@ fn install_logging() {
         } else {
             log::LevelFilter::Info
         };
-        let subsystem = objc2_foundation::NSBundle::mainBundle()
-            .bundleIdentifier()
-            .map(|id| id.to_string())
-            .unwrap_or_else(|| "dev.morpho".into());
-        let _ = oslog::OsLogger::new(&subsystem).level_filter(level).init();
+        let subsystem = SUBSYSTEM.get_or_init(|| {
+            objc2_foundation::NSBundle::mainBundle()
+                .bundleIdentifier()
+                .map(|id| id.to_string())
+                .unwrap_or_else(|| "dev.morpho".into())
+        });
+        let _ = oslog::OsLogger::new(subsystem).level_filter(level).init();
+        redirect_stdio(subsystem.clone());
     });
 }
 
+/// Points file descriptors 1 and 2 at a pipe and copies its lines to the
+/// unified log from a background thread.
+fn redirect_stdio(subsystem: String) {
+    use std::io::{BufRead, BufReader};
+    use std::os::fd::AsRawFd;
+
+    unsafe extern "C" {
+        fn dup2(from: i32, to: i32) -> i32;
+    }
+    let Ok((reader, writer)) = std::io::pipe() else {
+        return;
+    };
+    // SAFETY: replaces 1 and 2 with the pipe's write end, which stays open
+    // for the life of the process (forgotten below).
+    unsafe {
+        dup2(writer.as_raw_fd(), 1);
+        dup2(writer.as_raw_fd(), 2);
+    }
+    std::mem::forget(writer);
+    let spawned = std::thread::Builder::new()
+        .name("morpho-stdio".into())
+        .spawn(move || {
+            let log = oslog::OsLog::new(&subsystem, "stdout");
+            for line in BufReader::new(reader).split(b'\n').map_while(Result::ok) {
+                log.default(&String::from_utf8_lossy(&line));
+            }
+        });
+    if spawned.is_err() {
+        log_error("Morpho: could not start the stdout thread");
+    }
+}
+
+/// Errors and panics: the unified log at fault level, under the app's
+/// subsystem once logging is set up, else through NSLog.
 fn log_error(message: &str) {
+    if let Some(subsystem) = SUBSYSTEM.get() {
+        oslog::OsLog::new(subsystem, "Morpho").fault(message);
+        return;
+    }
     let format = NSString::from_str("%@");
     let text = NSString::from_str(message);
     // SAFETY: "%@" takes one object argument.

@@ -10,8 +10,8 @@ that builds for the target and is debugged with the usual Rust tools: `log`,
 | You write | Android | iOS |
 |---|---|---|
 | `log::info!`, `log::warn!`, … | Logcat, tagged with the record's target | unified log, subsystem = bundle ID, category = target |
-| `println!`, `eprintln!`, `dbg!` | Logcat, tag `stdout` | the app's stdout and stderr |
-| a panic | Logcat, tag `Morpho`, with a backtrace | unified log, with a backtrace |
+| `println!`, `eprintln!`, `dbg!` | Logcat, tag `stdout` | unified log, category `stdout` |
+| a panic | Logcat, tag `Morpho`, with a backtrace | unified log, category `Morpho` (fault), with a backtrace |
 
 Debug builds show `debug` and above, release builds `info` and above. The host
 installs the logger, so an app only depends on `log`. A crate that logs with
@@ -22,9 +22,13 @@ terminal, like `cargo run`, until Ctrl-C (`--detach` returns at once).
 
 - Android: `adb logcat --pid=<pid>`, so the app's crashes show too. Ctrl-C stops
   the log; the app keeps running.
-- iOS: `simctl launch --console-pty` (stdout, stderr) and
-  `log stream --predicate 'subsystem == "<bundle id>"'`. Ctrl-C stops the app.
-  Console.app shows the same records under the bundle ID.
+- iOS: `log stream --predicate 'subsystem == "<bundle id>"'` while
+  `simctl launch --console-pty` runs the app. Ctrl-C stops the app.
+  Console.app shows the same records under the bundle ID, also from a device.
+
+Both hosts pipe stdout and stderr into the system log because neither
+platform keeps them outside a debugger: the same `println!` reaches Logcat or
+Console.app from a phone with no terminal attached.
 
 ## LLDB
 

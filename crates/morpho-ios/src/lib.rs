@@ -20,8 +20,8 @@
 //!
 //! The app is a plain Rust crate, so existing crates work as they do anywhere.
 //! `log` records go to the unified log (subsystem: the bundle ID, category:
-//! the record's target); `run` also shows the app's stdout and stderr, and
-//! `run --debug` attaches LLDB (docs/debugging.md).
+//! the record's target), and so do stdout and stderr (category `stdout`) and
+//! panics (category `Morpho`); `run --debug` attaches LLDB (docs/debugging.md).
 
 #[cfg(target_os = "ios")]
 mod gpu;
