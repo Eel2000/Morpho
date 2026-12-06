@@ -6,7 +6,9 @@ Where the code stands and how to pick it up on another machine. Design lives in 
 
 Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout, #5 Android host (#2 had merged into `feat/ios-host` after that branch was already in `main`, so #5 brought it over), #6 cargo xtask and the ANR fix, #7 counter sample and M1 view layer, #8 thin Kotlin host with Gradle-free builds and hot-swap, #9 `#[component]` with parameter skipping, #10 edge-to-edge with safe-area insets and a dark-mode launch screen #11 `#[component]` generics, `Rc` / `Arc` pointer-first and the not-`PartialEq` report, #12 owners, `derived` and `rx!`, #13 MAUI-style sample with `image`, `text_align` and button styling, #14 keyed rows with `for_each`, #15 scroll containers, #16 lazy stacks with the 120 Hz fix (#8 to #16 squash-merged; #16 without a phone check of its direct-to-window drawing; #15 without a phone check of touch drag and fling; #13 without its iOS check, whose job never got a macOS runner).
 
-Then #17 UI executor and `StateSender`, #18 `key(id, || ..)`, `Vec` children and `.task_id`, #19 `layout(children, policy)`, `flow` and pixel snapping, #20 README refresh and the Morpho guide, #21 iOS host at the Android host's level (all squash-merged). Nothing open.
+Then #17 UI executor and `StateSender`, #18 `key(id, || ..)`, `Vec` children and `.task_id`, #19 `layout(children, policy)`, `flow` and pixel snapping, #20 README refresh and the Morpho guide, #21 iOS host at the Android host's level (all squash-merged).
+
+Open: the iOS host in Rust (`objc2`), branch `feat/ios-objc2` (Next, item 1). Its steps and their state are listed there.
 
 ## Done
 
@@ -65,13 +67,15 @@ Then #17 UI executor and `StateSender`, #18 `key(id, || ..)`, `Vec` children and
    - Install the Gradle release AAB on the phone once (`bundletool`, a download) to confirm R8 keeps the JNI bridge, `nativeInsets` included.
    - Watch the dark launch screen on a slower start: on the Note20 (Android 13) the first frame comes before a screenshot can catch the splash. The APK resolves `@color/morpho_window` to `#121212` under `night` and the `night-v31` theme uses it (checked with `aapt2 dump resources`).
    - Keyboard (IME) insets come with text input (M2); bar icon colours with theming.
-1. **iOS host in Rust (`objc2`)**, replacing the Swift half of the C ABI host above, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) Â§3, Â§4, Â§12). Needs the Mac.
-   - `morpho-ios` defines `MorphoViewController`, `MorphoView` (backed by a `CAMetalLayer`, CPU raster copied in until the Metal backend lands) and later the `UITextInput` view, as `objc2` classes. No Swift or Objective-C glue to keep in sync.
-   - The Swift template shrinks to an `AppDelegate` / `SceneDelegate` whose only job is to call `morpho_start(windowScene)`. Apps can still add SDKs in Swift. `ios/main.swift` and `morpho_render_bgra` go away.
-   - `morpho_ios::main!(app)` generates `morpho_start`, so app code is the same as on Android.
-   - Frames through `CADisplayLink`, registered only when a frame is requested. Touches from `touchesBegan` / `Ended` / `Cancelled` go to `App`, in points, with `contentScaleFactor` as the scale. Rotation, safe-area insets, and background / foreground, with no drawing while in the background.
-   - Panic hook to `os_log`.
-   - `cargo xtask ios run` builds and launches `examples/counter` on the simulator. Then test on an iPhone.
+1. **iOS host in Rust (`objc2`)**, replacing the Swift half of the C ABI host above, the iOS counterpart of the thin Kotlin host ([hosts.md](hosts.md) §3, §4, §12). Needs the Mac. **In progress on `feat/ios-objc2`** (`git fetch && git checkout feat/ios-objc2`). Steps:
+   - [ ] `morpho-ios` depends on `objc2`, `objc2-foundation`, `objc2-ui-kit`, `objc2-quartz-core` and `objc2-metal` (iOS only), and defines `MorphoView` (a `UIView` whose `layerClass` is `CAMetalLayer`) and `MorphoViewController` as `objc2` classes.
+   - [ ] Drawing: Skia's CPU raster draws straight into a shared `MTLBuffer`, a blit copies it into the layer's drawable, and the drawable is presented. No `CGImage` per frame. The Ganesh Metal backend replaces the CPU raster later.
+   - [ ] Frames through a `CADisplayLink` (30 to 120 Hz) that runs only while a frame is requested. Touches from `touchesBegan` / `Moved` / `Ended` / `Cancelled` go to `App` in points, with `contentScaleFactor` as the scale. Rotation, safe-area insets, background / foreground (scene notifications), and no drawing in the background.
+   - [ ] Panic hook to the unified log (`NSLog`) from Rust, with a backtrace.
+   - [ ] `morpho_ios::main!(app)` generates only `morpho_start(windowScene) -> i32` (the protocol version, now 2), which creates the `UIWindow` and the controller. App code is the same as on Android.
+   - [ ] The Swift template shrinks to an `AppDelegate` and a `SceneDelegate` whose only job is to call `morpho_start`; apps can still add SDKs in Swift. Info.plist gets `UIApplicationSceneManifest`. `Morpho.h` declares `morpho_start` only.
+   - [ ] `cargo xtask ios run` builds and launches `examples/counter` on the simulator; check taps, drag, rotation, safe area, background and back, release build. Screenshot in `docs/demo/images`.
+   - [ ] Then test on an iPhone (needs a signing identity).
 2. Remaining reactive items: `rx!` on more properties (modifiers such as `offset`, future `progress_value`), `background(fut)` and `background_stream` on an I/O runtime, a worker pool for `compute` and a timer for `sleep` instead of a thread each, an Android phone check of the wake pipe.
 3. Layout leftovers: intrinsics, parent data (`weight`, `align`) for custom policies. Lazy stack follow-ups: the `list` control (lazy plus swipe actions and refresh), recycling row scopes, prefetching text and images off the main thread (architecture.md §11), scrolling to an item. Scroll follow-ups: platform overscroll (Android stretch, iOS bounce), scroll indicators, `.scroll_position(state)` to read or set the offset, keeping the offset steady when content above changes, multi-touch.
 4. Pressed state for buttons, gestures beyond taps, `image` from files and other formats than PNG.
