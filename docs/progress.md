@@ -10,7 +10,7 @@ Then #17 UI executor and `StateSender`, #18 `key(id, || ..)`, `Vec` children and
 
 Then #22 the iOS host in Rust (`objc2`).
 
-Open: the mobile dev loop (logs, LLDB, existing crates), branch `feat/mobile-dev`.
+Open: #23 the mobile dev loop (logs, LLDB, existing crates), branch `feat/mobile-dev` into `staging`.
 
 ## Done
 
@@ -99,7 +99,7 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Working rules
 
-- One feature per branch, tested, pushed, with a pull request.
+- One feature per branch, tested, pushed, with a pull request into `staging` (never merged by the author). `staging` collects the features before they go into `main`.
 - `morpho-core` must stay free of Skia and platform crates (CI checks it).
 - No AI attribution in commits or PR text.
 - At the end of every task, update this file: pull requests, done, next, known gaps.
