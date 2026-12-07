@@ -214,7 +214,7 @@ The ordered modifier list (§5) becomes a chain of layout steps around the contr
 | Layout modifiers | `padding`, `size`, `width`, `height`, `fill_max_width`, `fill_max_size`, `wrap_content_size`, `size_in(min, max)`, `aspect_ratio`, `offset` | Change the constraints on the way down and the size or position on the way up |
 | Parent data | `weight`, `align` (inside stacks), `match_parent_size` (inside `zstack`) | Read by the parent container, not applied by the node itself |
 | Draw modifiers | `background`, `border`, `corner_radius` (clip), `shadow`, `opacity` | Draw at the size of the layout step at their position in the chain |
-| Input modifiers | `on_tap`, `swipe_actions` | Hit area = the layout step at their position in the chain |
+| Input modifiers | `clickable` (built, with the press ripple), `swipe_actions` | Hit area = the layout step at their position in the chain |
 
 **Reading order follows the DSL, not Compose's `Modifier` order.** Morpho chains modifiers on the view, so each modifier wraps everything written before it, as in SwiftUI:
 

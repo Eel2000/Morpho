@@ -263,7 +263,7 @@ Rows are keyed. Each row is its own recomposition scope: a row is rebuilt when i
 ```rust
 button("Save", save)
 button(Icon::Plus, add)
-view.on_tap(move || count.inc())
+view.clickable(move || count.inc())   // built: any view, with the Material press ripple
 view.on_long_press(..)
 text_field(draft).on_submit(add).submit_label(Submit::Done)
 row.swipe_actions((button("Delete", delete).role(Role::Destructive),))

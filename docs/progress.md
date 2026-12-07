@@ -82,8 +82,8 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 1. **iOS follow-ups:** run on an iPhone (a signing identity, `xtask ios run --device` for a physical device), an App Store build path, the Ganesh Metal backend (draw on the GPU instead of the CPU copy), memory warnings, and the `UITextInput` view with keyboard insets in M2.
 2. Remaining reactive items: `rx!` on more properties (modifiers such as `offset`, future `progress_value`), `background(fut)` and `background_stream` on an I/O runtime, a worker pool for `compute` and a timer for `sleep` instead of a thread each, an Android phone check of the wake pipe.
 3. Layout leftovers: intrinsics, parent data (`weight`, `align`) for custom policies. Lazy stack follow-ups: the `list` control (lazy plus swipe actions and refresh), recycling row scopes, prefetching text and images off the main thread (architecture.md §11), scrolling to an item. Scroll follow-ups: platform overscroll (Android stretch, iOS bounce), scroll indicators, `.scroll_position(state)` to read or set the offset, keeping the offset steady when content above changes, multi-touch.
-4. Pressed state for buttons, gestures beyond taps, `image` from files and other formats than PNG.
-5. **Desktop as a supported target (planned, upcoming).** Today `morpho-desktop` is a preview host. Screenshot of the sample on Windows: `docs/demo/images/desktop-windows-sample.png` (also in the README).
+4. Press feedback follow-ups: check the ripple on an Android phone, the iOS highlight (dim and spring-back) once Cupertino styling exists, long press, and `.enabled(false)` for `.clickable`. Then gestures beyond taps, and `image` from files and other formats than PNG.
+5. **Desktop after V1.** V1 is mobile only; `morpho-desktop` stays a development preview. Screenshot of the sample on Windows: `docs/demo/images/desktop-windows-sample.png` (also in the README).
 
 ## Resume on another machine
 
@@ -97,7 +97,8 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Working rules
 
-- One feature per branch, tested, pushed, with a pull request.
+- One feature per branch, tested, pushed, with a pull request against `staging`.
+- V1 is mobile only: test on Android and iOS; the desktop window is only a preview.
 - `morpho-core` must stay free of Skia and platform crates (CI checks it).
 - No AI attribution in commits or PR text.
 - At the end of every task, update this file: pull requests, done, next, known gaps.
@@ -105,4 +106,4 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Known gaps
 
-CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view until `navigation_stack` and scroll containers exist; the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no lifetime parameters or `&T` parameters, `impl Trait` parameters only for `Fn(..)`; the not-`PartialEq` report goes to stderr, which Android does not show (a Logcat hook can come with the host's logging). Reactive: `derived` keeps the closure from its first run (capture state handles, like Compose); a `State` used after its component left the tree panics on read; scope entries are marked dead but not reused (ids keep creation order). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.
+CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view until `navigation_stack` and scroll containers exist; the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no lifetime parameters or `&T` parameters, `impl Trait` parameters only for `Fn(..)`; the not-`PartialEq` report goes to stderr, which Android does not show (a Logcat hook can come with the host's logging). Reactive: `derived` keeps the closure from its first run (capture state handles, like Compose); a `State` used after its component left the tree panics on read; scope entries are marked dead but not reused (ids keep creation order). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing. The press ripple is Material's on iOS too (the Cupertino highlight comes with M4) and is not checked on an Android phone yet; there is no long press, and `.clickable` on a `button` replaces the button's action.
