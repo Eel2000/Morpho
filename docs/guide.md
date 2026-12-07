@@ -30,11 +30,11 @@ The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hos
 | Area | What you get |
 |---|---|
 | Views | `text`, `button`, `image`, `spacer`, `vstack` / `hstack` / `zstack`, `scroll`, `for_each`, `lazy_vstack` / `lazy_hstack`, `flow`, `layout(children, policy)`, `Option<V>` branches, tuples and `Vec`s of children |
-| Modifiers | padding, size, `fill_max_*`, offset, weight, align, background, border, corner radius, `ignores_safe_area` |
+| Modifiers | padding, size, `fill_max_*`, offset, weight, align, background, border, corner radius, `ignores_safe_area`, `clickable` (with the Material press ripple) |
 | State | `state`, `remember`, `derived`, `rx!`, `key(id, \|\| ..)`, owners that free state with its component |
 | Components | `#[component] fn` with parameter skipping, generic components, `component(\|\| ..)` inline scopes |
 | Async | `spawn`, `.task(..)`, `.task_id(..)`, `compute`, `sleep`, `StateSender` from any thread |
-| Input | Taps, drags, flings and the mouse wheel on scroll containers |
+| Input | Taps (with an Android-style ripple on buttons and `.clickable` views), drags, flings and the mouse wheel on scroll containers |
 | Rendering | Skia on the CPU, logical pixels snapped to device pixels |
 | Hosts | Android (thin Kotlin host, phone-tested), desktop window (preview), iOS (M0 scene; the Rust host is next) |
 | Tooling | `cargo xtask android run` with hot-swap of the Rust library, `cargo xtask ios run` |
@@ -328,7 +328,8 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | View | Notes |
 |---|---|
 | `text(value)` | `value` is a `&str` / `String`, a `State`, a `Derived`, or a closure (`rx!`). `.font_size`, `.bold`, `.color`, `.text_align` |
-| `button(label, on_tap)` | Filled, rounded. `.background(color)` replaces its fill, `.color(c)` sets the label colour, `.corner_radius(r)` |
+| `button(label, on_tap)` | Filled, rounded. `.background(color)` replaces its fill, `.color(c)` sets the label colour, `.corner_radius(r)`. Ripples in its label colour when pressed |
+| `view.clickable(on_tap)` | Makes any view tappable with the Material ripple: it starts under the finger, grows to fill the view (clipped to its corner radius) and fades after release; inside a scroll it waits 100 ms so a drag never flashes it. It covers what is written before it (`.padding(16).background(..).corner_radius(12).clickable(..)`); later modifiers are outside its tap area. `.ripple_color(c)` (default: the text colour, use white on dark fills) |
 | `image(ImageData)` | `ImageData::png(bytes)`. Aspect-fit and centred. Decoded once and cached by the renderer |
 | `spacer()` | Weight 1 by default |
 | `vstack` / `hstack` | `.spacing`, `.arrangement`, `.alignment` |

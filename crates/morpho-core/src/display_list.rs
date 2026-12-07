@@ -34,10 +34,19 @@ pub enum DrawCmd {
         image: ImageData,
         rect: Rect,
     },
+    /// A filled circle centred on (`x`, `y`): the press ripple.
+    FillCircle {
+        x: f32,
+        y: f32,
+        radius: f32,
+        color: Color,
+    },
     /// Commands up to the matching [`DrawCmd::PopClip`] draw only inside
-    /// `rect` (and inside any clip already pushed).
+    /// `rect` with its corners rounded by `radius` (and inside any clip
+    /// already pushed).
     PushClip {
         rect: Rect,
+        radius: f32,
     },
     PopClip,
 }
@@ -80,12 +89,13 @@ impl DisplayList {
                 | DrawCmd::FillRoundRect { rect, .. }
                 | DrawCmd::StrokeRoundRect { rect, .. }
                 | DrawCmd::Image { rect, .. }
-                | DrawCmd::PushClip { rect } => *rect = rect.snapped(scale),
+                | DrawCmd::PushClip { rect, .. } => *rect = rect.snapped(scale),
                 DrawCmd::Text { rect, .. } => {
                     let s = rect.snapped(scale);
                     (rect.x, rect.y) = (s.x, s.y);
                 }
-                DrawCmd::Clear(_) | DrawCmd::PopClip => {}
+                // A ripple is round and moving: nothing to line up.
+                DrawCmd::Clear(_) | DrawCmd::FillCircle { .. } | DrawCmd::PopClip => {}
             }
         }
     }

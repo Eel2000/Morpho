@@ -189,7 +189,8 @@ impl Tree {
             | Modifier::Background(_)
             | Modifier::Border { .. }
             | Modifier::CornerRadius(_)
-            | Modifier::IgnoresSafeArea => self.measure_layer(id, layer - 1, c),
+            | Modifier::IgnoresSafeArea
+            | Modifier::Ripple(_) => self.measure_layer(id, layer - 1, c),
         };
         (size, offset, (0.0, 0.0))
     }

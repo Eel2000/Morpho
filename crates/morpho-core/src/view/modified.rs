@@ -1,6 +1,6 @@
 //! Modifiers on views: `.padding(16).background(Color::WHITE).corner_radius(12)`.
 
-use super::{Cx, View};
+use super::{Clickable, Cx, View};
 use crate::layout::{Alignment, Insets, Modifier};
 use crate::tree::NodeId;
 use crate::Color;
@@ -38,8 +38,10 @@ impl<V: View> View for Modified<V> {
             // The view replaced its node (a branch changed): start again on the new one.
             state.node = node;
             state.base = current.to_vec();
-        } else if current != [&state.base[..], &prev.modifiers].concat() {
+        } else if !current.starts_with(&[&state.base[..], &prev.modifiers].concat()) {
             // The view set new modifiers of its own (a button's colour).
+            // Anything after ours belongs to views around this one (an outer
+            // `.clickable(..).padding(..)`), which put theirs back.
             state.base = current.to_vec();
         } else if self.modifiers == prev.modifiers {
             return;
@@ -65,6 +67,11 @@ macro_rules! modifier_methods {
             /// Adds any layout or drawing modifier.
             fn modifier(self, modifier: Modifier) -> Modified<Self> {
                 Modified { view: self, modifiers: vec![modifier] }
+            }
+            /// Runs `on_tap` when the view is tapped, with the Material
+            /// press ripple over it. See [`Clickable`].
+            fn clickable(self, on_tap: impl FnMut() + 'static) -> Clickable<Self> {
+                Clickable::new(self, on_tap)
             }
             $(
                 $(#[$doc])*

@@ -76,6 +76,7 @@ Next: text input and the keyboard, and the iOS host on an iPhone. [docs/progress
 | `cargo run -p morpho-desktop --example tasks` | A `.task` clock, `compute` on another thread, a thread reporting progress |
 | `cargo run -p morpho-desktop --example lazy_list` | 10,000 rows in a lazy stack, built only while near the screen |
 | `cargo run -p morpho-desktop --example flow` | Wrapping chips with `flow`, each keeping its selection with `key` |
+| `cargo xtask android run --app clickable`<br>`cargo xtask ios run --app clickable` | `.clickable(..)` on settings rows and cards, with the Android press ripple (mobile only) |
 | `cargo xtask android run` | The sample on a connected Android phone |
 
 ## Try it on a phone

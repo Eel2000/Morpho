@@ -6,6 +6,7 @@
 //! *rebuilt* against the previous one: both have the same concrete type, so
 //! each property is compared and only changes reach the tree.
 
+mod clickable;
 mod component;
 mod for_each;
 mod keyed;
@@ -24,6 +25,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+pub use clickable::{Clickable, ClickableState};
 #[doc(hidden)]
 pub use component::private as __private;
 pub use component::{component, component_with, not_skippable, Component, Handler, Props};

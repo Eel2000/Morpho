@@ -324,6 +324,8 @@ impl Button {
             Modifier::Padding(Insets::symmetric(24.0, 12.0)),
             Modifier::Background(self.color),
             Modifier::CornerRadius(self.radius),
+            // Pressed, a button ripples in its label colour, as on Android.
+            Modifier::Ripple(self.label_color),
         ]
     }
 
@@ -350,7 +352,10 @@ impl View for Button {
         if self.label != prev.label || self.label_color != prev.label_color {
             set_text(cx, *id, &self.label, self.label_style());
         }
-        if self.color != prev.color || self.radius != prev.radius {
+        if self.color != prev.color
+            || self.radius != prev.radius
+            || self.label_color != prev.label_color
+        {
             cx.tree.set_modifiers(*id, self.modifiers());
         }
         if let Some(handler) = cx.taps.get(id) {

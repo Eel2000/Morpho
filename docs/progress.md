@@ -8,7 +8,11 @@ Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout
 
 Then #17 UI executor and `StateSender`, #18 `key(id, || ..)`, `Vec` children and `.task_id`, #19 `layout(children, policy)`, `flow` and pixel snapping, #20 README refresh and the Morpho guide, #21 iOS host at the Android host's level (all squash-merged).
 
-Open: #22 the iOS host in Rust (`objc2`), branch `feat/ios-objc2`.
+Then #22 the iOS host in Rust (`objc2`) (squash-merged). Feature PRs now target `staging`, which goes to `main` later.
+
+Open against `staging`: #25 todo sample (`feat/todo-sample`), and `.clickable` with the press ripple (`feat/clickable-ripple`).
+
+v1 is mobile only (Android and iOS); the desktop window stays a development preview.
 
 ## Done
 
@@ -40,6 +44,11 @@ Open: #22 the iOS host in Rust (`objc2`), branch `feat/ios-objc2`.
   - **Pixel snapping:** `App::set_scale(scale)` (the hosts pass the density / scale factor) and `DisplayList::snap_to_pixels` move every fill, border, image and clip edge to the nearest device pixel after paint; text keeps its width and only its origin moves, so lines never wrap differently.
   - **MAUI-style page:** the sample is laid out like the default .NET MAUI app (title, logo, headline, subheadline, full-width "Click me" counting clicks). It brought `image(ImageData)` (PNG bytes, aspect-fit, decoded and cached by Skia), `text_align` and `button(..).background(..).corner_radius(..)`. The logo PNG comes from `cargo run -p morpho-skia --example render_logo`.
   - **Hosts:** `morpho_android::main!(app)`, `morpho_ios::main!(app)` and `morpho_desktop::run(app)`.
+- **`.clickable(on_tap)` and the press ripple (`view/clickable.rs`, `app.rs`, `tree/paint.rs`):** any view becomes tappable with Material's ripple, the way Compose's `clickable` with the default indication behaves on Android. Buttons ripple too, in their label colour.
+  - Timings from Compose's `RippleAnimation`: the circle starts at 30% of the box's longer side under the finger, grows to half the diagonal plus 10 over 225 ms (fast-out-slow-in) while its centre moves to the middle, fades in over 75 ms, and fades out over 150 ms once released *and* fully grown, so a quick tap still shows the whole ripple. Opacity 10% (Material 3 pressed state); `.ripple_color(c)`, default the text colour.
+  - Inside a scroll the press waits Android's 100 ms tap timeout: a drag that starts first shows no ripple; a tap released sooner shows it at the release. A drag, cancel or release outside lets a shown ripple fade without tapping.
+  - `Modifier::Ripple(color)` marks the layer: the ripple and the tap area are the box of everything written before `.clickable`, clipped to the node's corner radius. `DrawCmd::PushClip` gained a corner `radius`, and `DrawCmd::FillCircle` is new (Skia: `clip_rrect`, `draw_circle`). `Modified` now keeps modifiers that outer views append after its own, so `.background(..).clickable(..).padding(..)` survives rebuilds.
+  - Sample `examples/clickable` (mobile only): settings rows, a light and a dark card, a button. Checked on the iPhone 16 Pro simulator (`docs/demo/images/ios-clickable-ripple.png`: a held row, the ripple grown edge to edge); taps fire on release. Not yet checked on an Android phone.
 - **iOS host in Rust (`objc2`, [hosts.md](hosts.md) §3, §4, §12):** the counterpart of the thin Kotlin host. It replaced the interim C ABI host whose Swift half drew a `CGImage` per frame (#21).
   - `morpho-ios` defines `MorphoView` (a `UIView` whose `layerClass` is `CAMetalLayer`), `MorphoViewController` (dark status bar text while content is light) and a scene observer as `objc2` classes (`src/view.rs`). `src/host.rs` holds the app; everything runs on the main thread.
   - `morpho_ios::main!(app)` defines only `morpho_start(windowScene) -> i32`, which builds the app, creates the `UIWindow` and the controller, and returns `morpho_ios::PROTOCOL_VERSION` (2); the Swift template refuses a library that speaks another version.

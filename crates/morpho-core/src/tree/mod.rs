@@ -20,6 +20,7 @@ use crate::{Rect, Size};
 
 pub use custom::{Flow, LayoutChildren, LayoutPolicy};
 pub use measure::{Axis, LayoutError};
+pub(crate) use paint::Ink;
 
 /// Handle to a node. Stale handles (removed nodes) are detected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -328,6 +329,8 @@ pub struct Tree {
     relayout_roots: Vec<NodeId>,
     errors: Vec<LayoutError>,
     stats: Stats,
+    /// Ripples to draw this frame, set by the app before painting.
+    pub(crate) ink: Vec<paint::Ink>,
 }
 
 impl Tree {
