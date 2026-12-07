@@ -73,6 +73,7 @@ Next: text input and the keyboard, and the iOS host on an iPhone. [docs/progress
 | Command | Shows |
 |---|---|
 | `cargo run -p counter` | The MAUI-style sample: image, text, a counting button, scrolling |
+| `cargo xtask android run --app todo` | A todo list kept in memory (a `Vec` in one `State`) in a lazy stack: add, mark done, delete, filter, clear done, add 1,000 |
 | `cargo run -p morpho-desktop --example tasks` | A `.task` clock, `compute` on another thread, a thread reporting progress |
 | `cargo run -p morpho-desktop --example lazy_list` | 10,000 rows in a lazy stack, built only while near the screen |
 | `cargo run -p morpho-desktop --example flow` | Wrapping chips with `flow`, each keeping its selection with `key` |
