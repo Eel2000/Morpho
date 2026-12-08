@@ -1764,3 +1764,62 @@ fn a_clickable_around_a_button_keeps_its_own_action() {
     tap(&mut app, find(&drawn, "ok"));
     assert_eq!((own.get(), outer.get()), (0, 2));
 }
+
+// Lifetimes: tasks and the app or screen that started them.
+
+#[test]
+fn dropping_the_app_cancels_its_tasks() {
+    let signal = Signal::default();
+    let dropped = Rc::new(std::cell::Cell::new(0));
+    let (s, d) = (signal.clone(), dropped.clone());
+    let mut first = app(component(move || {
+        let ticks = state(0);
+        let (s, d) = (s.clone(), d.clone());
+        text(ticks).task(async move {
+            let _guard = Guard(d);
+            s.await;
+            ticks.update(|t| *t += 1);
+        })
+    }));
+    first.frame();
+    drop(first);
+    assert_eq!(dropped.get(), 1, "the future went with the app");
+
+    // The activity opens again in the same process.
+    signal.fire();
+    let mut second = app(text("second"));
+    assert_eq!(labels(&mut second), ["second"]);
+}
+
+#[test]
+fn a_tap_task_may_finish_after_its_screen_is_gone() {
+    let signal = Signal::default();
+    let finished = Rc::new(std::cell::Cell::new(false));
+    let (s, f) = (signal.clone(), finished.clone());
+    let show = State::new(true);
+    let mut app = app(component(move || {
+        let (s, f) = (s.clone(), f.clone());
+        show.get().then(move || {
+            component(move || {
+                let saved = state(false);
+                let (s, f) = (s.clone(), f.clone());
+                button("save", move || {
+                    let (s, f) = (s.clone(), f.clone());
+                    spawn(async move {
+                        s.await;
+                        saved.set(true);
+                        f.set(saved.try_get().is_none());
+                    });
+                })
+            })
+        })
+    }));
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "save"));
+    app.frame();
+    show.set(false);
+    app.frame();
+    signal.fire();
+    app.frame();
+    assert!(finished.get(), "the save ran to its end");
+}

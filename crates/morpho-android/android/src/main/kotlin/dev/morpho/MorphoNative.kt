@@ -1,5 +1,6 @@
 package dev.morpho
 
+import android.content.Context
 import android.view.Surface
 
 /**
@@ -14,10 +15,14 @@ internal object MorphoNative {
      * Bumped whenever these signatures or their meaning change. Kotlin and Rust
      * must agree; a stale build stops with a clear message instead of a JNI crash.
      */
-    const val PROTOCOL_VERSION = 2
+    const val PROTOCOL_VERSION = 3
 
-    /** Creates the app. Returns Rust's protocol version. */
-    @JvmStatic external fun nativeCreate(density: Float): Int
+    /**
+     * Creates the app. [context] is the application context, which Rust hands
+     * to crates that call Android APIs (ndk-context). Returns Rust's protocol
+     * version.
+     */
+    @JvmStatic external fun nativeCreate(context: Context, density: Float): Int
 
     @JvmStatic external fun nativeSurfaceChanged(surface: Surface)
 

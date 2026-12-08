@@ -12,6 +12,7 @@
 //! only the new `lib<app>.so` is pushed into the app's files and the activity is
 //! restarted. `MorphoActivity` loads that copy in debuggable builds.
 
+mod debug;
 mod fast;
 mod gradle;
 mod kotlin;
@@ -23,7 +24,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::bail;
-use crate::util::{capture, cmd, exec, home, parse_flags, root, tool_in, which, Result};
+use crate::util::{
+    capture, cmd, exec, home, parse_flags, root, take_switches, tool_in, which, Result,
+};
 use gradle::GradleProject;
 
 /// The activity every Morpho app launches (the Kotlin host).
@@ -47,18 +50,23 @@ pub struct Options {
     serial: Option<String>,
     /// Reinstall the whole APK even if a hot-swap would do.
     full: bool,
+    /// Build without optimisations and attach LLDB (`run --debug`).
+    debug: bool,
+    /// Return once the app starts instead of showing its log.
+    detach: bool,
 }
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let full = args.contains(&"--full");
-        let rest: Vec<&str> = args.iter().copied().filter(|a| *a != "--full").collect();
+        let ([full, debug, detach], rest) = take_switches(args, ["--full", "--debug", "--detach"]);
         let mut opts = Options {
             app: DEFAULT_APP.to_string(),
             abis: Vec::new(),
             avd: None,
             serial: None,
             full,
+            debug,
+            detach,
         };
         for (flag, value) in parse_flags(&rest, &["--app", "--abi", "--avd", "--serial"])? {
             match flag {
@@ -135,7 +143,7 @@ pub fn build(opts: &Options) -> Result {
             project.assemble_debug(&sdk, &abis)?
         }
         None => {
-            fast::build_libs(&sdk, &app, &abis)?;
+            fast::build_libs(&sdk, &app, &abis, opts.debug)?;
             let host = fast::host_dex(&sdk)?;
             fast::package(&sdk, &app, &abis, &host)?
         }
@@ -187,15 +195,19 @@ pub fn run(opts: &Options) -> Result {
     };
 
     if let Some((project, reason)) = app.gradle_reason() {
+        if opts.debug {
+            bail!("--debug needs the fast path, and this app builds with Gradle ({reason})");
+        }
         eprintln!("Building with Gradle: {reason}");
         let apk = project.assemble_debug(&sdk, &abis)?;
         wait_for_boot(&adb, &serial)?;
         device.install(&apk)?;
         fs::remove_file(installed_marker(&app, &serial)).ok();
-        return device.start();
+        device.start()?;
+        return device.follow(opts);
     }
 
-    fast::build_libs(&sdk, &app, &abis)?;
+    fast::build_libs(&sdk, &app, &abis, opts.debug)?;
     let host = fast::host_dex(&sdk)?;
     let fingerprint = fast::fingerprint(&app, &abis, &host)?;
     let marker = installed_marker(&app, &serial);
@@ -206,13 +218,12 @@ pub fn run(opts: &Options) -> Result {
     if !opts.full && same_apk && device.is_installed()? {
         match device.hot_swap(&fast::lib_path(&app, &abis[0])) {
             Ok(()) => {
-                device.start()?;
                 eprintln!(
                     "Hot-swapped lib{}.so in {:.1} s (--full reinstalls the APK)",
                     app.lib_name,
                     start.elapsed().as_secs_f32()
                 );
-                return Ok(());
+                return launch(&sdk, &app, &device, &abis[0], opts);
             }
             Err(e) => eprintln!("Hot-swap failed ({e}); reinstalling"),
         }
@@ -222,7 +233,16 @@ pub fn run(opts: &Options) -> Result {
     device.install(&apk)?;
     fs::create_dir_all(app.out_dir())?;
     fs::write(&marker, fingerprint)?;
-    device.start()
+    launch(&sdk, &app, &device, &abis[0], opts)
+}
+
+/// Starts the installed app, then shows its log or debugs it.
+fn launch(sdk: &Sdk, app: &App, device: &Device, abi: &str, opts: &Options) -> Result {
+    if opts.debug {
+        return debug::run(sdk, device, &fast::lib_path(app, abi), abi);
+    }
+    device.start()?;
+    device.follow(opts)
 }
 
 /// Remembers which manifest and host a device has installed, so the next `run`
@@ -301,10 +321,53 @@ impl Device<'_> {
     fn start(&self) -> Result {
         let component = format!("{}/{ACTIVITY}", self.package);
         exec(self.shell().args(["am", "start", "-S", "-n", &component]))?;
+        eprintln!("Running on {}", self.serial);
+        Ok(())
+    }
+
+    /// The app's process ID, once it has one (up to 10 s).
+    fn pid(&self) -> Result<String> {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(10) {
+            let out = self.shell().args(["pidof", self.package]).output()?;
+            let pid = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !pid.is_empty() {
+                return Ok(pid);
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        bail!("{} did not start (see adb logcat)", self.package)
+    }
+
+    /// Shows the app's log (its `log` records, stdout, stderr and crashes)
+    /// until Ctrl-C, like `cargo run`; the app keeps running. `--detach`
+    /// returns at once.
+    fn follow(&self, opts: &Options) -> Result {
+        if opts.detach {
+            eprintln!(
+                "Logs: adb -s {} logcat --pid=$(adb -s {} shell pidof {})",
+                self.serial, self.serial, self.package
+            );
+            return Ok(());
+        }
+        let pid = self.pid()?;
         eprintln!(
-            "Running on {}. Logs: adb -s {} logcat -s Morpho AndroidRuntime",
-            self.serial, self.serial
+            "Showing the log of {} (pid {pid}); Ctrl-C stops showing it",
+            self.package
         );
+        cmd(self.adb)
+            .args([
+                "-s",
+                self.serial,
+                "logcat",
+                "-v",
+                "color",
+                "-v",
+                "brief",
+                "--pid",
+                &pid,
+            ])
+            .status()?;
         Ok(())
     }
 }
@@ -547,5 +610,11 @@ mod tests {
         let opts = Options::parse(&["--full", "--abi", "x86_64"]).unwrap();
         assert!(opts.full);
         assert_eq!(opts.abis, ["x86_64"]);
+    }
+    #[test]
+    fn debug_and_detach_are_switches() {
+        let opts = Options::parse(&["--debug", "--serial", "emulator-5554", "--detach"]).unwrap();
+        assert!(opts.debug && opts.detach && !opts.full);
+        assert_eq!(opts.serial.as_deref(), Some("emulator-5554"));
     }
 }

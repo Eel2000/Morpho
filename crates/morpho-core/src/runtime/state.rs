@@ -10,7 +10,10 @@ use super::with_inner;
 ///
 /// `State<T>` is a small `Copy` handle (slot index plus generation), so closures
 /// can capture it without cloning. It is `!Send`: it lives on the UI thread.
-/// Using a handle after `dispose` panics instead of reading another value.
+/// Once the slot is freed (`dispose`, or its component left the tree), reading
+/// panics instead of returning another value, and writing does nothing: a
+/// task may finish after the screen that started it is gone. Use
+/// [`try_get`](State::try_get) to read in such a task.
 pub struct State<T: 'static> {
     index: usize,
     generation: u32,
@@ -93,20 +96,42 @@ impl<T: 'static> State<T> {
         self.with(T::clone)
     }
 
-    /// Replace the value and invalidate every scope that read it.
+    /// [`get`](State::get), or `None` once the slot has been freed. For tasks
+    /// that may outlive the component that owns the state.
+    pub fn try_get(&self) -> Option<T>
+    where
+        T: Clone,
+    {
+        self.is_alive().then(|| self.get())
+    }
+
+    /// Replace the value and invalidate every scope that read it. Does
+    /// nothing once the slot has been freed.
+    #[track_caller]
     pub fn set(&self, value: T) {
         self.update(|v| *v = value);
     }
 
     /// Change the value in place and invalidate every scope that read it.
+    /// Once the slot has been freed, does nothing: `f` is not called.
     ///
     /// Do not read the same state from inside `f`.
+    #[track_caller]
     pub fn update(&self, f: impl FnOnce(&mut T)) {
+        if !self.is_alive() {
+            note_late_write(std::panic::Location::caller());
+            return;
+        }
         {
             let cell = self.cell(false);
             f(&mut cell.borrow_mut());
         }
-        let requester = with_inner(|rt| rt.notify(self.index));
+        // `f` may have freed the slot.
+        let requester = with_inner(|rt| {
+            rt.is_live(self.index, self.generation)
+                .then(|| rt.notify(self.index))
+                .flatten()
+        });
         if let Some(request) = requester {
             request();
         }
@@ -140,6 +165,16 @@ impl<T: 'static> State<T> {
             rt.free(self.index)
         });
         drop(value);
+    }
+}
+
+/// Debug builds: reports the first write to a freed state.
+fn note_late_write(at: &std::panic::Location<'_>) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    if cfg!(debug_assertions) {
+        ONCE.call_once(|| {
+            eprintln!("morpho: {at} set a State whose component is gone; ignored (reported once)");
+        });
     }
 }
 

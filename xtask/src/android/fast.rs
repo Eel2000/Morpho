@@ -28,7 +28,10 @@ pub fn lib_path(app: &App, abi: &str) -> PathBuf {
         .join(format!("lib{}.so", app.lib_name))
 }
 
-pub fn build_libs(sdk: &Sdk, app: &App, abis: &[String]) -> Result {
+/// Builds `lib<app>.so` for each ABI: optimised (the CPU renderer is too slow
+/// to judge the app by otherwise), or with `debug` unoptimised with full debug
+/// info, for LLDB.
+pub fn build_libs(sdk: &Sdk, app: &App, abis: &[String], debug: bool) -> Result {
     let libs = libs_dir(app);
     if libs.exists() {
         fs::remove_dir_all(&libs)?;
@@ -39,11 +42,14 @@ pub fn build_libs(sdk: &Sdk, app: &App, abis: &[String]) -> Result {
     for abi in abis {
         c.args(["-t", abi]);
     }
+    c.args(["--platform", MIN_SDK, "-o"])
+        .arg(&libs)
+        .args(["build", "-p", &app.name, "--lib"]);
+    if !debug {
+        c.arg("--release");
+    }
     exec(
-        c.args(["--platform", MIN_SDK, "-o"])
-            .arg(&libs)
-            .args(["build", "-p", &app.name, "--lib", "--release"])
-            .env("ANDROID_HOME", &sdk.home)
+        c.env("ANDROID_HOME", &sdk.home)
             .env("ANDROID_NDK_HOME", sdk.ndk()?),
     )
 }

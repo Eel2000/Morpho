@@ -15,7 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::bail;
-use crate::util::{capture, cargo, cmd, exec, parse_flags, root, Result};
+use crate::util::{capture, cargo, cmd, exec, parse_flags, root, take_switches, Result};
 
 const FRAMEWORKS: [&str; 9] = [
     "UIKit",
@@ -35,16 +35,22 @@ pub struct Options {
     app: String,
     device: Option<String>,
     release: bool,
+    /// Attach LLDB at launch (`run --debug`).
+    debug: bool,
+    /// Return once the app starts instead of showing its output.
+    detach: bool,
 }
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let release = args.contains(&"--release");
-        let args: Vec<&str> = args.iter().copied().filter(|a| *a != "--release").collect();
+        let ([release, debug, detach], args) =
+            take_switches(args, ["--release", "--debug", "--detach"]);
         let mut opts = Options {
             app: "counter".to_string(),
             device: None,
             release,
+            debug,
+            detach,
         };
         for (flag, value) in parse_flags(&args, &["--app", "--device"])? {
             match flag {
@@ -251,16 +257,63 @@ pub fn run(opts: &Options) -> Result {
             .args(["simctl", "install", &device.udid])
             .arg(&app),
     )?;
+    let bundle = bundle_id(&opts.app);
     // Restarts the app if it is already running, as `android run` does.
-    exec(cmd("xcrun").args([
-        "simctl",
-        "launch",
-        "--terminate-running-process",
-        &device.udid,
-        &bundle_id(&opts.app),
-    ]))?;
-    eprintln!("Running on {} ({})", device.name, device.udid);
+    let mut launch = cmd("xcrun");
+    launch.args(["simctl", "launch", "--terminate-running-process"]);
+
+    if opts.debug {
+        // The app stops before its first instruction until LLDB attaches.
+        let out = capture(launch.args(["--wait-for-debugger", &device.udid, &bundle]))?;
+        let pid = launched_pid(&out).ok_or_else(|| format!("no pid in `{}`", out.trim()))?;
+        eprintln!(
+            "{bundle} (pid {pid}) on {} is waiting for the debugger. \
+             In LLDB: set breakpoints, then `continue`.",
+            device.name
+        );
+        // rust-lldb: LLDB with the Rust toolchain's pretty-printers.
+        exec(cmd("rust-lldb").args(["-o", &format!("process attach --pid {pid}")]))?;
+        return Ok(());
+    }
+
+    if opts.detach {
+        exec(launch.args([&device.udid, &bundle]))?;
+        eprintln!("Running on {} ({})", device.name, device.udid);
+        return Ok(());
+    }
+
+    // Like `cargo run`: the app's `log` records (unified log) and its stdout
+    // and stderr, until the app exits or Ctrl-C.
+    let mut log = cmd("xcrun")
+        .args([
+            "simctl",
+            "spawn",
+            &device.udid,
+            "log",
+            "stream",
+            "--style",
+            "compact",
+        ])
+        .args(["--level", "debug", "--predicate"])
+        .arg(format!("subsystem == \"{bundle}\""))
+        .spawn()?;
+    eprintln!(
+        "Running on {} ({}); showing its output, Ctrl-C stops the app",
+        device.name, device.udid
+    );
+    let status = launch
+        .args(["--console-pty", &device.udid, &bundle])
+        .status();
+    log.kill().ok();
+    status?;
     Ok(())
+}
+
+/// The pid in `simctl launch` output: `dev.morpho.counter: 4242`.
+fn launched_pid(out: &str) -> Option<u32> {
+    out.lines()
+        .find_map(|line| line.rsplit_once(": "))
+        .and_then(|(_, pid)| pid.trim().parse().ok())
 }
 
 struct Simulator {
@@ -368,6 +421,19 @@ mod tests {
         let opts = Options::parse(&["--release", "--app", "demo"]).unwrap();
         assert!(opts.release);
         assert_eq!(opts.app, "demo");
+    }
+
+    #[test]
+    fn debug_and_detach_are_switches() {
+        let opts = Options::parse(&["--debug", "--device", "iPhone 16", "--detach"]).unwrap();
+        assert!(opts.debug && opts.detach && !opts.release);
+        assert_eq!(opts.device.as_deref(), Some("iPhone 16"));
+    }
+
+    #[test]
+    fn reads_the_launched_pid() {
+        assert_eq!(launched_pid("dev.morpho.counter: 4242\n"), Some(4242));
+        assert_eq!(launched_pid("An error was encountered"), None);
     }
 
     #[test]
