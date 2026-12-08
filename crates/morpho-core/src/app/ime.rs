@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use super::select::{FieldTouch, TextGestures};
 use super::App;
 use crate::edit::{
     ChangeOrigin, CharIdx, Command, Editor, ImeRequest, ImeSnapshot, InputConfig, Submit,
@@ -46,20 +47,23 @@ pub(super) struct Ime {
     /// The last tap on a field: its node, time and place, to spot a double
     /// tap.
     pub(super) last_tap: Option<(NodeId, f64, (f32, f32))>,
-    /// A single tap puts the caret at the nearer edge of the word under it
-    /// (iOS), not inside the word.
-    pub(super) taps_snap_to_words: bool,
+    /// Which platform's text gestures and handles to follow.
+    pub(super) gestures: TextGestures,
+    /// Selection handles show while the focused field's selection, made by
+    /// touch, is not collapsed.
+    pub(super) handles: bool,
+    /// A finger on a field that may become a long press or a handle drag.
+    pub(super) touch: Option<FieldTouch>,
 }
 
 impl App {
     // --- For hosts ---
 
-    /// Makes a single tap on a field put the caret at the nearer edge of the
-    /// word under it, as iOS text views do. The iOS keyboard expects this: a
-    /// caret left inside a word makes it commit the word's first half as a
-    /// word of its own on the next tap.
-    pub fn set_taps_snap_to_words(&mut self, on: bool) {
-        self.ime.taps_snap_to_words = on;
+    /// Follows `gestures` for taps, long presses and selection handles in
+    /// text fields. Android's by default; the iOS host sets
+    /// [`TextGestures::Ios`].
+    pub fn set_text_gestures(&mut self, gestures: TextGestures) {
+        self.ime.gestures = gestures;
     }
 
     /// What the keyboard bridge must do, oldest first. Hosts call this after
@@ -188,6 +192,7 @@ impl App {
     /// Takes focus away from the focused field and hides the keyboard.
     pub fn blur(&mut self) {
         if let Some(field) = self.ime.focus.take() {
+            self.ime.handles = false;
             self.unfocus(&field);
             self.ime.session += 1;
             self.ime.requests.push(ImeRequest::Hide);
@@ -228,13 +233,14 @@ impl App {
         } else {
             // A third tap starts over.
             self.ime.last_tap = Some((node, now, (x, y)));
-            let pos = if self.ime.taps_snap_to_words {
+            let pos = if self.ime.gestures == TextGestures::Ios {
                 field.word_edge_near(pos)
             } else {
                 pos
             };
             field.place_caret(pos)
         };
+        self.ime.handles = double;
         if applied.changed {
             self.field_changed(&field);
         }
@@ -242,7 +248,7 @@ impl App {
     }
 
     /// Shows the caret now and restarts its blink.
-    fn restart_blink(&mut self) {
+    pub(super) fn restart_blink(&mut self) {
         self.ime.caret_since = (self.clock)();
     }
 
@@ -270,7 +276,7 @@ impl App {
     /// Gives `field` focus and opens a keyboard session for it. Focusing
     /// the focused field again asks to show the keyboard (it may have been
     /// dismissed) in the same session.
-    fn focus(&mut self, field: &Rc<Field>) {
+    pub(super) fn focus(&mut self, field: &Rc<Field>) {
         let same = self
             .ime
             .focus
@@ -281,6 +287,7 @@ impl App {
                 self.unfocus(&old);
             }
             self.ime.session += 1;
+            self.ime.handles = false;
             field.focused.set(true);
             let node = field.node.get();
             self.cx.tree.set_modifiers(node, field.modifiers());
@@ -314,7 +321,7 @@ impl App {
     }
 
     /// A field's text or selection changed: lay it out again and repaint.
-    fn field_changed(&mut self, field: &Rc<Field>) {
+    pub(super) fn field_changed(&mut self, field: &Rc<Field>) {
         self.restart_blink();
         let node = field.node.get();
         if self.cx.tree.contains(node) {

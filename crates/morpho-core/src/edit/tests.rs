@@ -924,3 +924,22 @@ fn word_at_finds_the_segment_for_a_double_tap() {
     let empty = Editor::with_text(FieldConfig::default(), "");
     assert_eq!(empty.word_at(CharIdx(0)), CharIdx(0)..CharIdx(0));
 }
+
+#[test]
+fn replacing_a_word_with_itself_keeps_the_caret_inside_it() {
+    let mut e = editor("buy milk");
+    e.apply(
+        Command::SetSelection(Selection::caret(CharIdx(6))),
+        ChangeOrigin::Gesture,
+    );
+    let applied = e.apply(
+        Command::Replace {
+            range: CharIdx(4)..CharIdx(8),
+            text: "milk".into(),
+        },
+        KB,
+    );
+    assert!(!applied.changed);
+    assert_eq!(e.text(), "buy milk");
+    assert_eq!(e.selection(), Selection::caret(CharIdx(6)));
+}

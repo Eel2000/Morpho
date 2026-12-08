@@ -456,9 +456,17 @@ impl Editor {
             Command::Replace { range, text } => {
                 let (start, end) = self.clamp_range(range);
                 let (text, filtered) = self.committed(start..end, &text);
-                let n = self.splice(start..end, &text);
+                // The iOS keyboard "accepts" the word around the caret
+                // with its own text when the selection is about to move;
+                // that must not pull a caret inside the word to its end.
+                let same = self.text.slice(start..end) == text.as_str();
+                let n = if same {
+                    end - start
+                } else {
+                    self.splice(start..end, &text)
+                };
                 let map = |p: CharIdx| {
-                    CharIdx(if p.0 <= start {
+                    CharIdx(if p.0 <= start || same {
                         p.0
                     } else if p.0 >= end {
                         p.0 - (end - start) + n
