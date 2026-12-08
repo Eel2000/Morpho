@@ -30,13 +30,13 @@ The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hos
 | Area | What you get |
 |---|---|
 | Views | `text`, `button`, `image`, `spacer`, `vstack` / `hstack` / `zstack`, `scroll`, `for_each`, `lazy_vstack` / `lazy_hstack`, `flow`, `layout(children, policy)`, `Option<V>` branches, tuples and `Vec`s of children |
-| Modifiers | padding, size, `fill_max_*`, offset, weight, align, background, border, corner radius, `ignores_safe_area` |
+| Modifiers | padding, size, `fill_max_*`, offset, weight, align, background, border, corner radius, `ignores_safe_area`, `clickable` (with the Material press ripple) |
 | State | `state`, `remember`, `derived`, `rx!`, `key(id, \|\| ..)`, owners that free state with its component |
 | Components | `#[component] fn` with parameter skipping, generic components, `component(\|\| ..)` inline scopes |
 | Async | `spawn`, `.task(..)`, `.task_id(..)`, `compute`, `sleep`, `StateSender` from any thread |
-| Input | Taps, drags, flings and the mouse wheel on scroll containers |
+| Input | Taps (with an Android-style ripple on buttons and `.clickable` views), drags, flings and the mouse wheel on scroll containers |
 | Rendering | Skia on the CPU, logical pixels snapped to device pixels |
-| Hosts | Android (thin Kotlin host, phone-tested), desktop window (preview), iOS (M0 scene; the Rust host is next) |
+| Hosts | Android (thin Kotlin host, phone-tested), iOS (Rust host, simulator-tested). The desktop window is a development preview; V1 is mobile only |
 | Tooling | `cargo xtask android run` with hot-swap of the Rust library, `cargo xtask ios run` |
 
 Text input and the keyboard come with milestone M2.
@@ -136,6 +136,22 @@ fn tag_chip(name: String, selected: bool, on_tap: impl Fn()) -> impl View {
 - In debug builds, a parameter that is not `PartialEq` is reported once on stderr, because it makes the component run every time.
 
 For a one-off scope without parameters, `component(|| ..)` works inline.
+
+Buttons are not the only thing you can tap. `.clickable(on_tap)` makes any view tappable, with the press ripple Android shows:
+
+```rust
+#[component]
+fn tag_row(name: String, on_open: impl Fn()) -> impl View {
+    text(name)
+        .padding_insets(Insets::symmetric(20.0, 14.0))
+        .fill_max_width()
+        .clickable(move || on_open())
+}
+```
+
+- The ripple and the tap area are the box of everything written **before** `.clickable`. Write `.padding(..)`, `.background(..)` and `.corner_radius(..)` first; anything after it sits outside.
+- The ripple is the text colour at 10% opacity. On a dark or coloured fill, use `.ripple_color(Color::WHITE)`.
+- Buttons ripple on their own, in their label colour.
 
 ### 5. Layout: stacks and modifiers
 
@@ -272,7 +288,7 @@ fn search(query: String) -> impl View {
 }
 ```
 
-- `spawn(future)` runs a future on the UI executor. Called in a component body, the task belongs to that component and is cancelled when the component leaves.
+- `spawn(future)` runs a future on the UI executor. Called in a component body, the task belongs to that component and is cancelled when the component leaves. Called in a tap handler, it runs to its end even if the screen is gone, so a save completes; setting state that no longer exists does nothing.
 - `view.task(fut)` starts with the view and is cancelled when the view is torn down. `view.task_id(id, fut)` also restarts when `id` changes.
 - `compute(f)` runs `f` on another thread and resolves on the UI thread. `sleep(d)` waits.
 - `state.sender()` returns a `StateSender<T>` for plain threads. Its `set` and `update` are applied at the start of the next frame.
@@ -328,7 +344,8 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | View | Notes |
 |---|---|
 | `text(value)` | `value` is a `&str` / `String`, a `State`, a `Derived`, or a closure (`rx!`). `.font_size`, `.bold`, `.color`, `.text_align` |
-| `button(label, on_tap)` | Filled, rounded. `.background(color)` replaces its fill, `.color(c)` sets the label colour, `.corner_radius(r)` |
+| `button(label, on_tap)` | Filled, rounded. `.background(color)` replaces its fill, `.color(c)` sets the label colour, `.corner_radius(r)`. Ripples in its label colour when pressed |
+| `view.clickable(on_tap)` | Makes any view tappable with the Material ripple: it starts under the finger, grows to fill the view (clipped to its corner radius) and fades after release; inside a scroll it waits 100 ms so a drag never flashes it. It covers what is written before it (`.padding(16).background(..).corner_radius(12).clickable(..)`); later modifiers are outside its tap area. `.ripple_color(c)` (default: the text colour, use white on dark fills) |
 | `image(ImageData)` | `ImageData::png(bytes)`. Aspect-fit and centred. Decoded once and cached by the renderer |
 | `spacer()` | Weight 1 by default |
 | `vstack` / `hstack` | `.spacing`, `.arrangement`, `.alignment` |
@@ -359,7 +376,7 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 
 1. `remember` and `state` are identified by call order. Inside loops whose items change, use `key` or `for_each`.
 2. A child is measured once per layout pass. Custom policies must not measure a child twice (debug builds panic).
-3. State belongs to the component that created it. Reading a `State` after its component left the tree panics.
+3. State belongs to the component that created it. After that component leaves the tree, reading the `State` panics and setting it does nothing. In a task that may outlive its screen, read with `try_get()`.
 4. UI state is touched only on the UI thread. Use `compute`, `spawn` or `StateSender` to come back to it.
 5. A tuple holds up to 10 children. Nest tuples for more; they flatten into the same stack.
 6. `fill_max_*` needs bounded space. It does nothing along a scroll axis, and an error is reported.
@@ -410,7 +427,13 @@ If nothing changed, no frame runs at all.
 
 ### Input
 
-- `App` hit-tests a tap on the deepest control under the pointer, and fires it when the pointer goes down and up on the same control.
+- `App` hit-tests a tap on the deepest control under the pointer, and fires it when the pointer goes down and up on the same control. A `.clickable` view takes taps only inside its ripple box.
+- **The press ripple** follows Compose's `RippleAnimation`. `.clickable` adds a `Modifier::Ripple(color)` marker to the node, so the ripple's box is the layer of everything before it. On a press, `App` starts a ripple. Each frame it works out how far the ripple has grown, its centre and its fade, and the paint pass draws it after the node's children:
+  - It starts at 30% of the box's longer side under the finger and grows to half the diagonal plus 10 over 225 ms (fast-out-slow-in), while its centre moves to the middle.
+  - It fades in over 75 ms, and fades out over 150 ms once it is released *and* fully grown.
+  - It is drawn as a `FillCircle` inside a `PushClip` with the node's corner radius.
+  - Inside a scroll, a press waits 100 ms (Android's tap timeout). A drag that starts first cancels it, and a quicker release shows it at once.
+  - While a ripple runs, the app keeps asking for frames, and it stops once the ripple is gone.
 - Drags past the touch slop go to the innermost scroll container that can move along the drag. Velocity over the last 100 ms starts an exponential fling (time constant 0.325 s).
 
 ---
@@ -419,6 +442,8 @@ If nothing changed, no frame runs at all.
 
 - Rendering is CPU Skia. Metal and GL backends come later, and size and memory budgets are not measured yet.
 - There is no text input or keyboard yet (M2), no navigation, and no theming (dark mode keeps a light app).
+- The press ripple is Material's on both platforms; the iOS highlight comes with Cupertino styling (M4). There is no long press yet.
+- V1 is mobile only: the desktop window is a development preview.
 - The iOS host runs on the simulator only so far (an iPhone needs a signing identity), with no App Store build yet.
 - `compute` and `sleep` use a thread per call until there is a worker pool and a timer.
 - Custom layout policies do not read parent data (`weight`, `align`) yet.

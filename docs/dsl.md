@@ -263,7 +263,7 @@ Rows are keyed. Each row is its own recomposition scope: a row is rebuilt when i
 ```rust
 button("Save", save)
 button(Icon::Plus, add)
-view.on_tap(move || count.inc())
+view.clickable(move || count.inc())   // built: any view, with the Material press ripple
 view.on_long_press(..)
 text_field(draft).on_submit(add).submit_label(Submit::Done)
 row.swipe_actions((button("Delete", delete).role(Role::Destructive),))
@@ -301,7 +301,7 @@ spawn(async move { ... }) // UI-executor task owned by the current view
 ```
 
 - `.task` starts when the view appears and is **cancelled when it disappears**.
-- `spawn` tasks are also cancelled when their owning view is removed.
+- `spawn` tasks started in a component body are also cancelled when the component is removed. Started in a tap handler, they run to their end; setting state that is gone does nothing.
 - `background(fut)` runs `fut` on the background runtime and returns a future the UI side can await.
 
 ### Threads and heavy work

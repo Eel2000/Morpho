@@ -2,13 +2,12 @@
 //! frames. Hosts (Android, iOS, desktop) only forward size, pointer events and
 //! draw the returned display list.
 
-use std::any::Any;
 use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::layout::{Alignment, Constraints, Insets, Modifier};
 use crate::text::TextSystem;
-use crate::tree::{Axis, Kind, NodeId};
+use crate::tree::{Axis, Ink, Kind, NodeId};
 use crate::view::{apply_pending, Cx, View};
 use crate::{env, runtime, Color, DisplayList, DrawCmd, Size};
 
@@ -24,6 +23,14 @@ const FLING_STOP_SPEED: f32 = 50.0;
 const WHEEL_LINE: f32 = 40.0;
 /// Only the last part of a drag sets the fling speed.
 const VELOCITY_WINDOW: f64 = 0.1;
+/// Inside a scroll a press shows only after this long without moving, so
+/// starting a drag does not flash a ripple (Android's tap timeout).
+const TAP_TIMEOUT: f64 = 0.1;
+/// Ripple timings from Compose's `RippleAnimation`: the circle grows and
+/// moves to the centre, fades in, and fades out once released and grown.
+const RIPPLE_GROW: f64 = 0.225;
+const RIPPLE_FADE_IN: f64 = 0.075;
+const RIPPLE_FADE_OUT: f64 = 0.15;
 
 /// A pointer that is down.
 struct Pointer {
@@ -37,6 +44,23 @@ struct Pointer {
     samples: Vec<(f64, f32)>,
 }
 
+/// A press on a node with a ripple, inside a scroll, not shown yet.
+struct PendingPress {
+    node: NodeId,
+    origin: (f32, f32),
+    time: f64,
+}
+
+/// A ripple on screen.
+struct Ripple {
+    node: NodeId,
+    /// Touch point from the node's top-left corner.
+    origin: (f32, f32),
+    start: f64,
+    /// When the finger lifted (or the press was cancelled).
+    released: Option<f64>,
+}
+
 /// A scroll still moving after a fast release.
 struct Fling {
     node: NodeId,
@@ -45,12 +69,15 @@ struct Fling {
     time: f64,
 }
 
+type Teardown = Box<dyn FnOnce(&mut Cx)>;
+
 pub struct App {
     cx: Cx,
     /// A fixed container holding the root view, so the root view may replace
     /// its own node without the app noticing.
     root: NodeId,
-    _root_state: Box<dyn Any>,
+    /// Tears the root view down; taken when the app is dropped.
+    teardown: Option<Teardown>,
     size: Size,
     /// Device pixels per logical pixel, for pixel snapping.
     scale: f32,
@@ -61,6 +88,8 @@ pub struct App {
     pressed: Option<NodeId>,
     pointer: Option<Pointer>,
     fling: Option<Fling>,
+    pending_press: Option<PendingPress>,
+    ripples: Vec<Ripple>,
     /// Seconds since some fixed point; replaced in tests.
     clock: Box<dyn Fn() -> f64>,
 }
@@ -83,7 +112,7 @@ impl App {
         Self {
             cx,
             root: container,
-            _root_state: Box::new((root, state)),
+            teardown: Some(Box::new(move |cx| root.teardown(state, cx))),
             size: Size::default(),
             scale: 1.0,
             safe_area: Insets::default(),
@@ -92,6 +121,8 @@ impl App {
             pressed: None,
             pointer: None,
             fling: None,
+            pending_press: None,
+            ripples: Vec::new(),
             clock: {
                 let start = std::time::Instant::now();
                 Box::new(move || start.elapsed().as_secs_f64())
@@ -171,14 +202,105 @@ impl App {
             apply_pending(&mut self.cx);
             self.layout();
         }
+        self.step_ripples();
         let mut list = DisplayList::new();
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);
         list.snap_to_pixels(self.scale);
-        if self.fling.is_some() {
+        if self.fling.is_some() || self.pending_press.is_some() || !self.ripples.is_empty() {
             runtime::request_frame();
         }
         list
+    }
+
+    /// Shows a press that waited out the tap timeout, advances every ripple
+    /// and hands this frame's ones to the paint pass.
+    fn step_ripples(&mut self) {
+        let now = (self.clock)();
+        if let Some(p) = &self.pending_press {
+            if now - p.time >= TAP_TIMEOUT {
+                let p = self.pending_press.take().unwrap();
+                self.start_ripple(p.node, p.origin, None);
+            }
+        }
+        let tree = &self.cx.tree;
+        self.ripples.retain(|r| {
+            tree.contains(r.node)
+                && r.released
+                    .is_none_or(|up| now < fade_out_start(r.start, up) + RIPPLE_FADE_OUT)
+        });
+        self.cx.tree.ink = self
+            .ripples
+            .iter()
+            .map(|r| {
+                let t = now - r.start;
+                let grown = (t / RIPPLE_GROW).clamp(0.0, 1.0) as f32;
+                let fade_in = (t / RIPPLE_FADE_IN).clamp(0.0, 1.0) as f32;
+                let fade_out = r.released.map_or(1.0, |up| {
+                    1.0 - ((now - fade_out_start(r.start, up)) / RIPPLE_FADE_OUT).clamp(0.0, 1.0)
+                        as f32
+                });
+                Ink {
+                    node: r.node,
+                    origin: r.origin,
+                    grow: fast_out_slow_in(grown),
+                    travel: grown,
+                    alpha: fade_in.min(fade_out),
+                }
+            })
+            .collect();
+    }
+
+    fn start_ripple(&mut self, node: NodeId, origin: (f32, f32), released: Option<f64>) {
+        let now = (self.clock)();
+        self.ripples.push(Ripple {
+            node,
+            origin,
+            start: now,
+            released,
+        });
+        self.repaint();
+    }
+
+    /// Lets the held ripple fade out, and drops a press not shown yet
+    /// (`show_pending`: show it first, for a quick tap inside a scroll).
+    fn release_press(&mut self, show_pending: bool) {
+        let now = (self.clock)();
+        if let Some(p) = self.pending_press.take() {
+            if show_pending {
+                self.start_ripple(p.node, p.origin, Some(now));
+            }
+        }
+        for r in self.ripples.iter_mut().filter(|r| r.released.is_none()) {
+            r.released = Some(now);
+        }
+        self.repaint();
+    }
+
+    /// The press of a tappable node with a ripple: at once, or after the tap
+    /// timeout inside a scroll.
+    fn press(&mut self, node: NodeId, x: f32, y: f32, in_scroll: bool) {
+        let has_ripple = self
+            .cx
+            .tree
+            .modifiers(node)
+            .iter()
+            .any(|m| matches!(m, Modifier::Ripple(_)));
+        if !has_ripple {
+            return;
+        }
+        let frame = self.cx.tree.frame(node);
+        let origin = (x - frame.x, y - frame.y);
+        if in_scroll {
+            self.pending_press = Some(PendingPress {
+                node,
+                origin,
+                time: (self.clock)(),
+            });
+            self.repaint();
+        } else {
+            self.start_ripple(node, origin, None);
+        }
     }
 
     fn layout(&mut self) {
@@ -249,10 +371,11 @@ impl App {
     }
 
     fn tappable_at(&self, x: f32, y: f32) -> Option<NodeId> {
-        let taps = &self.cx.taps;
-        self.cx
-            .tree
-            .hit_test(self.root, x, y, |id| taps.contains_key(&id))
+        let tree = &self.cx.tree;
+        // Padding written after `.clickable(..)` is outside it.
+        tree.hit_test(self.root, x, y, |id| {
+            self.cx.tap_handler(id).is_some() && tree.press_area(id).contains(x, y)
+        })
     }
 
     /// A finger or mouse button went down at (x, y), logical pixels.
@@ -265,10 +388,16 @@ impl App {
         } else {
             self.tappable_at(x, y)
         };
+        let scrolls = self.cx.tree.scrolls_at(self.root, x, y);
+        // A second finger or a missed up: the old press is over.
+        self.release_press(false);
+        if let Some(node) = self.pressed {
+            self.press(node, x, y, !scrolls.is_empty());
+        }
         self.pointer = Some(Pointer {
             start: (x, y),
             last: (x, y),
-            scrolls: self.cx.tree.scrolls_at(self.root, x, y),
+            scrolls,
             drag: None,
             samples: Vec::new(),
         });
@@ -304,6 +433,12 @@ impl App {
             p.drag = Some((node, axis));
             p.last = (x, y);
             self.pressed = None;
+            // A drag is not a press: a waiting press never shows and a
+            // shown ripple fades (fields, as `p` still borrows the pointer).
+            self.pending_press = None;
+            for r in self.ripples.iter_mut().filter(|r| r.released.is_none()) {
+                r.released = Some(now);
+            }
         }
         let Some((node, axis)) = p.drag else {
             return;
@@ -318,7 +453,7 @@ impl App {
         p.samples.push((now, along((x, y))));
         p.samples.retain(|(t, _)| now - t <= VELOCITY_WINDOW);
         if self.cx.tree.scroll_by(node, delta) != 0.0 {
-            self.scrolled();
+            self.repaint();
         }
     }
 
@@ -330,13 +465,14 @@ impl App {
                 self.start_fling(node, &p.samples);
             }
         }
+        self.release_press(true);
         let Some(pressed) = self.pressed.take() else {
             return;
         };
         if self.tappable_at(x, y) != Some(pressed) {
             return;
         }
-        if let Some(handler) = self.cx.taps.get(&pressed).cloned() {
+        if let Some(handler) = self.cx.tap_handler(pressed).cloned() {
             (handler.borrow_mut())();
         }
     }
@@ -346,6 +482,7 @@ impl App {
     pub fn pointer_cancel(&mut self) {
         self.pressed = None;
         self.pointer = None;
+        self.release_press(false);
     }
 
     /// A mouse wheel or touchpad turned over (x, y). `lines` are wheel
@@ -370,7 +507,7 @@ impl App {
             }
         }
         if moved {
-            self.scrolled();
+            self.repaint();
         }
     }
 
@@ -390,12 +527,12 @@ impl App {
                 velocity,
                 time: (self.clock)(),
             });
-            self.scrolled();
+            self.repaint();
         }
     }
 
-    /// A scroll offset changed: only a repaint is needed.
-    fn scrolled(&mut self) {
+    /// A scroll offset or a ripple changed: only a repaint is needed.
+    fn repaint(&mut self) {
         self.needs_frame.set(true);
         runtime::request_frame();
     }
@@ -404,6 +541,46 @@ impl App {
     #[cfg(test)]
     pub(crate) fn set_clock(&mut self, clock: impl Fn() -> f64 + 'static) {
         self.clock = Box::new(clock);
+    }
+}
+
+/// A ripple starts fading once released and fully grown.
+fn fade_out_start(start: f64, released: f64) -> f64 {
+    released.max(start + RIPPLE_GROW)
+}
+
+/// Material's standard easing, `cubic-bezier(0.4, 0, 0.2, 1)`.
+fn fast_out_slow_in(x: f32) -> f32 {
+    let (x1, y1, x2, y2) = (0.4f32, 0.0f32, 0.2f32, 1.0f32);
+    let bezier = |t: f32, a: f32, b: f32| {
+        let u = 1.0 - t;
+        3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
+    };
+    // Find t where the curve's x is `x` (x(t) only grows), then its y.
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..24 {
+        let mid = (lo + hi) / 2.0;
+        if bezier(mid, x1, x2) < x {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    bezier((lo + hi) / 2.0, y1, y2)
+}
+
+impl Drop for App {
+    /// Tears the views down, so their tasks end with the app. The runtime
+    /// outlives it: an Android activity can be closed and opened again in
+    /// the same process.
+    fn drop(&mut self) {
+        // A panic may have left views half updated: do not run them again.
+        if std::thread::panicking() {
+            return;
+        }
+        if let Some(teardown) = self.teardown.take() {
+            teardown(&mut self.cx);
+        }
     }
 }
 

@@ -8,7 +8,9 @@
 
 Morpho is a mobile-first, cross-platform UI framework for Rust. You write your interface once as plain Rust functions. Morpho draws it on Android and iOS with Skia, using Material on Android and Cupertino on iOS.
 
-> **Status: early, working core (milestone M1).** The reactive runtime, layout, the basic views, scrolling, lists and async work run on Android phones, the iOS simulator and in a desktop window. Text input and navigation are next. It is not ready for production apps yet.
+> **Status: early, working core (milestone M1).** The reactive runtime, layout, the basic views, tappable views with the press ripple, scrolling, lists and async work run on Android phones and the iOS simulator. Text input and navigation are next. It is not ready for production apps yet.
+>
+> **V1 is mobile only:** Android and iOS. The desktop window is a development preview, not a target.
 
 ```rust
 use morpho_core::prelude::*;
@@ -33,7 +35,8 @@ fn counter() -> impl View {
 
 - **Declarative UI in plain Rust.** Components are ordinary functions. State, `if`, `match` and iterators work the way you already know.
 - **Smart recomposition.** When state changes, only the components that read it run again. Components with equal parameters are skipped, and only changed properties reach the screen.
-- **A familiar vocabulary.** SwiftUI names (`VStack`, `HStack`, `ZStack`, `Text`, `Button`) and chained modifiers (`.padding(16).background(..).corner_radius(12)`).
+- **A familiar vocabulary.** SwiftUI names (`VStack`, `HStack`, `ZStack`, `Text`, `Button`) and chained modifiers (`.padding(16).background(..).corner_radius(12).clickable(..)`).
+- **Touch that feels native.** Buttons and `.clickable` views answer a press with Android's ripple, with the same timings and the same tap delay inside scrolls.
 - **Predictable layout.** Constraints go down, sizes come up, and each child is measured once, as in Jetpack Compose. Write your own layouts with a `LayoutPolicy`.
 - **Async built in.** `spawn`, `.task(..)`, `compute(..)` and `StateSender` bring work from any thread back to the UI thread safely.
 - **Text and keyboard input done properly.** Text rendering, editing and IME support are the main focus of V1, including languages such as Japanese.
@@ -46,12 +49,12 @@ fn counter() -> impl View {
 | Area | Available now |
 |---|---|
 | Views | `text`, `button`, `image`, `spacer`, `vstack` / `hstack` / `zstack`, `scroll`, `for_each`, `lazy_vstack` / `lazy_hstack`, `flow`, `layout(children, policy)` |
-| Modifiers | padding, size, `fill_max_*`, offset, weight, align, background, border, corner radius, safe area |
+| Modifiers | padding, size, `fill_max_*`, offset, weight, align, background, border, corner radius, safe area, `clickable` |
 | State | `state`, `remember`, `derived`, `rx!`, `key(id, \|\| ..)`; state is freed with its component |
 | Components | `#[component]` functions whose body is skipped when their parameters are equal |
 | Async | `spawn`, `.task`, `.task_id`, `compute`, `sleep`, `StateSender` |
-| Input | Taps; drag, fling and mouse-wheel scrolling |
-| Platforms | Android (tested on Samsung Galaxy A15 and Note20), iOS simulator (Rust host), desktop preview window |
+| Input | Taps with the Material press ripple (buttons and `.clickable` views); drag and fling scrolling |
+| Platforms | Android (tested on Samsung Galaxy A15 and Note20), iOS simulator (Rust host). The desktop window is a development preview |
 
 Next: text input and the keyboard, and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
 
@@ -63,7 +66,7 @@ Next: text input and the keyboard, and the iOS host on an iPhone. [docs/progress
 | `morpho-macros` | `#[component]` | Working |
 | `morpho-skia` | Skia painting and text layout | CPU raster |
 | `morpho-android` | Thin Kotlin host plus JNI: surface, frames, touches, insets | Working |
-| `morpho-desktop` | Preview and test host for Windows and macOS | Preview |
+| `morpho-desktop` | Development preview and test host for Windows and macOS (not a V1 target) | Preview |
 | `morpho-ios` | iOS host in Rust (`objc2`): window, view controller, Metal layer, touches, lifecycle | Working on the simulator |
 | `xtask` | `cargo xtask android/ios build/run/release` | Working |
 | `morpho-ui`, `morpho-http`, `morpho-sqlite`, `morpho-cli` | Umbrella crate, networking, storage, CLI | Planned |
@@ -72,16 +75,18 @@ Next: text input and the keyboard, and the iOS host on an iPhone. [docs/progress
 
 | Command | Shows |
 |---|---|
-| `cargo run -p counter` | The MAUI-style sample: image, text, a counting button, scrolling |
+| `cargo xtask android run`<br>`cargo xtask ios run` | The MAUI-style counter sample on a phone or simulator: image, text, a counting button, scrolling |
+| `cargo xtask android run --app clickable`<br>`cargo xtask ios run --app clickable` | `.clickable(..)` on settings rows and cards, with the Android press ripple |
 | `cargo xtask android run --app todo`<br>`cargo xtask ios run --app todo` | A todo list kept in memory (a `Vec` in one `State`) in a lazy stack: add, mark done, delete, filter, clear done, add 1,000 |
 | `cargo run -p morpho-desktop --example tasks` | A `.task` clock, `compute` on another thread, a thread reporting progress |
 | `cargo run -p morpho-desktop --example lazy_list` | 10,000 rows in a lazy stack, built only while near the screen |
 | `cargo run -p morpho-desktop --example flow` | Wrapping chips with `flow`, each keeping its selection with `key` |
-| `cargo xtask android run` | The sample on a connected Android phone |
+
+The desktop examples (`cargo run -p counter`, `cargo run -p morpho-desktop --example ...`) open the development preview window: the quickest loop while writing views, not a release target.
 
 ## Try it on a phone
 
-The sample app, laid out like the default .NET MAUI app page, is in [examples/counter](examples/counter/src/lib.rs). The same source runs on Android and in a desktop window (`cargo run -p counter`).
+The sample app, laid out like the default .NET MAUI app page, is in [examples/counter](examples/counter/src/lib.rs). The same source runs on Android and iOS.
 
 | Sample on an Android phone | Sample on the iOS simulator | M0 on the Android emulator |
 |---|---|---|
@@ -93,9 +98,34 @@ The todo sample ([examples/todo](examples/todo/src/lib.rs)) runs from the same s
 |---|---|
 | <img src="docs/demo/images/android-todo-sample.png" width="240" alt="The todo sample on a Samsung Galaxy A15: Todos title, 2 left of 4, Clear done, Add task and Add 1,000 buttons, All Active Done filters, Buy milk and Call the bank done with Undo, Water the plants and Pay the rent open with Done"> | <img src="docs/demo/images/ios-todo-sample.png" width="240" alt="The todo sample on the iPhone 16 Pro simulator in the same state: Todos title, 2 left of 4, Buy milk and Call the bank done with Undo, Water the plants and Pay the rent open with Done"> |
 
-### Desktop (planned, upcoming)
+### Tappable views
 
-Desktop support is planned and has not shipped yet. Today the desktop window is a preview host for development. The sample runs there unchanged, laid out like the default .NET MAUI app page. The `flow` example shows wrapping chips:
+[examples/clickable](examples/clickable/src/lib.rs) makes plain views tappable with `.clickable(..)`. A press ripples like on Android: the circle starts under the finger, grows to fill the view (clipped to its rounded corners) and fades after release. Inside a scroll it waits 100 ms, so starting a drag never flashes it. Buttons ripple too, in their label colour.
+
+```rust
+vstack((text(title).font_size(17.0), text(detail).color(MUTED)))
+    .padding_insets(Insets::symmetric(20.0, 14.0))
+    .fill_max_width()
+    .clickable(move || open(title))
+
+text("Dark card")
+    .color(Color::WHITE)
+    .padding(20.0)
+    .background(DARK)
+    .corner_radius(16.0)
+    .clickable(move || open("Dark card"))
+    .ripple_color(Color::WHITE)
+```
+
+The ripple and the tap area cover everything written before `.clickable`; modifiers written after it are outside.
+
+| A held row on the iOS simulator |
+|---|
+| <img src="docs/demo/images/ios-clickable-ripple.png" width="240" alt="The clickable sample on the iPhone 16 Pro simulator: Light card, Dark card and a purple button at the top, then settings rows; the Bluetooth row is held and its ripple fills the row edge to edge in light grey"> |
+
+### Desktop (after V1)
+
+V1 targets Android and iOS only. The desktop window is a preview host for development. The sample runs there unchanged, laid out like the default .NET MAUI app page. The `flow` example shows wrapping chips:
 
 | Sample | `flow` example |
 |---|---|
@@ -108,6 +138,7 @@ Desktop support is planned and has not shipped yet. Today the desktop window is 
 ```bash
 cargo xtask android run                  # connected device, or boots the first emulator
 cargo xtask android run --avd Pixel_8    # a specific emulator
+cargo xtask android run --debug          # attach LLDB before the first view is built
 cargo xtask android build --abi arm64-v8a --abi x86_64
 cargo xtask android release              # .aab through Gradle
 ```
@@ -122,10 +153,13 @@ Release builds and Android Studio use the app's Gradle project ([examples/counte
 cargo xtask ios run                      # booted simulator, or the newest iPhone
 cargo xtask ios run --device "iPhone 16 Pro"
 cargo xtask ios run --release            # optimized build
+cargo xtask ios run --debug              # attach LLDB before the app's first instruction
 cargo xtask ios build --app counter
 ```
 
 The host is Rust: `morpho-ios` defines the view controller and a `CAMetalLayer`-backed view with `objc2`. The only Swift is a two-class template (app and scene delegates, shipped in the crate) that calls `morpho_start(windowScene)`; apps can add SDKs there. No Xcode project: cargo builds the app as a static library, swiftc links it with the host, actool compiles the icon and launch screen, and the simulator app is ad-hoc signed. An app can bring its own `Info.plist` and `Assets.xcassets` in `examples/<app>/ios/`.
+
+`run` then shows the app's output in the terminal until Ctrl-C, like `cargo run`: its `log` records, `println!` and panics. The app is a plain Rust crate, so existing crates work on the phone; crates that call Android APIs find the `JavaVM` and `Context` through `ndk-context`. See [docs/debugging.md](docs/debugging.md).
 
 `cargo xtask help` lists every option.
 
@@ -135,11 +169,11 @@ The host is Rust: `morpho-ios` defines the view controller and a `CAMetalLayer`-
 |---|---|---|
 | **M0** Surfaces | A Skia surface and frame loop on Android and desktop | Done |
 | **M1** Core | Reactive runtime, layout, basic controls, touch. The counter example runs on Android | Mostly done |
-| **M1i** iOS surfaces | The same on the iOS simulator | M0 scene runs; Rust host next |
+| **M1i** iOS surfaces | The same on the iOS simulator | Rust host runs on the simulator; iPhone next |
 | **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS | Planned |
 | **M2.5** Seam spike | Prove native controls can plug in without changing app code | Planned |
 | **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Lazy lists and async tasks done |
-| **M4** Polish | Material and Cupertino styling, CLI, experimental release | Planned |
+| **M4** Polish | Material and Cupertino styling, CLI, experimental release | Material press ripple done; rest planned |
 
 Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 
@@ -151,6 +185,7 @@ Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 | [docs/progress.md](docs/progress.md) | Build progress, pull requests, what is next, known gaps |
 | [docs/dsl.md](docs/dsl.md) | The public API: components, state, modifiers, layout, async |
 | [docs/architecture.md](docs/architecture.md) | Crates, recomposition runtime, handlers, layout, rendering, threading |
+| [docs/debugging.md](docs/debugging.md) | Logs, LLDB and using existing crates on Android and iOS |
 | [docs/hosts.md](docs/hosts.md) | Android, iOS and desktop hosts: startup, surfaces, lifecycle, insets |
 | [docs/text-ime.md](docs/text-ime.md) | Text editing, keyboards and IME on Android and iOS |
 | [docs/controls.md](docs/controls.md) | The V1 control catalogue with Material and Cupertino looks |
@@ -158,7 +193,7 @@ Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 
 ## Contributing
 
-Feedback on the API and the design is the most useful contribution right now: open an issue if something looks wrong. For code, keep one feature per branch with tests, and keep `morpho-core` free of Skia and platform crates. `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` must pass.
+Feedback on the API and the design is the most useful contribution right now: open an issue if something looks wrong. For code, keep one feature per branch with tests, open its pull request against `staging` (which goes to `main` later), and keep `morpho-core` free of Skia and platform crates. `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` must pass.
 
 ## License
 

@@ -53,7 +53,12 @@ impl Tree {
 
         // Relayout boundaries that the main pass did not reach: measure them
         // again with the constraints they already had.
-        for id in std::mem::take(&mut self.relayout_roots) {
+        let mut roots = std::mem::take(&mut self.relayout_roots);
+        // Outermost first: an outer boundary may give an inner one new constraints.
+        roots.sort_by_cached_key(|&id| {
+            std::iter::successors(Some(id), |&n| self.node(n).parent).count()
+        });
+        for id in roots {
             if !self.contains(id) {
                 continue;
             }
@@ -189,7 +194,8 @@ impl Tree {
             | Modifier::Background(_)
             | Modifier::Border { .. }
             | Modifier::CornerRadius(_)
-            | Modifier::IgnoresSafeArea => self.measure_layer(id, layer - 1, c),
+            | Modifier::IgnoresSafeArea
+            | Modifier::Ripple(_) => self.measure_layer(id, layer - 1, c),
         };
         (size, offset, (0.0, 0.0))
     }

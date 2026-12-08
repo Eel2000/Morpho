@@ -79,7 +79,7 @@ button("Continue", next).button_style(ButtonStyle::Filled).fill_max_width()
 
 - `.role(Role::Destructive)` uses the error colour on Android and red on iOS; `Role::Cancel` is used by alerts and sheets.
 - `.button_size(ButtonSize::Small | Medium | Large)`.
-- Pressed feedback: ripple (Android), dim and spring-back (iOS). Disabled: 38% opacity (Material) / secondary colour (Cupertino).
+- Pressed feedback: ripple (Android), dim and spring-back (iOS). Built so far: the Material ripple on buttons and `.clickable` views, on both platforms until Cupertino styling lands. Disabled: 38% opacity (Material) / secondary colour (Cupertino).
 
 **Custom styles**, like SwiftUI's `ButtonStyle`:
 

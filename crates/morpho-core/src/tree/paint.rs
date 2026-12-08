@@ -2,7 +2,27 @@
 
 use super::{Content, Kind, NodeId, Tree};
 use crate::layout::Modifier;
-use crate::{DisplayList, DrawCmd, Rect};
+use crate::{Color, DisplayList, DrawCmd, Rect};
+
+/// Opacity of the pressed ripple (Material 3 pressed state layer).
+const PRESSED_ALPHA: f32 = 0.10;
+/// A bounded ripple ends this far past the corners of its box (Compose's
+/// `BoundedRippleExtraRadius`).
+const RIPPLE_EXTRA_RADIUS: f32 = 10.0;
+
+/// One ripple at one moment of its animation, for the paint pass.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Ink {
+    pub node: NodeId,
+    /// Where the finger went down, from the node's top-left corner.
+    pub origin: (f32, f32),
+    /// Growth from the start radius to the end radius, eased, 0 to 1.
+    pub grow: f32,
+    /// Travel of the centre from `origin` to the middle of the box, 0 to 1.
+    pub travel: f32,
+    /// Fade in and out, 0 to 1.
+    pub alpha: f32,
+}
 
 impl Tree {
     /// Appends draw commands for `root` and its subtree, in logical pixels.
@@ -21,16 +41,7 @@ impl Tree {
             return;
         }
         let layers = node.modifiers.len();
-
-        // Box of every layer, from the outermost (the node's frame) inwards.
-        let mut boxes = vec![Rect::default(); layers + 1];
-        boxes[layers] = Rect::new(x, y, size.width, size.height);
-        for k in (1..=layers).rev() {
-            let (_, (dx, dy)) = node.layer_boxes[k];
-            let (inner, _) = node.layer_boxes[k - 1];
-            let outer = boxes[k];
-            boxes[k - 1] = Rect::new(outer.x + dx, outer.y + dy, inner.width, inner.height);
-        }
+        let boxes = self.layer_rects(id, x, y);
 
         let radius = node
             .modifiers
@@ -89,7 +100,10 @@ impl Tree {
         // A scroll viewport clips its content to its content box.
         let scrolls = matches!(node.kind, Kind::Scroll { .. });
         let clip = if scrolls {
-            list.push(DrawCmd::PushClip { rect: content_box });
+            list.push(DrawCmd::PushClip {
+                rect: content_box,
+                radius: 0.0,
+            });
             Some(clip.map_or(content_box, |c| c.intersection(&content_box)))
         } else {
             clip
@@ -104,6 +118,54 @@ impl Tree {
         }
         if scrolls {
             list.push(DrawCmd::PopClip);
+        }
+
+        // Ripples draw over the content and children, like Compose's
+        // indication, on the box of everything before the outermost
+        // `Ripple` modifier.
+        let ripple = node
+            .modifiers
+            .iter()
+            .rposition(|m| matches!(m, Modifier::Ripple(_)));
+        if let Some(i) = ripple {
+            let Modifier::Ripple(color) = node.modifiers[i] else {
+                unreachable!()
+            };
+            for ink in self.ink.iter().filter(|ink| ink.node == id) {
+                paint_ink(ink, boxes[i], radius, (x, y), color, list);
+            }
+        }
+    }
+
+    /// The box of every layer of a node whose frame is at (`x`, `y`):
+    /// `[k]` wraps the control and its first `k` modifiers, so the last one
+    /// is the frame.
+    fn layer_rects(&self, id: NodeId, x: f32, y: f32) -> Vec<Rect> {
+        let node = self.node(id);
+        let layers = node.modifiers.len();
+        let mut boxes = vec![Rect::default(); layers + 1];
+        boxes[layers] = Rect::new(x, y, node.layout.size.width, node.layout.size.height);
+        for k in (1..=layers).rev() {
+            let (_, (dx, dy)) = node.layer_boxes[k];
+            let (inner, _) = node.layer_boxes[k - 1];
+            let outer = boxes[k];
+            boxes[k - 1] = Rect::new(outer.x + dx, outer.y + dy, inner.width, inner.height);
+        }
+        boxes
+    }
+
+    /// Where a `.clickable(..)` node takes taps and ripples, absolute: the
+    /// box inside its outermost `Ripple` modifier, or its frame.
+    pub(crate) fn press_area(&self, id: NodeId) -> Rect {
+        let frame = self.frame(id);
+        match self
+            .node(id)
+            .modifiers
+            .iter()
+            .rposition(|m| matches!(m, Modifier::Ripple(_)))
+        {
+            Some(i) => self.layer_rects(id, frame.x, frame.y)[i],
+            None => frame,
         }
     }
 
@@ -181,6 +243,42 @@ impl Tree {
             }
         }
     }
+}
+
+/// A Material ripple: starts at 30% of the box's longer side around the
+/// touch, grows to cover the box while its centre moves to the middle.
+fn paint_ink(
+    ink: &Ink,
+    bounds: Rect,
+    corner: f32,
+    node_origin: (f32, f32),
+    color: Color,
+    list: &mut DisplayList,
+) {
+    let (w, h) = (bounds.width, bounds.height);
+    let start = w.max(h) * 0.3;
+    let end = w.hypot(h) / 2.0 + RIPPLE_EXTRA_RADIUS;
+    let radius = start + (end - start) * ink.grow;
+    let (ox, oy) = (node_origin.0 + ink.origin.0, node_origin.1 + ink.origin.1);
+    let (mx, my) = (bounds.x + w / 2.0, bounds.y + h / 2.0);
+    let alpha = f32::from(color.a) * PRESSED_ALPHA * ink.alpha.clamp(0.0, 1.0);
+    if alpha < 0.5 {
+        return;
+    }
+    list.push(DrawCmd::PushClip {
+        rect: bounds,
+        radius: corner,
+    });
+    list.push(DrawCmd::FillCircle {
+        x: ox + (mx - ox) * ink.travel,
+        y: oy + (my - oy) * ink.travel,
+        radius,
+        color: Color {
+            a: alpha.round() as u8,
+            ..color
+        },
+    });
+    list.push(DrawCmd::PopClip);
 }
 
 /// The largest rectangle with the aspect ratio `w : h` inside `area`, centred.

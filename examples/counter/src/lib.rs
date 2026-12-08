@@ -37,10 +37,17 @@ pub fn counter() -> impl View {
                 text("Welcome to \nMorpho")
                     .font_size(24.0)
                     .text_align(TextAlign::Center),
-                button(click_label(count.get()), move || count.update(|c| *c += 1))
-                    .background(ACCENT)
-                    .corner_radius(8.0)
-                    .fill_max_width(),
+                button(click_label(count.get()), move || {
+                    count.update(|c| {
+                        *c += 1;
+                        // Plain `log`: Logcat on Android, the unified log on
+                        // iOS; `cargo xtask <platform> run` shows both.
+                        log::info!("count = {c}");
+                    })
+                })
+                .background(ACCENT)
+                .corner_radius(8.0)
+                .fill_max_width(),
             ))
             .spacing(25.0)
             .alignment(Align::Center)

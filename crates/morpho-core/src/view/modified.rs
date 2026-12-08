@@ -1,8 +1,8 @@
 //! Modifiers on views: `.padding(16).background(Color::WHITE).corner_radius(12)`.
 
-use super::{Cx, View};
+use super::{Clickable, Cx, View};
 use crate::layout::{Alignment, Insets, Modifier};
-use crate::tree::NodeId;
+use crate::tree::{NodeId, SegmentId};
 use crate::Color;
 
 /// A view with modifiers, in DSL order (each wraps everything before it).
@@ -13,10 +13,7 @@ pub struct Modified<V> {
 
 pub struct ModifiedState<S> {
     inner: S,
-    node: NodeId,
-    /// Modifiers the view itself put on its node (a button's padding), kept
-    /// in front of ours.
-    base: Vec<Modifier>,
+    segment: SegmentId,
 }
 
 impl<V: View> View for Modified<V> {
@@ -24,28 +21,16 @@ impl<V: View> View for Modified<V> {
 
     fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
         let (node, inner) = self.view.build(cx);
-        let base = cx.tree.modifiers(node).to_vec();
-        cx.tree
-            .set_modifiers(node, [&base[..], &self.modifiers].concat());
-        (node, ModifiedState { inner, node, base })
+        let segment = cx.tree.add_segment(node, &self.modifiers);
+        (node, ModifiedState { inner, segment })
     }
 
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx) {
         self.view.rebuild(&prev.view, &mut state.inner, cx);
-        let node = V::node(&state.inner);
-        let current = cx.tree.modifiers(node);
-        if node != state.node {
-            // The view replaced its node (a branch changed): start again on the new one.
-            state.node = node;
-            state.base = current.to_vec();
-        } else if current != [&state.base[..], &prev.modifiers].concat() {
-            // The view set new modifiers of its own (a button's colour).
-            state.base = current.to_vec();
-        } else if self.modifiers == prev.modifiers {
-            return;
+        if self.modifiers != prev.modifiers {
+            let node = V::node(&state.inner);
+            cx.tree.set_segment(node, state.segment, &self.modifiers);
         }
-        cx.tree
-            .set_modifiers(node, [&state.base[..], &self.modifiers].concat());
     }
 
     fn teardown(&self, state: Self::State, cx: &mut Cx) {
@@ -53,7 +38,7 @@ impl<V: View> View for Modified<V> {
     }
 
     fn node(state: &Self::State) -> NodeId {
-        state.node
+        V::node(&state.inner)
     }
 }
 
@@ -65,6 +50,11 @@ macro_rules! modifier_methods {
             /// Adds any layout or drawing modifier.
             fn modifier(self, modifier: Modifier) -> Modified<Self> {
                 Modified { view: self, modifiers: vec![modifier] }
+            }
+            /// Runs `on_tap` when the view is tapped, with the Material
+            /// press ripple over it. See [`Clickable`].
+            fn clickable(self, on_tap: impl FnMut() + 'static) -> Clickable<Self> {
+                Clickable::new(self, on_tap)
             }
             $(
                 $(#[$doc])*
