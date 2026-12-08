@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use super::{Cx, View};
 use crate::layout::Modifier;
-use crate::tree::NodeId;
+use crate::tree::{NodeId, SegmentId};
 use crate::Color;
 
 /// A view that runs an action when tapped and shows a ripple while pressed,
@@ -25,7 +25,8 @@ pub struct Clickable<V> {
 
 pub struct ClickableState<S> {
     inner: S,
-    node: NodeId,
+    /// Holds the ripple marker, and owns the tap handler.
+    segment: SegmentId,
 }
 
 impl<V: View> Clickable<V> {
@@ -51,20 +52,6 @@ impl<V: View> Clickable<V> {
             .take()
             .expect("a clickable value is built or rebuilt once")
     }
-
-    /// Puts the ripple marker after the inner view's modifiers, or updates
-    /// its colour. Rebuilding the inner view can replace the whole list,
-    /// dropping the marker; this puts it back.
-    fn mark(&self, prev: Option<Color>, node: NodeId, cx: &mut Cx) {
-        let mut mods = cx.tree.modifiers(node).to_vec();
-        let found = prev.and_then(|c| mods.iter().rposition(|m| *m == Modifier::Ripple(c)));
-        match found {
-            Some(i) if mods[i] == Modifier::Ripple(self.color) => return,
-            Some(i) => mods[i] = Modifier::Ripple(self.color),
-            None => mods.push(Modifier::Ripple(self.color)),
-        }
-        cx.tree.set_modifiers(node, mods);
-    }
 }
 
 impl<V: View> View for Clickable<V> {
@@ -72,42 +59,30 @@ impl<V: View> View for Clickable<V> {
 
     fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
         let (node, inner) = self.view.build(cx);
-        self.mark(None, node, cx);
-        cx.taps
-            .insert(node, Rc::new(RefCell::new(self.take_callback())));
-        (node, ClickableState { inner, node })
+        let segment = cx.tree.add_segment(node, &[Modifier::Ripple(self.color)]);
+        cx.segment_taps
+            .insert(segment, Rc::new(RefCell::new(self.take_callback())));
+        (node, ClickableState { inner, segment })
     }
 
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx) {
         self.view.rebuild(&prev.view, &mut state.inner, cx);
-        let node = V::node(&state.inner);
-        if node != state.node {
-            // A branch replaced the node: move the handler to the new one.
-            cx.taps.remove(&state.node);
-            state.node = node;
-            self.mark(None, node, cx);
-            cx.taps
-                .insert(node, Rc::new(RefCell::new(self.take_callback())));
-            return;
+        if self.color != prev.color {
+            let node = V::node(&state.inner);
+            cx.tree
+                .set_segment(node, state.segment, &[Modifier::Ripple(self.color)]);
         }
-        self.mark(Some(prev.color), node, cx);
-        // The inner view may have dropped the handler (a button's
-        // teardown); otherwise swap in the latest closure.
-        match cx.taps.get(&node) {
-            Some(handler) => *handler.borrow_mut() = self.take_callback(),
-            None => {
-                cx.taps
-                    .insert(node, Rc::new(RefCell::new(self.take_callback())));
-            }
+        if let Some(handler) = cx.segment_taps.get(&state.segment) {
+            *handler.borrow_mut() = self.take_callback();
         }
     }
 
     fn teardown(&self, state: Self::State, cx: &mut Cx) {
+        cx.segment_taps.remove(&state.segment);
         self.view.teardown(state.inner, cx);
-        cx.taps.remove(&state.node);
     }
 
     fn node(state: &Self::State) -> NodeId {
-        state.node
+        V::node(&state.inner)
     }
 }

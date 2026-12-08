@@ -11,6 +11,7 @@ mod paint;
 mod tests;
 
 use std::cell::RefCell;
+use std::ops::Range;
 use std::rc::Rc;
 
 use crate::image::ImageData;
@@ -286,9 +287,18 @@ struct LayoutCache {
     content_tight: bool,
 }
 
+/// The modifiers one view layer added around a node (`.padding(..)`,
+/// `.clickable(..)`). It keeps them apart from the node's own and from other
+/// layers', and they follow when a branch replaces the node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SegmentId(u64);
+
 struct Node {
     kind: Kind,
+    /// In DSL order: the view's own, then those of each segment.
     modifiers: Vec<Modifier>,
+    /// Each segment and how many modifiers it has, inside to outside.
+    segments: Vec<(SegmentId, usize)>,
     children: Vec<NodeId>,
     parent: Option<NodeId>,
     layout: LayoutCache,
@@ -306,6 +316,21 @@ struct Node {
     /// A descendant is dirty, so the measure body must run again.
     child_dirty: bool,
     measured_pass: u64,
+}
+
+impl Node {
+    fn segment_index(&self, segment: SegmentId) -> usize {
+        self.segments
+            .iter()
+            .position(|s| s.0 == segment)
+            .expect("the segment is on this node")
+    }
+
+    /// Where the modifiers of segment `index` start (the end, past the last).
+    fn segment_start(&self, index: usize) -> usize {
+        let after: usize = self.segments[index..].iter().map(|s| s.1).sum();
+        self.modifiers.len() - after
+    }
 }
 
 struct Slot {
@@ -327,6 +352,7 @@ pub struct Tree {
     free: Vec<u32>,
     pass: u64,
     relayout_roots: Vec<NodeId>,
+    next_segment: u64,
     errors: Vec<LayoutError>,
     stats: Stats,
     /// Ripples to draw this frame, set by the app before painting.
@@ -347,6 +373,7 @@ impl Tree {
         let mut node = Node {
             kind,
             modifiers: Vec::new(),
+            segments: Vec::new(),
             children: Vec::new(),
             parent: None,
             layout: LayoutCache {
@@ -535,16 +562,50 @@ impl Tree {
         n.scroll - old
     }
 
-    /// Adds a modifier in DSL order: it wraps everything added before it.
+    /// Adds one of the node's own modifiers, in DSL order: it wraps its
+    /// others, and segments wrap it.
     pub fn modify(&mut self, id: NodeId, modifier: Modifier) {
-        self.node_mut(id).modifiers.push(modifier);
+        let end = self.node(id).segment_start(0);
+        self.node_mut(id).modifiers.insert(end, modifier);
         self.invalidate_from(id, false);
     }
 
-    /// Replaces the whole modifier list.
+    /// Replaces the node's own modifiers. Those in segments stay.
     pub fn set_modifiers(&mut self, id: NodeId, modifiers: Vec<Modifier>) {
-        if self.node(id).modifiers != modifiers {
-            self.node_mut(id).modifiers = modifiers;
+        let end = self.node(id).segment_start(0);
+        self.splice_modifiers(id, 0..end, &modifiers);
+    }
+
+    /// Adds a segment around everything the node has so far.
+    pub fn add_segment(&mut self, id: NodeId, modifiers: &[Modifier]) -> SegmentId {
+        self.next_segment += 1;
+        let segment = SegmentId(self.next_segment);
+        let node = self.node_mut(id);
+        node.segments.push((segment, modifiers.len()));
+        let end = node.modifiers.len();
+        self.splice_modifiers(id, end..end, modifiers);
+        segment
+    }
+
+    /// Replaces the modifiers of a segment of this node.
+    pub fn set_segment(&mut self, id: NodeId, segment: SegmentId, modifiers: &[Modifier]) {
+        let node = self.node_mut(id);
+        let index = node.segment_index(segment);
+        let start = node.segment_start(index);
+        let end = start + node.segments[index].1;
+        node.segments[index].1 = modifiers.len();
+        self.splice_modifiers(id, start..end, modifiers);
+    }
+
+    /// The node's segments, inside to outside.
+    pub fn segments(&self, id: NodeId) -> impl DoubleEndedIterator<Item = SegmentId> + '_ {
+        self.node(id).segments.iter().map(|s| s.0)
+    }
+
+    fn splice_modifiers(&mut self, id: NodeId, range: Range<usize>, new: &[Modifier]) {
+        let node = self.node_mut(id);
+        if node.modifiers[range.clone()] != *new {
+            node.modifiers.splice(range, new.iter().copied());
             self.invalidate_from(id, false);
         }
     }
@@ -568,6 +629,22 @@ impl Tree {
 
     pub fn content(&self, id: NodeId) -> Option<&Content> {
         self.node(id).content.as_ref()
+    }
+
+    /// [`replace`](Tree::replace) for a view whose branch changed: first moves
+    /// every segment outside `marker` from `old` to `new`, so what was written
+    /// around the view stays. The view adds `marker`, an empty segment, to each
+    /// branch it builds.
+    pub fn replace_inside(&mut self, old: NodeId, marker: SegmentId, new: NodeId) {
+        let node = self.node_mut(old);
+        let first = node.segment_index(marker) + 1;
+        let start = node.segment_start(first);
+        let segments = node.segments.split_off(first);
+        let modifiers = node.modifiers.split_off(start);
+        self.node_mut(new).segments.extend(segments);
+        let end = self.node(new).modifiers.len();
+        self.splice_modifiers(new, end..end, &modifiers);
+        self.replace(old, new);
     }
 
     /// Puts the detached node `new` where `old` is (same parent, same

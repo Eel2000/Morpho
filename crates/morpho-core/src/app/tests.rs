@@ -1666,3 +1666,101 @@ fn fast_out_slow_in_eases() {
     assert!((ease(1.0) - 1.0).abs() < 1e-4);
     assert!((ease(0.5) - 0.7742).abs() < 0.01, "{}", ease(0.5));
 }
+
+// Modifiers written around a component belong to whoever wrote them.
+
+fn x_of(app: &mut App, label: &str) -> f32 {
+    find(&texts(&app.frame()), label).x
+}
+
+#[test]
+fn modifiers_around_a_component_survive_its_updates() {
+    let (inner, parent) = (State::new(5.0), State::new(10.0));
+    let mut app = app(component(move || {
+        let outer = parent.get();
+        component(move || text("x").padding(inner.get())).padding(outer)
+    }));
+    assert_eq!(x_of(&mut app, "x"), 15.0);
+    for i in 1..4 {
+        let i = i as f32;
+        inner.set(5.0 + i); // the component alone
+        assert_eq!(x_of(&mut app, "x"), 14.0 + 2.0 * i);
+        parent.set(10.0 + i); // then the view around it
+        assert_eq!(x_of(&mut app, "x"), 15.0 + 2.0 * i);
+    }
+}
+
+#[test]
+fn modifiers_and_taps_follow_a_component_that_changes_branch() {
+    let (show, other) = (State::new(false), State::new(0));
+    let taps = Rc::new(std::cell::Cell::new(0));
+    let t = taps.clone();
+    let mut app = app(component(move || {
+        other.get();
+        let t = t.clone();
+        // The row is skipped when only `other` changes.
+        vstack(for_each(
+            vec![1],
+            |i| *i,
+            move |_| {
+                let t = t.clone();
+                component(move || show.get().then(|| text("x").padding(1.0)))
+                    .padding(2.0)
+                    .clickable(move || t.set(t.get() + 1))
+                    .padding(4.0)
+            },
+        ))
+    }));
+    app.frame();
+    for i in 1..4 {
+        show.set(true); // the component alone
+        let drawn = texts(&app.frame());
+        assert_eq!(find(&drawn, "x").x, 7.0);
+        tap(&mut app, find(&drawn, "x"));
+        assert_eq!(taps.get(), i);
+        other.update(|n| *n += 1); // the stack reads its rows' nodes again
+        assert_eq!(x_of(&mut app, "x"), 7.0);
+        show.set(false);
+        assert!(labels(&mut app).is_empty());
+    }
+    assert_eq!(app.cx.segment_taps.len(), 1, "no handler is left behind");
+}
+
+#[test]
+fn nested_branches_keep_every_layer() {
+    let (a, b) = (State::new(false), State::new(false));
+    let mut app = app(component(move || {
+        a.get()
+            .then(|| component(move || b.get().then(|| text("x").padding(1.0))).padding(2.0))
+    })
+    .padding(4.0));
+    for (show_a, show_b) in [
+        (true, true),
+        (true, false),
+        (false, false),
+        (true, true),
+        (false, true),
+        (true, true),
+    ] {
+        a.set(show_a);
+        b.set(show_b);
+        let x = texts(&app.frame()).first().map(|(_, r)| r.x);
+        assert_eq!(x, (show_a && show_b).then_some(7.0));
+    }
+}
+
+#[test]
+fn a_clickable_around_a_button_keeps_its_own_action() {
+    let color = State::new(Color::PRIMARY);
+    let (own, outer) = (State::new(0), State::new(0));
+    let mut app = app(component(move || {
+        button("ok", move || own.update(|n| *n += 1)).background(color.get())
+    })
+    .clickable(move || outer.update(|n| *n += 1)));
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "ok"));
+    color.set(Color::BLACK); // the button alone rebuilds
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "ok"));
+    assert_eq!((own.get(), outer.get()), (0, 2));
+}
