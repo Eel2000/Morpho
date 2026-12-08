@@ -30,12 +30,15 @@ const END_BATCH: i32 = 10;
 const SELECT_ALL: i32 = 11;
 const CUT: i32 = 12;
 const PASTE: i32 = 13;
+const MENU_PASTE: i32 = 14;
+const CLIPBOARD: i32 = 15;
 
 // `MorphoIme.request` kinds.
 const SHOW: i32 = 0;
 const HIDE: i32 = 1;
 const RESTART: i32 = 2;
 const UPDATE: i32 = 3;
+const PASTE_CLIP: i32 = 4;
 
 // `android.view.KeyEvent`.
 const KEYCODE_DPAD_UP: i32 = 19;
@@ -84,9 +87,11 @@ mod tls {
     thread_local! {
         /// `MorphoIme` (a global reference) and its static `request` method.
         pub(super) static REQUEST: Cell<Option<(jclass, jmethodID)>> = const { Cell::new(None) };
+        /// `MorphoIme.clip(String)`, in the same class.
+        pub(super) static CLIP: Cell<Option<jmethodID>> = const { Cell::new(None) };
     }
 }
-use tls::REQUEST;
+use tls::{CLIP, REQUEST};
 
 /// Finds `MorphoIme.request`. Called from `nativeCreate`, on a thread whose
 /// class loader sees the app's classes (a frame callback's would not).
@@ -109,6 +114,18 @@ pub(super) unsafe fn init(env: *mut JNIEnv) {
             (f.ExceptionClear.unwrap())(env);
             super::log_error("Morpho: MorphoIme.request not found; no keyboard");
             return;
+        }
+        let clip = (f.GetStaticMethodID.unwrap())(
+            env,
+            class,
+            c"clip".as_ptr(),
+            c"(Ljava/lang/String;)V".as_ptr(),
+        );
+        if clip.is_null() {
+            (f.ExceptionClear.unwrap())(env);
+            super::log_error("Morpho: MorphoIme.clip not found; Copy and Cut do nothing");
+        } else {
+            CLIP.set(Some(clip));
         }
         let global = (f.NewGlobalRef.unwrap())(env, class);
         REQUEST.set(Some((global, method)));
@@ -146,6 +163,14 @@ pub(super) fn flush_requests() {
     };
     for request in requests {
         let (kind, session, a, b, c, d) = match request {
+            ImeRequest::SetClipboard(text) => {
+                // SAFETY: `env` is the main thread's, `class` is `MorphoIme`.
+                unsafe { set_clip(env, class, &text) };
+                continue;
+            }
+            ImeRequest::Paste { session } => (PASTE_CLIP, session, 0, 0, 0, 0),
+            // Android's edit menu is drawn by Morpho.
+            ImeRequest::ShowMenu { .. } | ImeRequest::HideMenu => continue,
             ImeRequest::Show { session, config } => {
                 let (input_type, options) = editor_info(&config);
                 (SHOW, session, input_type, options, 0, 0)
@@ -189,6 +214,35 @@ pub(super) fn flush_requests() {
                 (f.ExceptionClear.unwrap())(env);
             }
         }
+    }
+}
+
+/// Calls `MorphoIme.clip(text)`.
+///
+/// # Safety
+/// `env` is the main thread's live env and `class` is `MorphoIme`.
+unsafe fn set_clip(env: *mut JNIEnv, class: jclass, text: &str) {
+    let Some(method) = CLIP.get() else {
+        return;
+    };
+    // UTF-16, not modified UTF-8, so emoji survive.
+    let units: Vec<u16> = text.encode_utf16().collect();
+    // SAFETY: guaranteed by the caller; `units` outlives `NewString`, which
+    // copies it; `method` is `clip(Ljava/lang/String;)V` on `class`.
+    unsafe {
+        let f = &**env;
+        let string = (f.NewString.unwrap())(env, units.as_ptr(), units.len() as i32);
+        if string.is_null() {
+            (f.ExceptionClear.unwrap())(env);
+            return;
+        }
+        let args = [jvalue { l: string }];
+        (f.CallStaticVoidMethodA.unwrap())(env, class, method, args.as_ptr());
+        if (f.ExceptionCheck.unwrap())(env) == JNI_TRUE {
+            (f.ExceptionDescribe.unwrap())(env);
+            (f.ExceptionClear.unwrap())(env);
+        }
+        (f.DeleteLocalRef.unwrap())(env, string);
     }
 }
 
@@ -382,9 +436,21 @@ pub unsafe fn ime_edit(
     let mut done = false;
     with_host(|host| {
         let ui = &mut host.ui;
-        if op == ACTION {
-            done = ui.ime_action(session);
-            return;
+        match op {
+            ACTION => {
+                done = ui.ime_action(session);
+                return;
+            }
+            CLIPBOARD => {
+                ui.set_clipboard_has_text(a != 0);
+                done = true;
+                return;
+            }
+            MENU_PASTE => {
+                done = ui.ime_paste(session, text);
+                return;
+            }
+            _ => {}
         }
         let Some(command) = ui
             .with_ime_editor(session, |e| command(e, op, text, a, b))

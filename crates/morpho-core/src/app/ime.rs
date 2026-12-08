@@ -54,6 +54,8 @@ pub(super) struct Ime {
     pub(super) handles: bool,
     /// A finger on a field that may become a long press or a handle drag.
     pub(super) touch: Option<FieldTouch>,
+    /// The edit menu.
+    pub(super) menu: super::menu::Menu,
 }
 
 impl App {
@@ -71,6 +73,7 @@ impl App {
     /// call back synchronously, for example `onCreateInputConnection`).
     pub fn take_ime_requests(&mut self) -> Vec<ImeRequest> {
         self.sync_ime();
+        self.sync_menu();
         std::mem::take(&mut self.ime.requests)
     }
 
@@ -157,9 +160,22 @@ impl App {
             }
             return false;
         };
+        // Typing closes the edit menu; the keyboard marking or finishing a
+        // word (Samsung Keyboard does after a selection) does not.
+        let quiet = matches!(
+            command,
+            Command::SetComposingRegion(_)
+                | Command::FinishComposing
+                | Command::BeginBatch
+                | Command::EndBatch
+                | Command::Copy
+        );
         let applied = field.apply(command, ChangeOrigin::Keyboard);
         if applied.changed {
             self.field_changed(&field);
+            if !quiet {
+                self.hide_menu();
+            }
         }
         if applied.submit {
             self.submit(&field);
@@ -193,6 +209,7 @@ impl App {
     pub fn blur(&mut self) {
         if let Some(field) = self.ime.focus.take() {
             self.ime.handles = false;
+            self.hide_menu();
             self.unfocus(&field);
             self.ime.session += 1;
             self.ime.requests.push(ImeRequest::Hide);
@@ -225,6 +242,15 @@ impl App {
         let double = self.ime.last_tap.take().is_some_and(|(n, t, (px, py))| {
             n == node && now - t <= DOUBLE_TAP_TIMEOUT && (x - px).hypot(y - py) <= DOUBLE_TAP_SLOP
         });
+        // The caret before this tap, if the field already had focus.
+        let caret_before = self
+            .ime
+            .focus
+            .as_ref()
+            .filter(|f| Rc::ptr_eq(f, &field))
+            .map(|f| f.editor.borrow().selection())
+            .filter(|s| s.is_collapsed())
+            .map(|s| s.focus);
         self.focus(&field);
         let content = self.cx.tree.content_box(node);
         let pos = field.position_at(content, x - content.x, y - content.y);
@@ -238,9 +264,16 @@ impl App {
             } else {
                 pos
             };
+            // A tap on the caret toggles the edit menu.
+            if caret_before == Some(pos) && !self.ime.menu.was_open {
+                self.show_menu();
+            }
             field.place_caret(pos)
         };
         self.ime.handles = double;
+        if double {
+            self.show_menu();
+        }
         if applied.changed {
             self.field_changed(&field);
         }
@@ -288,6 +321,7 @@ impl App {
             }
             self.ime.session += 1;
             self.ime.handles = false;
+            self.hide_menu();
             field.focused.set(true);
             let node = field.node.get();
             self.cx.tree.set_modifiers(node, field.modifiers());

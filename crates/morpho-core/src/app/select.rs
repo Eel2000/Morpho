@@ -131,6 +131,7 @@ impl App {
             None | Some(FieldTouch::Pending { .. }) => false,
             Some(_) => {
                 self.restart_blink();
+                self.show_menu();
                 self.repaint();
                 true
             }

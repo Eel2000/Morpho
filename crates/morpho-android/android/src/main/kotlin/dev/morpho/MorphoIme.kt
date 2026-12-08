@@ -27,6 +27,7 @@ internal object MorphoIme {
     private const val HIDE = 1
     private const val RESTART = 2
     private const val UPDATE = 3
+    private const val PASTE_CLIP = 4
 
     // Editor commands sent to Rust (`nativeImeEdit`).
     const val COMMIT = 0
@@ -43,6 +44,10 @@ internal object MorphoIme {
     const val SELECT_ALL = 11
     const val CUT = 12
     const val PASTE = 13
+    /** Paste from Morpho's edit menu (the keyboard did not type it). */
+    const val MENU_PASTE = 14
+    /** Whether the clipboard holds text, in `a`; no session. */
+    const val CLIPBOARD = 15
 
     /** The surface view that holds the keyboard connection. */
     var view: MorphoSurfaceView? = null
@@ -81,6 +86,39 @@ internal object MorphoIme {
         return true
     }
 
+    private var watching: ClipboardManager? = null
+
+    private fun clipboard(view: MorphoSurfaceView): ClipboardManager =
+        view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+    /**
+     * Tells Rust whether the clipboard holds text, so the edit menu offers
+     * Paste, now and whenever it changes. Reading the description does not
+     * count as reading the clipboard (no "pasted" toast).
+     */
+    private fun watchClipboard(view: MorphoSurfaceView) {
+        val clipboard = clipboard(view)
+        val report = {
+            val has = clipboard.hasPrimaryClip() &&
+                clipboard.primaryClipDescription?.let {
+                    it.hasMimeType("text/*") || it.hasMimeType("text/html")
+                } == true
+            MorphoNative.nativeImeEdit(0, CLIPBOARD, null, if (has) 1 else 0, 0)
+        }
+        if (watching !== clipboard) {
+            watching = clipboard
+            clipboard.addPrimaryClipChangedListener { report() }
+        }
+        report()
+    }
+
+    /** Called by Rust: Copy or Cut from the edit menu. */
+    @JvmStatic
+    fun clip(text: String) {
+        val view = view ?: return
+        clipboard(view).setPrimaryClip(ClipData.newPlainText(null, text))
+    }
+
     private fun imm(view: MorphoSurfaceView): InputMethodManager =
         view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
@@ -102,6 +140,7 @@ internal object MorphoIme {
                 if (!view.hasFocus()) view.requestFocus()
                 if (changed) imm.restartInput(view)
                 imm.showSoftInput(view, 0)
+                watchClipboard(view)
             }
             HIDE -> {
                 this.session = -1
@@ -113,6 +152,13 @@ internal object MorphoIme {
             UPDATE -> if (session == this.session) {
                 imm.updateSelection(view, minOf(a, b), maxOf(a, b), c, d)
                 connection?.sendExtractedText(imm)
+            }
+            PASTE_CLIP -> if (session == this.session) {
+                val clip = clipboard(view).primaryClip
+                if (clip != null && clip.itemCount > 0) {
+                    val text = clip.getItemAt(0).coerceToText(view.context).toString()
+                    MorphoNative.nativeImeEdit(session, MENU_PASTE, text, 0, 0)
+                }
             }
         }
     }

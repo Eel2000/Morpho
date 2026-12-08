@@ -229,6 +229,7 @@ impl App {
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);
         self.paint_handles(&mut list);
+        self.paint_menu(&mut list);
         list.snap_to_pixels(self.scale);
         self.sync_ime();
         if self.fling.is_some() || self.pending_press.is_some() || !self.ripples.is_empty() {
@@ -407,6 +408,19 @@ impl App {
     ///
     /// Touching a flinging scroll stops it, and that touch is not a tap.
     pub fn pointer_down(&mut self, x: f32, y: f32) {
+        if let Some(action) = self.menu_at(x, y) {
+            // An edit menu item: it runs on release, over the same item.
+            self.ime.menu.pressed = Some(action);
+            self.pressed = None;
+            self.ime.pressed = None;
+            self.pointer = None;
+            self.repaint();
+            return;
+        }
+        // Any other touch closes the edit menu; a tap on the caret may
+        // reopen it.
+        self.ime.menu.was_open = self.ime.menu.open;
+        self.hide_menu();
         let stopped_fling = self.fling.take().is_some();
         self.pressed = if stopped_fling {
             None
@@ -442,6 +456,9 @@ impl App {
     /// innermost scroll along the movement's main direction that can move,
     /// and the pending tap is cancelled.
     pub fn pointer_move(&mut self, x: f32, y: f32) {
+        if self.ime.menu.pressed.is_some() {
+            return;
+        }
         if self.drag_field(x, y) {
             return;
         }
@@ -499,6 +516,15 @@ impl App {
     /// The pointer was released. A tap fires when it is released over the
     /// same control it went down on and did not drag; a fast drag flings.
     pub fn pointer_up(&mut self, x: f32, y: f32) {
+        if let Some(action) = self.ime.menu.pressed.take() {
+            self.repaint();
+            if self.menu_at(x, y) == Some(action) {
+                if let Some(session) = self.ime_session() {
+                    self.edit_action(session, action);
+                }
+            }
+            return;
+        }
         if self.release_field() {
             // A long press or handle drag ended: not a tap.
             self.pointer = None;
@@ -539,6 +565,9 @@ impl App {
     /// it is.
     pub fn pointer_cancel(&mut self) {
         self.ime.touch = None;
+        if self.ime.menu.pressed.take().is_some() {
+            self.repaint();
+        }
         self.pressed = None;
         self.ime.pressed = None;
         self.pointer = None;
@@ -645,6 +674,7 @@ impl Drop for App {
 }
 
 mod ime;
+mod menu;
 mod select;
 
 pub use select::TextGestures;
