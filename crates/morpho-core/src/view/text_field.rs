@@ -1,0 +1,610 @@
+//! `text_field(state)`: an editable text field bound to a `State<String>`
+//! (text-ime.md §5, §10). The editing itself is [`Editor`]; this view draws
+//! it and keeps it in step with the bound state. Focus and the keyboard are
+//! the app's ([`crate::app::App`]).
+
+use std::cell::{Cell, RefCell};
+use std::fmt;
+use std::rc::{Rc, Weak};
+
+use super::component::{queue, Pending};
+use super::{Cx, View};
+use crate::edit::{
+    Applied, Capitalization, ChangeOrigin, CharIdx, Command, Editor, FieldConfig, InputConfig,
+    Keyboard, Selection, Submit, TextFilter,
+};
+use crate::layout::{Constraints, Insets, Modifier};
+use crate::runtime::{Scope, State};
+use crate::text::{TextAlign, TextStyle, TextSystem};
+use crate::tree::{Content, Kind, NodeId};
+use crate::{Color, DisplayList, DrawCmd, Rect, Size};
+
+/// Compose's default `TextField` width.
+const DEFAULT_WIDTH: f32 = 280.0;
+const CARET_WIDTH: f32 = 2.0;
+const BORDER: Color = Color::rgb(0x79, 0x74, 0x7E);
+const PLACEHOLDER: Color = Color::rgb(0x79, 0x74, 0x7E);
+const SELECTION_ALPHA: u8 = 0x40;
+
+/// An editable field: `text_field(draft).placeholder("Title")`.
+///
+/// The bound state always holds what the field shows, composing text
+/// included (as in SwiftUI and Compose); setting it from code replaces the
+/// field's text and moves the caret to the end. Tap the field to focus it
+/// and open the keyboard.
+pub struct TextField {
+    binding: State<String>,
+    props: FieldProps,
+    on_submit: RefCell<Option<Box<dyn FnMut()>>>,
+}
+
+#[derive(Clone)]
+struct FieldProps {
+    style: TextStyle,
+    placeholder: String,
+    input: InputConfig,
+    max_length: Option<usize>,
+    filter: Option<TextFilter>,
+    /// Lines a multiline field is tall at least.
+    lines: usize,
+}
+
+impl PartialEq for FieldProps {
+    fn eq(&self, other: &Self) -> bool {
+        self.style == other.style
+            && self.placeholder == other.placeholder
+            && self.input == other.input
+            && self.max_length == other.max_length
+            && self.lines == other.lines
+            && match (&self.filter, &other.filter) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                _ => false,
+            }
+    }
+}
+
+/// An editable text field bound to `binding`.
+pub fn text_field(binding: State<String>) -> TextField {
+    TextField {
+        binding,
+        props: FieldProps {
+            style: TextStyle::default(),
+            placeholder: String::new(),
+            input: InputConfig {
+                autocorrect: true,
+                ..InputConfig::default()
+            },
+            max_length: None,
+            filter: None,
+            lines: 1,
+        },
+        on_submit: RefCell::new(None),
+    }
+}
+
+/// A password field: masked, no suggestions, no learning.
+pub fn secure_field(binding: State<String>) -> TextField {
+    text_field(binding).secure()
+}
+
+impl TextField {
+    /// Grey text shown while the field is empty.
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.props.placeholder = text.into();
+        self
+    }
+
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.props.style.size = size;
+        self
+    }
+
+    pub fn color(mut self, color: Color) -> Self {
+        self.props.style.color = color;
+        self
+    }
+
+    /// Several lines: Enter inserts a newline, and the field grows with its
+    /// text, `lines` tall at least.
+    pub fn multiline(mut self, lines: usize) -> Self {
+        self.props.input.multiline = true;
+        self.props.lines = lines.max(1);
+        self
+    }
+
+    pub fn keyboard(mut self, keyboard: Keyboard) -> Self {
+        self.props.input.keyboard = keyboard;
+        self
+    }
+
+    /// The keyboard's action key. `Submit::Next` moves focus to the next
+    /// field; the others run [`on_submit`](Self::on_submit).
+    pub fn submit_label(mut self, submit: Submit) -> Self {
+        self.props.input.submit = submit;
+        self
+    }
+
+    /// Runs when the user presses the keyboard's action key (or Enter in a
+    /// single-line field).
+    pub fn on_submit(self, on_submit: impl FnMut() + 'static) -> Self {
+        *self.on_submit.borrow_mut() = Some(Box::new(on_submit));
+        self
+    }
+
+    /// The most characters (grapheme clusters) the field takes. Counted on
+    /// committed text, so composing input may pass it until converted.
+    pub fn max_length(mut self, max: usize) -> Self {
+        self.props.max_length = Some(max);
+        self
+    }
+
+    /// Transforms committed text before it goes in, for example keeping
+    /// only digits: `.filter(|s| s.chars().filter(char::is_ascii_digit).collect())`.
+    pub fn filter(mut self, filter: impl Fn(&str) -> String + 'static) -> Self {
+        self.props.filter = Some(Rc::new(filter));
+        self
+    }
+
+    /// Keyboard suggestions and autocorrect (on by default).
+    pub fn autocorrect(mut self, on: bool) -> Self {
+        self.props.input.autocorrect = on;
+        self
+    }
+
+    pub fn capitalization(mut self, capitalization: Capitalization) -> Self {
+        self.props.input.capitalization = capitalization;
+        self
+    }
+
+    /// Masks the text and turns off suggestions and learning.
+    pub fn secure(mut self) -> Self {
+        self.props.input.secure = true;
+        self.props.input.autocorrect = false;
+        self.props.input.capitalization = Capitalization::None;
+        self
+    }
+
+    fn take_submit(&self) -> Option<Box<dyn FnMut()>> {
+        self.on_submit.borrow_mut().take()
+    }
+}
+
+/// The field shared by the view, the tree (measure and paint) and the app
+/// (focus, keyboard).
+pub(crate) struct Field {
+    pub(crate) editor: RefCell<Editor>,
+    binding: Cell<State<String>>,
+    /// What the field last wrote to the binding, so the state's change
+    /// coming back is not applied again (loop guard, text-ime.md §5).
+    written: RefCell<String>,
+    props: RefCell<FieldProps>,
+    on_submit: RefCell<Option<Box<dyn FnMut()>>>,
+    text: Rc<dyn TextSystem>,
+    pub(crate) node: Cell<NodeId>,
+    pub(crate) focused: Cell<bool>,
+    /// Horizontal scroll of a single-line field, keeping the caret in view.
+    scroll_x: Cell<f32>,
+    /// A value the app set, applied after `recompose`.
+    pending: RefCell<Option<String>>,
+    scope: RefCell<Option<Scope>>,
+}
+
+impl fmt::Debug for Field {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Field")
+            .field("editor", &self.editor.borrow())
+            .field("focused", &self.focused.get())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Field {
+    fn editor_config(props: &FieldProps) -> FieldConfig {
+        FieldConfig {
+            multiline: props.input.multiline,
+            max_length: props.max_length,
+            filter: props.filter.clone(),
+        }
+    }
+
+    pub(crate) fn input_config(&self) -> InputConfig {
+        self.props.borrow().input
+    }
+
+    /// Applies a command, writes the new text to the binding, and says what
+    /// happened. The caller re-lays out and repaints the node.
+    pub(crate) fn apply(&self, command: Command, origin: ChangeOrigin) -> Applied {
+        let applied = self.editor.borrow_mut().apply(command, origin);
+        if applied.changed {
+            self.sync_binding();
+        }
+        applied
+    }
+
+    /// Writes the editor's text to the bound state if it changed.
+    fn sync_binding(&self) {
+        let text = self.editor.borrow().text();
+        if *self.written.borrow() != text {
+            *self.written.borrow_mut() = text.clone();
+            let binding = self.binding.get();
+            if binding.is_alive() {
+                binding.set(text);
+            }
+        }
+    }
+
+    /// Runs the submit action; false if there is none.
+    pub(crate) fn submit(&self) -> bool {
+        let mut handler = self.on_submit.borrow_mut().take();
+        let ran = handler.as_mut().map(|f| f()).is_some();
+        // The handler may have been replaced by a rebuild while it ran.
+        let mut slot = self.on_submit.borrow_mut();
+        if slot.is_none() {
+            *slot = handler;
+        }
+        ran
+    }
+
+    fn line_height(&self) -> f32 {
+        let style = self.props.borrow().style;
+        self.text.measure("", &style, f32::INFINITY).height
+    }
+
+    fn measure(&self, c: Constraints) -> Size {
+        let props = self.props.borrow();
+        let width = if c.max_w.is_finite() {
+            DEFAULT_WIDTH.clamp(c.min_w, c.max_w)
+        } else {
+            DEFAULT_WIDTH.max(c.min_w)
+        };
+        let line = self.line_height();
+        let height = if props.input.multiline {
+            let (shown, _) = self.shown();
+            let text_h = self.text.measure(&shown, &props.style, width).height;
+            text_h.max(line * props.lines as f32)
+        } else {
+            line
+        };
+        c.constrain(Size::new(width, height))
+    }
+
+    /// The text drawn and measured (bullets in a secure field), and whether
+    /// its offsets are chars rather than UTF-16 units of the editor's text.
+    fn shown(&self) -> (String, bool) {
+        let editor = self.editor.borrow();
+        if self.props.borrow().input.secure {
+            ("\u{2022}".repeat(editor.len_chars()), true)
+        } else {
+            (editor.text(), false)
+        }
+    }
+
+    /// The offset of `pos` in the shown text.
+    fn shown_offset(&self, pos: CharIdx, secure: bool) -> usize {
+        if secure {
+            pos.0
+        } else {
+            self.editor.borrow().to_utf16(pos).0
+        }
+    }
+
+    /// The layout width the text gets inside a content box this wide.
+    fn layout_width(&self, width: f32) -> f32 {
+        if self.props.borrow().input.multiline {
+            width
+        } else {
+            f32::INFINITY
+        }
+    }
+
+    /// The caret position for a point in the content box (`x`, `y` from its
+    /// top-left corner).
+    pub(crate) fn position_at(&self, content: Rect, x: f32, y: f32) -> CharIdx {
+        let (shown, secure) = self.shown();
+        let style = self.props.borrow().style;
+        let x = x + self.scroll_x.get();
+        let offset = self
+            .text
+            .hit_test(&shown, &style, self.layout_width(content.width), x, y);
+        let editor = self.editor.borrow();
+        let pos = if secure {
+            CharIdx(offset.min(editor.len_chars()))
+        } else {
+            editor.from_utf16(crate::edit::Utf16Idx(offset))
+        };
+        // A tap lands between whole characters.
+        if editor.is_grapheme_boundary(pos) {
+            pos
+        } else {
+            editor.prev_grapheme(pos)
+        }
+    }
+
+    /// The caret rectangle of `pos`, relative to the content box (the
+    /// horizontal scroll applied).
+    pub(crate) fn caret_rect(&self, content: Rect, pos: CharIdx) -> Rect {
+        let (shown, secure) = self.shown();
+        let style = self.props.borrow().style;
+        let offset = self.shown_offset(pos, secure);
+        let r = self
+            .text
+            .caret_rect(&shown, &style, self.layout_width(content.width), offset);
+        Rect::new(r.x - self.scroll_x.get(), r.y, r.width, r.height)
+    }
+
+    /// Scrolls a single-line field so the caret shows.
+    fn reveal_caret(&self, content: Rect) {
+        if self.props.borrow().input.multiline {
+            self.scroll_x.set(0.0);
+            return;
+        }
+        let (shown, secure) = self.shown();
+        let style = self.props.borrow().style;
+        let focus = self.editor.borrow().selection().focus;
+        let x = self
+            .text
+            .caret_rect(
+                &shown,
+                &style,
+                f32::INFINITY,
+                self.shown_offset(focus, secure),
+            )
+            .x;
+        let text_w = self.text.measure(&shown, &style, f32::INFINITY).width;
+        let room = (content.width - CARET_WIDTH).max(0.0);
+        let mut scroll = self.scroll_x.get();
+        if x - scroll > room {
+            scroll = x - room;
+        } else if x < scroll {
+            scroll = x;
+        }
+        // No empty space after the end of the text.
+        scroll = scroll
+            .min((text_w + CARET_WIDTH - content.width).max(0.0))
+            .max(0.0);
+        self.scroll_x.set(scroll);
+    }
+
+    /// Draws the field's text, selection, composing underline and caret
+    /// inside `content`.
+    pub(crate) fn paint(&self, content: Rect, list: &mut DisplayList) {
+        self.reveal_caret(content);
+        let props = self.props.borrow().clone();
+        let style = props.style;
+        let (shown, secure) = self.shown();
+        let width = self.layout_width(content.width);
+        let (selection, composing) = {
+            let editor = self.editor.borrow();
+            (editor.selection(), editor.composing())
+        };
+        let scroll = self.scroll_x.get();
+        let origin = (content.x - scroll, content.y);
+        let at = |r: Rect| Rect::new(r.x + origin.0, r.y + origin.1, r.width, r.height);
+
+        list.push(DrawCmd::PushClip {
+            rect: content,
+            radius: 0.0,
+        });
+        let focused = self.focused.get();
+        if focused && !selection.is_collapsed() {
+            let range = self.shown_offset(selection.start(), secure)
+                ..self.shown_offset(selection.end(), secure);
+            let c = Color::PRIMARY;
+            for r in self.text.selection_rects(&shown, &style, width, range) {
+                list.push(DrawCmd::FillRect {
+                    rect: at(r),
+                    color: Color::rgba(c.r, c.g, c.b, SELECTION_ALPHA),
+                });
+            }
+        }
+        let text_rect = |w: f32, h: f32| Rect::new(origin.0, origin.1, w, h);
+        if shown.is_empty() {
+            if !props.placeholder.is_empty() {
+                let style = TextStyle {
+                    color: PLACEHOLDER,
+                    align: TextAlign::Start,
+                    ..style
+                };
+                let size = self.text.measure(&props.placeholder, &style, width);
+                list.push(DrawCmd::Text {
+                    text: props.placeholder.clone(),
+                    rect: text_rect(size.width, size.height),
+                    style,
+                });
+            }
+        } else {
+            let style = TextStyle {
+                align: TextAlign::Start,
+                ..style
+            };
+            let size = self.text.measure(&shown, &style, width);
+            list.push(DrawCmd::Text {
+                text: shown.clone(),
+                rect: text_rect(
+                    if props.input.multiline {
+                        width
+                    } else {
+                        size.width
+                    },
+                    size.height,
+                ),
+                style,
+            });
+        }
+        if let Some(c) = composing {
+            let range = self.shown_offset(c.start, secure)..self.shown_offset(c.end, secure);
+            for r in self.text.selection_rects(&shown, &style, width, range) {
+                list.push(DrawCmd::FillRect {
+                    rect: at(Rect::new(r.x, r.y + r.height - 2.0, r.width, 1.5)),
+                    color: style.color,
+                });
+            }
+        }
+        if focused && selection.is_collapsed() {
+            let r = self.caret_rect(content, selection.focus);
+            list.push(DrawCmd::FillRect {
+                rect: Rect::new(
+                    content.x + r.x - CARET_WIDTH / 2.0,
+                    content.y + r.y,
+                    CARET_WIDTH,
+                    r.height,
+                ),
+                color: Color::PRIMARY,
+            });
+        }
+        list.push(DrawCmd::PopClip);
+    }
+
+    /// The field's own decoration: an outline that thickens in the accent
+    /// colour while focused (Material's outlined text field).
+    pub(crate) fn modifiers(&self) -> Vec<Modifier> {
+        let (width, color) = if self.focused.get() {
+            (2.0, Color::PRIMARY)
+        } else {
+            (1.0, BORDER)
+        };
+        vec![
+            Modifier::Padding(Insets::symmetric(16.0, 14.0)),
+            // Outer layers paint first: the border goes over the fill.
+            Modifier::Border { width, color },
+            Modifier::Background(Color::WHITE),
+            Modifier::CornerRadius(8.0),
+        ]
+    }
+
+    /// Moves the caret to `pos` (a tap), as a gesture.
+    pub(crate) fn place_caret(&self, pos: CharIdx) -> Applied {
+        self.apply(
+            Command::SetSelection(Selection::caret(pos)),
+            ChangeOrigin::Gesture,
+        )
+    }
+}
+
+/// Lets the tree draw a field (its content is live, not a snapshot).
+#[derive(Clone)]
+pub struct FieldPaint(pub(crate) Rc<Field>);
+
+impl fmt::Debug for FieldPaint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl PartialEq for FieldPaint {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Pending for Field {
+    fn apply(&self, cx: &mut Cx) {
+        let Some(text) = self.pending.borrow_mut().take() else {
+            return;
+        };
+        if *self.written.borrow() == text {
+            return;
+        }
+        *self.written.borrow_mut() = text.clone();
+        self.editor.borrow_mut().set_text(text);
+        // The editor may have normalised it (newlines in a single line).
+        self.sync_binding();
+        let node = self.node.get();
+        if cx.tree.contains(node) {
+            cx.tree.invalidate(node);
+        }
+    }
+}
+
+fn field_kind(field: &Rc<Field>) -> Kind {
+    let field = Rc::downgrade(field);
+    Kind::Leaf(Box::new(move |c: Constraints| match field.upgrade() {
+        Some(field) => field.measure(c),
+        None => c.constrain(Size::default()),
+    }))
+}
+
+pub struct TextFieldState {
+    field: Rc<Field>,
+}
+
+impl View for TextField {
+    type State = TextFieldState;
+
+    fn build(&self, cx: &mut Cx) -> (NodeId, TextFieldState) {
+        let initial = self.binding.with_untracked(String::clone);
+        let editor = Editor::with_text(Field::editor_config(&self.props), &initial);
+        let id = cx.tree.insert(Kind::Spacer);
+        let field = Rc::new(Field {
+            editor: RefCell::new(editor),
+            binding: Cell::new(self.binding),
+            written: RefCell::new(initial),
+            props: RefCell::new(self.props.clone()),
+            on_submit: RefCell::new(self.take_submit()),
+            text: cx.text.clone(),
+            node: Cell::new(id),
+            focused: Cell::new(false),
+            scroll_x: Cell::new(0.0),
+            pending: RefCell::new(None),
+            scope: RefCell::new(None),
+        });
+        // The editor's text may differ from the state's (normalised).
+        field.sync_binding();
+        start_binding_scope(&field);
+        cx.tree.set_kind(id, field_kind(&field));
+        cx.tree.set_modifiers(id, field.modifiers());
+        cx.tree
+            .set_content(id, Some(Content::Field(FieldPaint(field.clone()))));
+        cx.fields.insert(id, field.clone());
+        (id, TextFieldState { field })
+    }
+
+    fn rebuild(&self, prev: &Self, state: &mut TextFieldState, cx: &mut Cx) {
+        let field = &state.field;
+        if let Some(handler) = self.take_submit() {
+            *field.on_submit.borrow_mut() = Some(handler);
+        }
+        if self.props != prev.props {
+            *field.props.borrow_mut() = self.props.clone();
+            field
+                .editor
+                .borrow_mut()
+                .set_config(Field::editor_config(&self.props));
+            cx.tree.invalidate(field.node.get());
+        }
+        if self.binding != prev.binding {
+            field.binding.set(self.binding);
+            start_binding_scope(field);
+        }
+    }
+
+    fn teardown(&self, state: TextFieldState, cx: &mut Cx) {
+        cx.fields.remove(&state.field.node.get());
+        state.field.scope.borrow_mut().take();
+    }
+
+    fn node(state: &TextFieldState) -> NodeId {
+        state.field.node.get()
+    }
+}
+
+/// Watches the bound state: a value the field did not write itself is the
+/// app's, and replaces the field's text after `recompose`.
+fn start_binding_scope(field: &Rc<Field>) {
+    let weak = Rc::downgrade(field);
+    let scope = Scope::new(move || {
+        let Some(field) = weak.upgrade() else { return };
+        let binding = field.binding.get();
+        if !binding.is_alive() {
+            return;
+        }
+        let value = binding.with(String::clone);
+        if *field.written.borrow() != value {
+            *field.pending.borrow_mut() = Some(value);
+            let queued: Weak<dyn Pending> = weak.clone();
+            queue(queued);
+        }
+    });
+    *field.scope.borrow_mut() = Some(scope);
+}

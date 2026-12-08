@@ -29,6 +29,8 @@ mod gpu;
 #[doc(hidden)]
 pub mod host;
 #[cfg(target_os = "ios")]
+mod input;
+#[cfg(target_os = "ios")]
 mod view;
 #[cfg(target_os = "ios")]
 pub mod wake;

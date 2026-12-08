@@ -1823,3 +1823,283 @@ fn a_tap_task_may_finish_after_its_screen_is_gone() {
     app.frame();
     assert!(finished.get(), "the save ran to its end");
 }
+
+// --- Text fields ---
+
+mod fields {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use super::{app, tap, texts};
+    use crate::edit::{Command, ImeRequest, Selection};
+    use crate::prelude::*;
+    use crate::{DrawCmd, Rect};
+
+    thread_local! {
+        static TITLE: Cell<Option<State<String>>> = const { Cell::new(None) };
+        static NOTES: Cell<Option<State<String>>> = const { Cell::new(None) };
+        static SUBMITTED: Cell<u32> = const { Cell::new(0) };
+    }
+
+    fn form() -> impl View {
+        component(|| {
+            let title = state(String::from("Milk"));
+            let notes = state(String::new());
+            TITLE.set(Some(title));
+            NOTES.set(Some(notes));
+            vstack((
+                text_field(title)
+                    .placeholder("Title")
+                    .submit_label(Submit::Next),
+                text_field(notes)
+                    .placeholder("Notes")
+                    .submit_label(Submit::Send)
+                    .on_submit(|| SUBMITTED.set(SUBMITTED.get() + 1)),
+                text(rx!("Title: {title}")),
+            ))
+            .spacing(8.0)
+        })
+    }
+
+    fn title() -> State<String> {
+        TITLE.get().unwrap()
+    }
+
+    fn notes() -> State<String> {
+        NOTES.get().unwrap()
+    }
+
+    /// Field frames: the outlines drawn for them, top first.
+    fn field_frames(app: &mut App) -> Vec<Rect> {
+        app.frame()
+            .commands()
+            .iter()
+            .filter_map(|c| match c {
+                DrawCmd::StrokeRoundRect { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn session(app: &mut App) -> u64 {
+        let requests = app.take_ime_requests();
+        match requests.iter().rev().find_map(|r| match r {
+            ImeRequest::Show { session, .. } => Some(*session),
+            _ => None,
+        }) {
+            Some(s) => s,
+            None => panic!("no Show in {requests:?}"),
+        }
+    }
+
+    #[test]
+    fn a_tap_focuses_the_field_and_opens_the_keyboard() {
+        let mut app = app(form());
+        let frames = field_frames(&mut app);
+        assert!(app.take_ime_requests().is_empty());
+        assert_eq!(app.ime_session(), None);
+
+        // Tap at the end of the text: the caret goes there.
+        tap(&mut app, frames[0]);
+        let requests = app.take_ime_requests();
+        assert!(
+            matches!(requests[0], ImeRequest::Show { config, .. } if config.submit == Submit::Next),
+            "{requests:?}"
+        );
+        let snap = app.ime_snapshot().unwrap();
+        assert_eq!(snap.text, "Milk");
+        assert_eq!(snap.selection, (4, 4));
+        // Focused, the outline is thicker and a caret is drawn.
+        let list = app.frame();
+        assert!(list
+            .commands()
+            .iter()
+            .any(|c| matches!(c, DrawCmd::StrokeRoundRect { width, .. } if *width == 2.0)));
+    }
+
+    #[test]
+    fn keyboard_typing_updates_the_bound_state_and_what_reads_it() {
+        let mut app = app(form());
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        let s = session(&mut app);
+        assert!(app.ime_command(s, Command::compose(" an")));
+        assert_eq!(
+            title().get(),
+            "Milk an",
+            "the binding includes composing text"
+        );
+        assert!(app.ime_command(s, Command::commit(" and eggs")));
+        assert_eq!(title().get(), "Milk and eggs");
+        let drawn = texts(&app.frame());
+        assert!(
+            drawn.iter().any(|(t, _)| t == "Title: Milk and eggs"),
+            "{drawn:?}"
+        );
+        // The keyboard's own edits are echoed as selection updates only.
+        let requests = app.take_ime_requests();
+        assert!(
+            requests
+                .iter()
+                .all(|r| matches!(r, ImeRequest::Update { keyboard: true, .. })),
+            "{requests:?}"
+        );
+    }
+
+    #[test]
+    fn setting_the_state_from_code_replaces_the_text_and_restarts_the_keyboard() {
+        let mut app = app(form());
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        let s = session(&mut app);
+        app.ime_command(s, Command::compose("x"));
+        app.take_ime_requests();
+        title().set(String::new());
+        app.frame();
+        let snap = app.ime_snapshot().unwrap();
+        assert_eq!(snap.text, "");
+        assert_eq!(snap.composing, None);
+        assert!(app
+            .take_ime_requests()
+            .contains(&ImeRequest::Restart { session: s }));
+        // The field's own write does not come back as an app change.
+        app.ime_command(s, Command::commit("Bread"));
+        app.frame();
+        assert!(!app
+            .take_ime_requests()
+            .iter()
+            .any(|r| matches!(r, ImeRequest::Restart { .. })));
+        assert_eq!(app.ime_snapshot().unwrap().text, "Bread");
+    }
+
+    #[test]
+    fn next_moves_focus_and_old_sessions_are_ignored() {
+        let mut app = app(form());
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        let first = session(&mut app);
+        app.ime_action(first);
+        let second = session(&mut app);
+        assert_ne!(first, second);
+        assert!(
+            app.ime_snapshot().unwrap().text.is_empty(),
+            "the notes field"
+        );
+        // A late call meant for the title field changes nothing.
+        assert!(!app.ime_command(first, Command::commit("late")));
+        assert_eq!(title().get(), "Milk");
+        // Send runs the handler and keeps the keyboard.
+        let before = SUBMITTED.get();
+        app.ime_command(second, Command::commit("hi"));
+        app.ime_action(second);
+        assert_eq!(SUBMITTED.get(), before + 1);
+        assert_eq!(app.ime_session(), Some(second));
+        assert_eq!(notes().get(), "hi");
+    }
+
+    #[test]
+    fn enter_in_a_single_line_field_submits() {
+        let mut app = app(form());
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[1]);
+        let s = session(&mut app);
+        let before = SUBMITTED.get();
+        app.ime_command(s, Command::InsertNewline);
+        assert_eq!(SUBMITTED.get(), before + 1);
+        assert_eq!(notes().get(), "", "no newline went in");
+    }
+
+    #[test]
+    fn a_tap_elsewhere_ends_focus_and_hides_the_keyboard() {
+        let mut app = app(form());
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        session(&mut app);
+        tap(&mut app, Rect::new(0.0, 700.0, 10.0, 10.0));
+        assert_eq!(app.take_ime_requests(), vec![ImeRequest::Hide]);
+        assert_eq!(app.ime_session(), None);
+    }
+
+    #[test]
+    fn a_tap_in_the_text_places_the_caret() {
+        let mut app = app(form());
+        let frames = field_frames(&mut app);
+        // Padding 16, 8 px per char (16 px font): x = 16 + 2 chars.
+        let (x, y) = (
+            frames[0].x + 16.0 + 16.0,
+            frames[0].y + frames[0].height / 2.0,
+        );
+        app.pointer_down(x, y);
+        app.pointer_up(x, y);
+        let s = session(&mut app);
+        assert_eq!(app.ime_snapshot().unwrap().selection, (2, 2));
+        app.ime_command(
+            s,
+            Command::SetSelection(Selection::new(
+                crate::edit::CharIdx(0),
+                crate::edit::CharIdx(4),
+            )),
+        );
+        assert_eq!(app.ime_snapshot().unwrap().selection, (0, 4));
+    }
+
+    fn tall_form() -> impl View {
+        component(|| {
+            let value = state(String::new());
+            TITLE.set(Some(value));
+            scroll(vstack((
+                text("Top").height(700.0),
+                text_field(value).placeholder("Low down"),
+            )))
+        })
+    }
+
+    #[test]
+    fn the_focused_field_scrolls_above_the_keyboard() {
+        let mut app = app(tall_form());
+        let frames = field_frames(&mut app);
+        let field = frames[0];
+        assert!(field.y > 650.0);
+        tap(&mut app, field);
+        app.set_keyboard_inset(300.0);
+        app.frame();
+        let caret = app.ime_snapshot().unwrap().caret;
+        assert!(
+            caret.y + caret.height <= 800.0 - 300.0,
+            "caret {caret:?} clear of the keyboard"
+        );
+    }
+
+    #[test]
+    fn a_removed_field_loses_focus() {
+        thread_local! {
+            static SHOW: Cell<Option<State<bool>>> = const { Cell::new(None) };
+        }
+        let root = component(|| {
+            let show = state(true);
+            let value = state(String::new());
+            SHOW.set(Some(show));
+            vstack(((show.get()).then(|| text_field(value)),))
+        });
+        let mut app = app(root);
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        session(&mut app);
+        SHOW.get().unwrap().set(false);
+        app.frame();
+        assert_eq!(app.take_ime_requests(), vec![ImeRequest::Hide]);
+        assert_eq!(app.ime_session(), None);
+    }
+
+    #[test]
+    fn secure_fields_draw_bullets() {
+        let root = component(|| {
+            let value = state(String::from("pw"));
+            secure_field(value)
+        });
+        let mut app = app(root);
+        let drawn = texts(&app.frame());
+        assert_eq!(drawn[0].0, "\u{2022}\u{2022}");
+        let _ = Rc::new(0);
+    }
+}

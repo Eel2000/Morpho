@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 3;
+pub const PROTOCOL_VERSION: i32 = 4;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -35,7 +35,9 @@ macro_rules! main {
     ($root:expr) => {
         #[cfg(target_os = "android")]
         const _: () = {
-            use $crate::jni::{jclass, jfloat, jint, jobject, JNIEnv};
+            use $crate::jni::{
+                jboolean, jclass, jfloat, jint, jintArray, jlong, jobject, jstring, JNIEnv,
+            };
 
             #[unsafe(no_mangle)]
             extern "system" fn Java_dev_morpho_MorphoNative_nativeCreate(
@@ -114,13 +116,67 @@ macro_rules! main {
             ) {
                 $crate::destroy()
             }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeKeyboardInset(
+                _env: *mut JNIEnv,
+                _class: jclass,
+                bottom: jint,
+            ) {
+                $crate::keyboard_inset(bottom)
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeImeConfig(
+                env: *mut JNIEnv,
+                _class: jclass,
+                session: jlong,
+            ) -> jintArray {
+                // SAFETY: called by the JVM with a live env.
+                unsafe { $crate::ime_config(env, session) }
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeImeText(
+                env: *mut JNIEnv,
+                _class: jclass,
+                session: jlong,
+            ) -> jstring {
+                // SAFETY: called by the JVM with a live env.
+                unsafe { $crate::ime_text(env, session) }
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeImeState(
+                env: *mut JNIEnv,
+                _class: jclass,
+                session: jlong,
+            ) -> jintArray {
+                // SAFETY: called by the JVM with a live env.
+                unsafe { $crate::ime_state(env, session) }
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeImeEdit(
+                env: *mut JNIEnv,
+                _class: jclass,
+                session: jlong,
+                op: jint,
+                text: jstring,
+                a: jint,
+                b: jint,
+            ) -> jboolean {
+                // SAFETY: called by the JVM with a live env and a String or null.
+                unsafe { $crate::ime_edit(env, session, op, text, a, b) }
+            }
         };
     };
 }
 
 #[cfg(target_os = "android")]
 pub use host::{
-    create, density, destroy, insets, lifecycle, surface_changed, surface_destroyed, touch,
+    create, density, destroy, ime_config, ime_edit, ime_state, ime_text, insets, keyboard_inset,
+    lifecycle, surface_changed, surface_destroyed, touch,
 };
 #[cfg(target_os = "android")]
 #[doc(hidden)]
@@ -128,6 +184,9 @@ pub use jni_sys as jni;
 
 #[cfg(target_os = "android")]
 mod host {
+    mod ime;
+    pub use ime::{ime_config, ime_edit, ime_state, ime_text, keyboard_inset};
+
     use super::PROTOCOL_VERSION;
     use jni_sys::{jobject, JNIEnv};
     use morpho_core::app::App;
@@ -212,6 +271,8 @@ mod host {
                 draw(host);
             }
         });
+        // Outside the borrow: Kotlin may call straight back into Rust.
+        ime::flush_requests();
     }
 
     fn draw(host: &mut Host) {
@@ -319,6 +380,8 @@ mod host {
         install_logging();
         // SAFETY: guaranteed by the caller.
         unsafe { init_android_context(env, context) };
+        // SAFETY: `env` is the live env of the main thread.
+        unsafe { ime::init(env) };
         debug::wait_if_requested();
         let renderer = Renderer::new();
         let ui = App::new(root(), renderer.text());

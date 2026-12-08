@@ -7,15 +7,16 @@ import android.view.Surface
  * The JNI bridge. Every function runs on the main thread; Rust implements them
  * (generated in the app's library by `morpho_android::main!`).
  *
- * Calls only go from Kotlin to Rust. Rust queues work and answers through the
- * NDK (window, choreographer), so Rust never calls back into Kotlin mid-call.
+ * Calls go from Kotlin to Rust. Rust queues work and answers through the
+ * NDK (window, choreographer); the one call back, [MorphoIme.request], is made
+ * from a frame callback, never while Kotlin is inside a call into Rust.
  */
 internal object MorphoNative {
     /**
      * Bumped whenever these signatures or their meaning change. Kotlin and Rust
      * must agree; a stale build stops with a clear message instead of a JNI crash.
      */
-    const val PROTOCOL_VERSION = 3
+    const val PROTOCOL_VERSION = 4
 
     /**
      * Creates the app. [context] is the application context, which Rust hands
@@ -40,6 +41,24 @@ internal object MorphoNative {
     @JvmStatic external fun nativeLifecycle(state: Int)
 
     @JvmStatic external fun nativeDestroy()
+
+    /** The height of the keyboard over the bottom of the surface, in pixels. */
+    @JvmStatic external fun nativeKeyboardInset(bottom: Int)
+
+    /**
+     * The focused field for a new input connection: input type, IME options,
+     * selection start and end (UTF-16), or null when no field has focus.
+     */
+    @JvmStatic external fun nativeImeConfig(session: Long): IntArray?
+
+    /** The focused field's text, or null if [session] ended. */
+    @JvmStatic external fun nativeImeText(session: Long): String?
+
+    /** Selection start and end, composing start and end (-1 if none), UTF-16. */
+    @JvmStatic external fun nativeImeState(session: Long): IntArray?
+
+    /** One editor command, see [MorphoIme]. False if [session] ended. */
+    @JvmStatic external fun nativeImeEdit(session: Long, op: Int, text: String?, a: Int, b: Int): Boolean
 }
 
 /** Lifecycle states sent to Rust (docs/hosts.md §6). */

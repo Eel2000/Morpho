@@ -269,6 +269,8 @@ pub enum Content {
     /// Drawn as large as fits in the content box, keeping its aspect ratio,
     /// centred.
     Image(ImageData),
+    /// An editable field, drawn from its live editor state.
+    Field(crate::view::FieldPaint),
 }
 
 #[derive(Clone, Copy)]

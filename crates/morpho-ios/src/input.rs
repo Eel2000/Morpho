@@ -1,0 +1,602 @@
+//! The keyboard bridge (docs/text-ime.md §9): `MorphoTextInputView`, an
+//! invisible `UIView` conforming to `UITextInput`, over the focused field.
+//! Rust's editor is the only copy of the text; every UIKit call becomes an
+//! editor command or a query of its state.
+//!
+//! Each keyboard session gets a new input view (UIKit ties keyboard state to
+//! the view's identity, Flutter issue 79031). The view is sized to the field
+//! and its tint is clear: Morpho draws the caret and selection itself.
+//!
+//! Positions are UTF-16 offsets, the unit of `NSString`.
+
+use std::cell::{Cell, OnceCell, RefCell};
+
+use morpho_core::edit::{
+    Capitalization, Command, ImeRequest, InputConfig, Keyboard, Selection, Submit, Utf16Idx,
+};
+use morpho_core::Rect;
+use objc2::rc::{Retained, Weak};
+use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_foundation::{NSArray, NSComparisonResult, NSInteger, NSRange, NSString};
+use objc2_ui_kit::{
+    NSWritingDirection, UIColor, UIKeyInput, UIKeyboardType, UIReturnKeyType,
+    UITextAutocapitalizationType, UITextAutocorrectionType, UITextInput, UITextInputDelegate,
+    UITextInputStringTokenizer, UITextInputTokenizer, UITextInputTraits, UITextLayoutDirection,
+    UITextPosition, UITextRange, UITextSelectionRect, UITextSpellCheckingType, UIView,
+};
+
+use crate::host;
+
+// --- Positions and ranges ---
+
+define_class!(
+    // SAFETY: UITextPosition has no subclassing requirements; no Drop impl.
+    #[unsafe(super(UITextPosition))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = Cell<usize>]
+    pub struct MorphoTextPosition;
+);
+
+impl MorphoTextPosition {
+    fn new(mtm: MainThreadMarker, offset: usize) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(Cell::new(offset));
+        // SAFETY: NSObject's `init`.
+        unsafe { msg_send![super(this), init] }
+    }
+
+    fn offset(&self) -> usize {
+        self.ivars().get()
+    }
+}
+
+pub struct RangeIvars {
+    start: Retained<MorphoTextPosition>,
+    end: Retained<MorphoTextPosition>,
+}
+
+define_class!(
+    // SAFETY: UITextRange has no subclassing requirements; no Drop impl.
+    #[unsafe(super(UITextRange))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = RangeIvars]
+    pub struct MorphoTextRange;
+
+    impl MorphoTextRange {
+        #[unsafe(method(start))]
+        fn start(&self) -> Retained<UITextPosition> {
+            Retained::into_super(self.ivars().start.clone())
+        }
+
+        #[unsafe(method(end))]
+        fn end(&self) -> Retained<UITextPosition> {
+            Retained::into_super(self.ivars().end.clone())
+        }
+
+        #[unsafe(method(isEmpty))]
+        fn is_empty(&self) -> bool {
+            self.ivars().start.offset() == self.ivars().end.offset()
+        }
+    }
+);
+
+impl MorphoTextRange {
+    fn new(mtm: MainThreadMarker, a: usize, b: usize) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(RangeIvars {
+            start: MorphoTextPosition::new(mtm, a.min(b)),
+            end: MorphoTextPosition::new(mtm, a.max(b)),
+        });
+        // SAFETY: NSObject's `init`.
+        unsafe { msg_send![super(this), init] }
+    }
+
+    fn offsets(&self) -> (usize, usize) {
+        (self.ivars().start.offset(), self.ivars().end.offset())
+    }
+}
+
+fn offset_of(position: &UITextPosition) -> usize {
+    position
+        .downcast_ref::<MorphoTextPosition>()
+        .map_or(0, MorphoTextPosition::offset)
+}
+
+fn offsets_of(range: &UITextRange) -> (usize, usize) {
+    range
+        .downcast_ref::<MorphoTextRange>()
+        .map_or((0, 0), MorphoTextRange::offsets)
+}
+
+// --- The input view ---
+
+pub struct InputIvars {
+    session: u64,
+    config: InputConfig,
+    delegate: RefCell<Option<Weak<ProtocolObject<dyn UITextInputDelegate>>>>,
+    tokenizer: OnceCell<Retained<UITextInputStringTokenizer>>,
+}
+
+define_class!(
+    // SAFETY: UIView has no subclassing requirements; no Drop impl.
+    #[unsafe(super(UIView))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = InputIvars]
+    pub struct MorphoTextInputView;
+
+    impl MorphoTextInputView {
+        #[unsafe(method(canBecomeFirstResponder))]
+        fn can_become_first_responder(&self) -> bool {
+            true
+        }
+    }
+
+    unsafe impl NSObjectProtocol for MorphoTextInputView {}
+
+    unsafe impl UIKeyInput for MorphoTextInputView {
+        #[unsafe(method(hasText))]
+        fn has_text(&self) -> bool {
+            self.snapshot().is_some_and(|s| !s.text.is_empty())
+        }
+
+        #[unsafe(method(insertText:))]
+        fn insert_text(&self, text: &NSString) {
+            let text = text.to_string();
+            let session = self.ivars().session;
+            if text == "\n" && !self.ivars().config.multiline {
+                host::ime_action(session);
+            } else {
+                host::ime_command(session, |_| Some(Command::commit(text)));
+            }
+        }
+
+        #[unsafe(method(deleteBackward))]
+        fn delete_backward(&self) {
+            host::ime_command(self.ivars().session, |_| {
+                Some(Command::Backspace { word: false })
+            });
+        }
+    }
+
+    unsafe impl UITextInputTraits for MorphoTextInputView {
+        #[unsafe(method(keyboardType))]
+        fn keyboard_type(&self) -> UIKeyboardType {
+            match self.ivars().config.keyboard {
+                Keyboard::Text => UIKeyboardType::Default,
+                Keyboard::Email => UIKeyboardType::EmailAddress,
+                Keyboard::Url => UIKeyboardType::URL,
+                Keyboard::Number => UIKeyboardType::NumberPad,
+                Keyboard::Decimal => UIKeyboardType::DecimalPad,
+                Keyboard::Phone => UIKeyboardType::PhonePad,
+            }
+        }
+
+        #[unsafe(method(returnKeyType))]
+        fn return_key_type(&self) -> UIReturnKeyType {
+            match self.ivars().config.submit {
+                Submit::Default if self.ivars().config.multiline => UIReturnKeyType::Default,
+                Submit::Default | Submit::Done => UIReturnKeyType::Done,
+                Submit::Next => UIReturnKeyType::Next,
+                Submit::Search => UIReturnKeyType::Search,
+                Submit::Send => UIReturnKeyType::Send,
+                Submit::Go => UIReturnKeyType::Go,
+            }
+        }
+
+        #[unsafe(method(autocapitalizationType))]
+        fn autocapitalization_type(&self) -> UITextAutocapitalizationType {
+            match self.ivars().config.capitalization {
+                Capitalization::None => UITextAutocapitalizationType::None,
+                Capitalization::Characters => UITextAutocapitalizationType::AllCharacters,
+                Capitalization::Words => UITextAutocapitalizationType::Words,
+                Capitalization::Sentences => UITextAutocapitalizationType::Sentences,
+            }
+        }
+
+        #[unsafe(method(autocorrectionType))]
+        fn autocorrection_type(&self) -> UITextAutocorrectionType {
+            if self.ivars().config.autocorrect {
+                UITextAutocorrectionType::Default
+            } else {
+                UITextAutocorrectionType::No
+            }
+        }
+
+        #[unsafe(method(spellCheckingType))]
+        fn spell_checking_type(&self) -> UITextSpellCheckingType {
+            if self.ivars().config.autocorrect {
+                UITextSpellCheckingType::Default
+            } else {
+                UITextSpellCheckingType::No
+            }
+        }
+
+        #[unsafe(method(isSecureTextEntry))]
+        fn is_secure_text_entry(&self) -> bool {
+            self.ivars().config.secure
+        }
+    }
+
+    unsafe impl UITextInput for MorphoTextInputView {
+        // Text.
+
+        #[unsafe(method(textInRange:))]
+        fn text_in_range(&self, range: &UITextRange) -> Option<Retained<NSString>> {
+            let snap = self.snapshot()?;
+            let (a, b) = offsets_of(range);
+            Some(NSString::from_str(&utf16_slice(&snap.text, a, b)))
+        }
+
+        #[unsafe(method(replaceRange:withText:))]
+        fn replace_range(&self, range: &UITextRange, text: &NSString) {
+            let (a, b) = offsets_of(range);
+            let text = text.to_string();
+            host::ime_command(self.ivars().session, move |e| {
+                Some(Command::Replace {
+                    range: e.from_utf16(Utf16Idx(a))..e.from_utf16(Utf16Idx(b)),
+                    text,
+                })
+            });
+        }
+
+        // Selection and marked text.
+
+        #[unsafe(method(selectedTextRange))]
+        fn selected_text_range(&self) -> Option<Retained<UITextRange>> {
+            let snap = self.snapshot()?;
+            let (a, b) = snap.selection;
+            Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
+        }
+
+        #[unsafe(method(setSelectedTextRange:))]
+        fn set_selected_text_range(&self, range: Option<&UITextRange>) {
+            let Some(range) = range else { return };
+            let (a, b) = offsets_of(range);
+            host::ime_command(self.ivars().session, move |e| {
+                Some(Command::SetSelection(Selection::new(
+                    e.from_utf16(Utf16Idx(a)),
+                    e.from_utf16(Utf16Idx(b)),
+                )))
+            });
+        }
+
+        #[unsafe(method(markedTextRange))]
+        fn marked_text_range(&self) -> Option<Retained<UITextRange>> {
+            let (a, b) = self.snapshot()?.composing?;
+            Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
+        }
+
+        #[unsafe(method(markedTextStyle))]
+        fn marked_text_style(&self) -> Option<Retained<objc2_foundation::NSDictionary>> {
+            None
+        }
+
+        #[unsafe(method(setMarkedTextStyle:))]
+        fn set_marked_text_style(&self, _style: Option<&objc2_foundation::NSDictionary>) {}
+
+        #[unsafe(method(setMarkedText:selectedRange:))]
+        fn set_marked_text(&self, text: Option<&NSString>, selected: NSRange) {
+            let text = text.map(|t| t.to_string()).unwrap_or_default();
+            // The caret goes to the end of the range selected inside the
+            // marked text (UTF-16 there, chars for the editor).
+            let caret16 = (selected.location + selected.length).min(text.encode_utf16().count());
+            let cursor = String::from_utf16_lossy(&text.encode_utf16().take(caret16).collect::<Vec<_>>())
+                .chars()
+                .count() as isize;
+            host::ime_command(self.ivars().session, move |_| {
+                Some(Command::SetComposing { text, cursor })
+            });
+        }
+
+        #[unsafe(method(unmarkText))]
+        fn unmark_text(&self) {
+            host::ime_command(self.ivars().session, |_| Some(Command::FinishComposing));
+        }
+
+        // Positions.
+
+        #[unsafe(method(beginningOfDocument))]
+        fn beginning_of_document(&self) -> Retained<UITextPosition> {
+            Retained::into_super(MorphoTextPosition::new(self.mtm(), 0))
+        }
+
+        #[unsafe(method(endOfDocument))]
+        fn end_of_document(&self) -> Retained<UITextPosition> {
+            let len = self.len16();
+            Retained::into_super(MorphoTextPosition::new(self.mtm(), len))
+        }
+
+        #[unsafe(method(textRangeFromPosition:toPosition:))]
+        fn text_range(&self, from: &UITextPosition, to: &UITextPosition) -> Option<Retained<UITextRange>> {
+            let len = self.len16();
+            let (a, b) = (offset_of(from).min(len), offset_of(to).min(len));
+            Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
+        }
+
+        #[unsafe(method(positionFromPosition:offset:))]
+        fn position_offset(&self, position: &UITextPosition, offset: NSInteger) -> Option<Retained<UITextPosition>> {
+            self.moved(offset_of(position) as isize + offset)
+        }
+
+        #[unsafe(method(positionFromPosition:inDirection:offset:))]
+        fn position_direction(
+            &self,
+            position: &UITextPosition,
+            direction: UITextLayoutDirection,
+            offset: NSInteger,
+        ) -> Option<Retained<UITextPosition>> {
+            let back = direction == UITextLayoutDirection::Left || direction == UITextLayoutDirection::Up;
+            let delta = if back { -offset } else { offset };
+            self.moved(offset_of(position) as isize + delta)
+        }
+
+        #[unsafe(method(comparePosition:toPosition:))]
+        fn compare_position(&self, a: &UITextPosition, b: &UITextPosition) -> NSComparisonResult {
+            match offset_of(a).cmp(&offset_of(b)) {
+                std::cmp::Ordering::Less => NSComparisonResult::Ascending,
+                std::cmp::Ordering::Equal => NSComparisonResult::Same,
+                std::cmp::Ordering::Greater => NSComparisonResult::Descending,
+            }
+        }
+
+        #[unsafe(method(offsetFromPosition:toPosition:))]
+        fn offset_between(&self, from: &UITextPosition, to: &UITextPosition) -> NSInteger {
+            offset_of(to) as NSInteger - offset_of(from) as NSInteger
+        }
+
+        #[unsafe(method(positionWithinRange:farthestInDirection:))]
+        fn farthest(&self, range: &UITextRange, direction: UITextLayoutDirection) -> Option<Retained<UITextPosition>> {
+            let (a, b) = offsets_of(range);
+            let back = direction == UITextLayoutDirection::Left || direction == UITextLayoutDirection::Up;
+            Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), if back { a } else { b })))
+        }
+
+        #[unsafe(method(characterRangeByExtendingPosition:inDirection:))]
+        fn extend(&self, position: &UITextPosition, direction: UITextLayoutDirection) -> Option<Retained<UITextRange>> {
+            let p = offset_of(position);
+            let back = direction == UITextLayoutDirection::Left || direction == UITextLayoutDirection::Up;
+            let (a, b) = if back { (p.saturating_sub(1), p) } else { (p, (p + 1).min(self.len16())) };
+            Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
+        }
+
+        // Writing direction: logical order in V1 (text-ime.md §6).
+
+        #[unsafe(method(baseWritingDirectionForPosition:inDirection:))]
+        fn base_writing_direction(&self, _position: &UITextPosition, _direction: NSInteger) -> NSWritingDirection {
+            NSWritingDirection::Natural
+        }
+
+        #[unsafe(method(setBaseWritingDirection:forRange:))]
+        fn set_base_writing_direction(&self, _direction: NSWritingDirection, _range: &UITextRange) {}
+
+        // Geometry, in this view's coordinates.
+
+        #[unsafe(method(firstRectForRange:))]
+        fn first_rect(&self, range: &UITextRange) -> CGRect {
+            let (a, b) = offsets_of(range);
+            let session = self.ivars().session;
+            let (Some(start), Some(end)) = (host::ime_caret_at(session, a), host::ime_caret_at(session, b)) else {
+                return CGRect::ZERO;
+            };
+            let rect = if (start.y - end.y).abs() < 0.5 {
+                Rect::new(start.x, start.y, (end.x - start.x).max(1.0), start.height)
+            } else {
+                Rect::new(start.x, start.y, 1.0, start.height)
+            };
+            self.local(rect)
+        }
+
+        #[unsafe(method(caretRectForPosition:))]
+        fn caret_rect(&self, position: &UITextPosition) -> CGRect {
+            match host::ime_caret_at(self.ivars().session, offset_of(position)) {
+                Some(r) => self.local(Rect::new(r.x - 1.0, r.y, 2.0, r.height)),
+                None => CGRect::ZERO,
+            }
+        }
+
+        #[unsafe(method(selectionRectsForRange:))]
+        fn selection_rects(&self, _range: &UITextRange) -> Retained<NSArray<UITextSelectionRect>> {
+            // Morpho draws the selection itself.
+            NSArray::new()
+        }
+
+        #[unsafe(method(closestPositionToPoint:))]
+        fn closest_position(&self, point: CGPoint) -> Option<Retained<UITextPosition>> {
+            let p = self.window_point(point);
+            let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
+            Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), offset)))
+        }
+
+        #[unsafe(method(closestPositionToPoint:withinRange:))]
+        fn closest_position_within(&self, point: CGPoint, range: &UITextRange) -> Option<Retained<UITextPosition>> {
+            let p = self.window_point(point);
+            let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
+            let (a, b) = offsets_of(range);
+            Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), offset.clamp(a, b))))
+        }
+
+        #[unsafe(method(characterRangeAtPoint:))]
+        fn character_range_at(&self, point: CGPoint) -> Option<Retained<UITextRange>> {
+            let p = self.window_point(point);
+            let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
+            let end = (offset + 1).min(self.len16());
+            Some(Retained::into_super(MorphoTextRange::new(self.mtm(), offset, end)))
+        }
+
+        // Delegate and tokenizer.
+
+        #[unsafe(method(inputDelegate))]
+        fn input_delegate(&self) -> Option<Retained<ProtocolObject<dyn UITextInputDelegate>>> {
+            self.ivars().delegate.borrow().as_ref().and_then(Weak::load)
+        }
+
+        #[unsafe(method(setInputDelegate:))]
+        fn set_input_delegate(&self, delegate: Option<&ProtocolObject<dyn UITextInputDelegate>>) {
+            *self.ivars().delegate.borrow_mut() = delegate.map(Weak::from);
+        }
+
+        #[unsafe(method(tokenizer))]
+        fn tokenizer(&self) -> Retained<ProtocolObject<dyn UITextInputTokenizer>> {
+            let tokenizer = self.ivars().tokenizer.get_or_init(|| {
+                let input: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
+                // SAFETY: the tokenizer keeps a weak reference to this view.
+                unsafe {
+                    UITextInputStringTokenizer::initWithTextInput(
+                        UITextInputStringTokenizer::alloc(self.mtm()),
+                        input,
+                    )
+                }
+            });
+            ProtocolObject::from_retained(tokenizer.clone())
+        }
+    }
+);
+
+impl MorphoTextInputView {
+    /// A new, invisible input view for `session`, over `frame` (window
+    /// points).
+    fn new(
+        mtm: MainThreadMarker,
+        session: u64,
+        config: InputConfig,
+        frame: Rect,
+    ) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(InputIvars {
+            session,
+            config,
+            delegate: RefCell::new(None),
+            tokenizer: OnceCell::new(),
+        });
+        // SAFETY: `initWithFrame:` is UIView's designated initializer.
+        let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: cg(frame)] };
+        // UIKit draws no caret or selection: Morpho does.
+        view.setTintColor(Some(&UIColor::clearColor()));
+        view.setBackgroundColor(Some(&UIColor::clearColor()));
+        view.setUserInteractionEnabled(false);
+        view
+    }
+
+    fn snapshot(&self) -> Option<morpho_core::edit::ImeSnapshot> {
+        host::ime_snapshot().filter(|s| s.session == self.ivars().session)
+    }
+
+    fn len16(&self) -> usize {
+        self.snapshot().map_or(0, |s| s.text.encode_utf16().count())
+    }
+
+    /// A position, or nil outside the text (as UIKit expects).
+    fn moved(&self, offset: isize) -> Option<Retained<UITextPosition>> {
+        (0..=self.len16() as isize)
+            .contains(&offset)
+            .then(|| Retained::into_super(MorphoTextPosition::new(self.mtm(), offset as usize)))
+    }
+
+    /// A window rectangle in this view's coordinates.
+    fn local(&self, r: Rect) -> CGRect {
+        let origin = self.frame().origin;
+        CGRect::new(
+            CGPoint::new(r.x as f64 - origin.x, r.y as f64 - origin.y),
+            CGSize::new(r.width as f64, r.height as f64),
+        )
+    }
+
+    fn window_point(&self, p: CGPoint) -> (f32, f32) {
+        let origin = self.frame().origin;
+        ((p.x + origin.x) as f32, (p.y + origin.y) as f32)
+    }
+
+    fn notify_text_change(&self) {
+        if let Some(delegate) = self.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
+            let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
+            // SAFETY: plain notifications to UIKit's input delegate.
+            unsafe {
+                delegate.textWillChange(Some(me));
+                delegate.textDidChange(Some(me));
+            }
+        }
+    }
+
+    fn notify_selection_change(&self) {
+        if let Some(delegate) = self.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
+            let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
+            // SAFETY: plain notifications to UIKit's input delegate.
+            unsafe {
+                delegate.selectionWillChange(Some(me));
+                delegate.selectionDidChange(Some(me));
+            }
+        }
+    }
+}
+
+fn cg(r: Rect) -> CGRect {
+    CGRect::new(
+        CGPoint::new(r.x as f64, r.y as f64),
+        CGSize::new(r.width as f64, r.height as f64),
+    )
+}
+
+/// UTF-16 units `a..b` of `text`, clamped.
+fn utf16_slice(text: &str, a: usize, b: usize) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let (a, b) = (a.min(units.len()), b.min(units.len()));
+    String::from_utf16_lossy(&units[a.min(b)..b.max(a)])
+}
+
+// --- Requests from the app ---
+
+thread_local! {
+    /// The input view of the current session.
+    static INPUT: RefCell<Option<Retained<MorphoTextInputView>>> = const { RefCell::new(None) };
+}
+
+/// Carries out the app's keyboard requests. Called after a frame with the
+/// host not borrowed: UIKit calls back into the input view synchronously.
+pub(crate) fn apply(requests: Vec<ImeRequest>, parent: &UIView) {
+    let mtm = MainThreadMarker::from(parent);
+    for request in requests {
+        match request {
+            ImeRequest::Show { session, config } => {
+                let current = INPUT.with_borrow(|v| v.clone());
+                if let Some(view) = current.as_ref().filter(|v| v.ivars().session == session) {
+                    view.becomeFirstResponder();
+                    continue;
+                }
+                let frame = host::ime_snapshot().map_or(Rect::default(), |s| s.frame);
+                let view = MorphoTextInputView::new(mtm, session, config, frame);
+                parent.addSubview(&view);
+                view.becomeFirstResponder();
+                INPUT.set(Some(view));
+                // The old view goes after the new one took the keyboard, so
+                // the keyboard does not flicker.
+                if let Some(old) = current {
+                    old.removeFromSuperview();
+                }
+            }
+            ImeRequest::Hide => {
+                if let Some(view) = INPUT.take() {
+                    view.resignFirstResponder();
+                    view.removeFromSuperview();
+                }
+            }
+            ImeRequest::Restart { session } => with_input(session, |v| v.notify_text_change()),
+            ImeRequest::Update {
+                session, keyboard, ..
+            } => {
+                // Never around the keyboard's own edits (Flutter issue 133908).
+                if !keyboard {
+                    with_input(session, |v| v.notify_selection_change());
+                }
+                if let Some(snap) = host::ime_snapshot() {
+                    with_input(session, |v| v.setFrame(cg(snap.frame)));
+                }
+            }
+        }
+    }
+}
+
+fn with_input(session: u64, f: impl FnOnce(&MorphoTextInputView)) {
+    let view = INPUT.with_borrow(|v| v.clone());
+    if let Some(view) = view.filter(|v| v.ivars().session == session) {
+        f(&view);
+    }
+}

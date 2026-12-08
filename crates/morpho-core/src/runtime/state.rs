@@ -27,6 +27,15 @@ impl<T: 'static> Clone for State<T> {
 }
 impl<T: 'static> Copy for State<T> {}
 
+/// Two handles are equal when they name the same slot.
+impl<T: 'static> PartialEq for State<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.index == other.index && self.generation == other.generation
+    }
+}
+
+impl<T: 'static> Eq for State<T> {}
+
 impl<T: 'static> State<T> {
     /// Create a state slot holding `value`. When a scope is running (a
     /// component body), the scope owns the slot and frees it when it goes away.
