@@ -44,13 +44,15 @@ struct Fling {
     time: f64,
 }
 
+type Teardown = Box<dyn FnOnce(&mut Cx)>;
+
 pub struct App {
     cx: Cx,
     /// A fixed container holding the root view, so the root view may replace
     /// its own node without the app noticing.
     root: NodeId,
     /// Tears the root view down; taken when the app is dropped.
-    teardown: Option<Box<dyn FnOnce(&mut Cx)>>,
+    teardown: Option<Teardown>,
     size: Size,
     /// Device pixels per logical pixel, for pixel snapping.
     scale: f32,
