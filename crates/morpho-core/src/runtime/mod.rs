@@ -43,6 +43,12 @@ struct ScopeEntry {
     memo: Vec<Rc<dyn Any>>,
     /// Next `memo` index while the body runs.
     cursor: usize,
+    /// Values from `remember` calls made inside another `remember`'s `init`.
+    /// They run once, so they have no place in the call order; they are only
+    /// kept alive (a `derived` must outlive the call).
+    nested: Vec<Rc<dyn Any>>,
+    /// A `remember` of this scope is running its `init`.
+    in_init: bool,
     /// State slots created while this scope ran; freed when it is dropped.
     owned: Vec<usize>,
     /// Tasks spawned while this scope ran; cancelled when it is dropped.
@@ -120,6 +126,12 @@ impl Inner {
             .expect("live slot has a value")
     }
 
+    /// The running scope, if one of its `remember` calls is running `init`.
+    pub(crate) fn initialising(&self) -> Option<ScopeId> {
+        let scope = *self.current.last()?;
+        self.scopes[scope].in_init.then_some(scope)
+    }
+
     /// Record that the running scope (if any) read this slot.
     pub(crate) fn track_read(&mut self, index: usize) {
         if let Some(&scope) = self.current.last() {
@@ -194,6 +206,8 @@ impl Scope {
                 deps: Vec::new(),
                 memo: Vec::new(),
                 cursor: 0,
+                nested: Vec::new(),
+                in_init: false,
                 owned: Vec::new(),
                 tasks: Vec::new(),
                 groups: keyed::Groups::default(),
@@ -229,7 +243,22 @@ impl Scope {
 /// inside a loop or a condition must run the same number of times each pass;
 /// in loops whose items change, wrap each item in [`key`]. Outside any
 /// scope, `init` runs every time.
+///
+/// `init` may itself call `state`, `derived` or `remember`, to build a model
+/// that holds several of them: `remember(|| Model { count: state(0) })`.
 pub fn remember<T: Clone + 'static>(init: impl FnOnce() -> T) -> T {
+    if let Some(scope) = with_inner(|rt| rt.initialising()) {
+        let value = init();
+        with_inner(|rt| {
+            let entry = &mut rt.scopes[scope];
+            let nested = match entry.groups.active() {
+                Some(group) => &mut group.nested,
+                None => &mut entry.nested,
+            };
+            nested.push(Rc::new(value.clone()));
+        });
+        return value;
+    }
     let found = with_inner(|rt| {
         let scope = *rt.current.last()?;
         let entry = &mut rt.scopes[scope];
@@ -252,9 +281,11 @@ pub fn remember<T: Clone + 'static>(init: impl FnOnce() -> T) -> T {
             .clone(),
         Some((scope, index, None)) => {
             // `init` may create state, so the runtime is not borrowed here.
+            with_inner(|rt| rt.scopes[scope].in_init = true);
             let value = init();
             with_inner(|rt| {
                 let entry = &mut rt.scopes[scope];
+                entry.in_init = false;
                 let memo = match entry.groups.active() {
                     Some(group) => &mut group.memo,
                     None => &mut entry.memo,
@@ -288,7 +319,10 @@ impl Drop for Scope {
             scope.alive = false;
             scope.invalid = false;
             let body = scope.body.take();
-            let memo = std::mem::take(&mut scope.memo);
+            let memo = (
+                std::mem::take(&mut scope.memo),
+                std::mem::take(&mut scope.nested),
+            );
             let owned = std::mem::take(&mut scope.owned);
             let tasks = std::mem::take(&mut scope.tasks);
             let values: Vec<_> = owned.into_iter().filter_map(|i| rt.free(i)).collect();
@@ -315,6 +349,7 @@ fn run_scope(id: ScopeId, body: &ScopeBody) {
         rt.clear_deps(id);
         rt.scopes[id].invalid = false;
         rt.scopes[id].cursor = 0;
+        rt.scopes[id].in_init = false;
         rt.scopes[id].groups.begin_run();
         rt.current.push(id);
     });

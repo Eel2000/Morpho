@@ -271,3 +271,75 @@ fn derived_is_freed_with_its_component() {
     n.set(10); // the derived scope is gone: nothing runs, nothing panics
     assert_eq!(recompose(), 0);
 }
+
+// Lifetimes: late writes, and state made inside `remember`.
+
+#[test]
+fn writing_to_freed_state_does_nothing() {
+    let old = State::new(1);
+    assert_eq!(old.try_get(), Some(1));
+    old.dispose();
+    let new = State::new(2); // takes the freed slot
+    old.set(9);
+    old.update(|_| panic!("not called"));
+    assert_eq!(old.try_get(), None);
+    assert_eq!(new.get(), 2, "the slot's new owner is untouched");
+}
+
+#[test]
+fn freeing_a_state_inside_its_own_update_is_safe() {
+    let n = State::new(1);
+    n.update(|_| n.dispose());
+    assert!(!n.is_alive());
+}
+
+#[test]
+fn remember_may_create_state_inside_init() {
+    let trigger = State::new(0);
+    let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let s = seen.clone();
+    let scope = Scope::new(move || {
+        trigger.get();
+        let (a, b, double) = remember(|| {
+            let a = state(1);
+            (a, remember(|| state("b")), derived(move || a.get() * 2))
+        });
+        // The next call in the body keeps its own place.
+        let after = state(10u8);
+        s.borrow_mut().push((a, b, double, after));
+    });
+    trigger.set(1);
+    recompose();
+    let (a, b, double, after) = seen.borrow()[0];
+    let again = seen.borrow()[1];
+    a.set(5);
+    recompose();
+    assert_eq!((again.0.get(), again.1.get(), again.3.get()), (5, "b", 10));
+    assert_eq!(again.2.get(), 10, "the derived value is still running");
+    assert_eq!(double.get(), 10);
+
+    drop(scope);
+    assert!(!a.is_alive() && !b.is_alive() && !after.is_alive());
+}
+
+#[test]
+fn remember_inside_a_key_may_create_state_inside_init() {
+    let shown = State::new(true);
+    let made = Rc::new(Cell::new(None));
+    let m = made.clone();
+    let _scope = Scope::new(move || {
+        if shown.get() {
+            let _ = key(1, || {
+                m.set(Some(remember(|| (state(1), derived(|| 2)))));
+                assert_eq!(state("next").get(), "next");
+            });
+        }
+    });
+    let (n, two) = made.get().unwrap();
+    shown.set(true);
+    recompose();
+    assert_eq!((n.get(), two.get()), (1, 2));
+    shown.set(false);
+    recompose();
+    assert!(!n.is_alive(), "freed with its key");
+}

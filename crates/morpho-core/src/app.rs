@@ -2,7 +2,6 @@
 //! frames. Hosts (Android, iOS, desktop) only forward size, pointer events and
 //! draw the returned display list.
 
-use std::any::Any;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -45,12 +44,15 @@ struct Fling {
     time: f64,
 }
 
+type Teardown = Box<dyn FnOnce(&mut Cx)>;
+
 pub struct App {
     cx: Cx,
     /// A fixed container holding the root view, so the root view may replace
     /// its own node without the app noticing.
     root: NodeId,
-    _root_state: Box<dyn Any>,
+    /// Tears the root view down; taken when the app is dropped.
+    teardown: Option<Teardown>,
     size: Size,
     /// Device pixels per logical pixel, for pixel snapping.
     scale: f32,
@@ -83,7 +85,7 @@ impl App {
         Self {
             cx,
             root: container,
-            _root_state: Box::new((root, state)),
+            teardown: Some(Box::new(move |cx| root.teardown(state, cx))),
             size: Size::default(),
             scale: 1.0,
             safe_area: Insets::default(),
@@ -404,6 +406,21 @@ impl App {
     #[cfg(test)]
     pub(crate) fn set_clock(&mut self, clock: impl Fn() -> f64 + 'static) {
         self.clock = Box::new(clock);
+    }
+}
+
+impl Drop for App {
+    /// Tears the views down, so their tasks end with the app. The runtime
+    /// outlives it: an Android activity can be closed and opened again in
+    /// the same process.
+    fn drop(&mut self) {
+        // A panic may have left views half updated: do not run them again.
+        if std::thread::panicking() {
+            return;
+        }
+        if let Some(teardown) = self.teardown.take() {
+            teardown(&mut self.cx);
+        }
     }
 }
 
