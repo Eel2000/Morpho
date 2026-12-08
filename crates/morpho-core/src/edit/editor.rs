@@ -358,6 +358,30 @@ impl Editor {
 
     /// Whether `pos` sits between two grapheme clusters (the caret may only
     /// rest there after a user gesture).
+    /// The word segment at `pos` (Unicode word bounds), for a double tap:
+    /// the segment that starts at or spans `pos`, or at a paragraph end the
+    /// one before it. A run of spaces is a segment too. Empty in an empty
+    /// paragraph.
+    pub fn word_at(&self, pos: CharIdx) -> Range<CharIdx> {
+        let pos = pos.0.min(self.len_chars());
+        let (start, end) = self.paragraph(pos);
+        let para = self.text.slice(start..end).to_string();
+        let mut at = start;
+        let mut last = pos..pos;
+        for segment in para.split_word_bounds() {
+            if segment.chars().all(|c| c == '\n' || c == '\r') {
+                break; // the paragraph's line break
+            }
+            let next = at + segment.chars().count();
+            if pos < next {
+                return CharIdx(at)..CharIdx(next);
+            }
+            last = at..next;
+            at = next;
+        }
+        CharIdx(last.start)..CharIdx(last.end)
+    }
+
     pub fn is_grapheme_boundary(&self, pos: CharIdx) -> bool {
         units::is_grapheme_boundary(self.text.slice(..), pos.0)
     }

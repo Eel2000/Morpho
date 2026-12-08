@@ -31,6 +31,15 @@ use crate::host;
 
 // --- Positions and ranges ---
 
+/// Logs a `UITextInput` call (or a notification to the keyboard) under the
+/// `morpho::ime` target, in debug builds (text-ime.md §12, recording traces):
+/// `log stream --level debug --predicate 'category == "morpho::ime"'`.
+macro_rules! trace {
+    ($($arg:tt)*) => {
+        log::debug!(target: "morpho::ime", $($arg)*)
+    };
+}
+
 define_class!(
     // SAFETY: UITextPosition has no subclassing requirements; no Drop impl.
     #[unsafe(super(UITextPosition))]
@@ -115,6 +124,14 @@ pub struct InputIvars {
     config: InputConfig,
     delegate: RefCell<Option<Weak<ProtocolObject<dyn UITextInputDelegate>>>>,
     tokenizer: OnceCell<Retained<UITextInputStringTokenizer>>,
+    /// The field as the keyboard was last told it. Queries answer from
+    /// this, so `selectionWillChange` / `textWillChange` see the old state
+    /// and the matching `DidChange` the new one, as UIKit expects: a change
+    /// the keyboard did not make (a tap, app code) is applied to the editor
+    /// before the host hears of it. Without this, a double tap that selects
+    /// the word holding the caret had the keyboard put back the half word
+    /// before the caret over the selection.
+    shown: RefCell<Option<morpho_core::edit::ImeSnapshot>>,
 }
 
 define_class!(
@@ -142,17 +159,19 @@ define_class!(
         #[unsafe(method(insertText:))]
         fn insert_text(&self, text: &NSString) {
             let text = text.to_string();
+            trace!("insertText {text:?}");
             let session = self.ivars().session;
             if text == "\n" && !self.ivars().config.multiline {
                 host::ime_action(session);
             } else {
-                host::ime_command(session, |_| Some(Command::commit(text)));
+                self.command(|_| Some(Command::commit(text)));
             }
         }
 
         #[unsafe(method(deleteBackward))]
         fn delete_backward(&self) {
-            host::ime_command(self.ivars().session, |_| {
+            trace!("deleteBackward");
+            self.command(|_| {
                 Some(Command::Backspace { word: false })
             });
         }
@@ -234,7 +253,8 @@ define_class!(
         fn replace_range(&self, range: &UITextRange, text: &NSString) {
             let (a, b) = offsets_of(range);
             let text = text.to_string();
-            host::ime_command(self.ivars().session, move |e| {
+            trace!("replaceRange {a}..{b} {text:?}");
+            self.command(move |e| {
                 Some(Command::Replace {
                     range: e.from_utf16(Utf16Idx(a))..e.from_utf16(Utf16Idx(b)),
                     text,
@@ -258,7 +278,8 @@ define_class!(
         fn set_selected_text_range(&self, range: Option<&UITextRange>) {
             let Some(range) = range else { return };
             let (a, b) = offsets_of(range);
-            host::ime_command(self.ivars().session, move |e| {
+            trace!("setSelectedTextRange {a}..{b}");
+            self.command(move |e| {
                 Some(Command::SetSelection(Selection::new(
                     e.from_utf16(Utf16Idx(a)),
                     e.from_utf16(Utf16Idx(b)),
@@ -286,20 +307,22 @@ define_class!(
         #[unsafe(method(setMarkedText:selectedRange:))]
         fn set_marked_text(&self, text: Option<&NSString>, selected: NSRange) {
             let text = text.map(|t| t.to_string()).unwrap_or_default();
+            trace!("setMarkedText {text:?} {selected:?}");
             // The caret goes to the end of the range selected inside the
             // marked text (UTF-16 there, chars for the editor).
             let caret16 = (selected.location + selected.length).min(text.encode_utf16().count());
             let cursor = String::from_utf16_lossy(&text.encode_utf16().take(caret16).collect::<Vec<_>>())
                 .chars()
                 .count() as isize;
-            host::ime_command(self.ivars().session, move |_| {
+            self.command(move |_| {
                 Some(Command::SetComposing { text, cursor })
             });
         }
 
         #[unsafe(method(unmarkText))]
         fn unmark_text(&self) {
-            host::ime_command(self.ivars().session, |_| Some(Command::FinishComposing));
+            trace!("unmarkText");
+            self.command(|_| Some(Command::FinishComposing));
         }
 
         // Positions.
@@ -485,6 +508,7 @@ impl MorphoTextInputView {
             config,
             delegate: RefCell::new(None),
             tokenizer: OnceCell::new(),
+            shown: RefCell::new(None),
         });
         // SAFETY: `initWithFrame:` is UIView's designated initializer.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: cg(frame)] };
@@ -497,7 +521,28 @@ impl MorphoTextInputView {
     }
 
     fn snapshot(&self) -> Option<morpho_core::edit::ImeSnapshot> {
+        let mut shown = self.ivars().shown.borrow_mut();
+        if shown.is_none() {
+            *shown = self.live();
+        }
+        shown.clone()
+    }
+
+    fn live(&self) -> Option<morpho_core::edit::ImeSnapshot> {
         host::ime_snapshot().filter(|s| s.session == self.ivars().session)
+    }
+
+    /// Catches up with the editor, telling the keyboard nothing (it made
+    /// the change).
+    fn refresh(&self) {
+        *self.ivars().shown.borrow_mut() = self.live();
+    }
+
+    /// Runs a keyboard command, then catches up.
+    fn command(&self, build: impl FnOnce(&morpho_core::edit::Editor) -> Option<Command>) -> bool {
+        let done = host::ime_command(self.ivars().session, build);
+        self.refresh();
+        done
     }
 
     fn len16(&self) -> usize {
@@ -528,16 +573,33 @@ impl MorphoTextInputView {
     fn notify_text_change(&self) {
         if let Some(delegate) = self.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
             let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
+            trace!("-> textWillChange");
             delegate.textWillChange(Some(me));
+            self.refresh();
+            trace!("-> textDidChange");
             delegate.textDidChange(Some(me));
+        } else {
+            self.refresh();
         }
     }
 
     fn notify_selection_change(&self) {
         if let Some(delegate) = self.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
             let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
-            delegate.selectionWillChange(Some(me));
+            // A touch already sent this view `selectionWillChange`.
+            let sent =
+                WILL_SENT.with_borrow(|v| v.as_ref().is_some_and(|v| std::ptr::eq(&**v, self)));
+            if sent {
+                WILL_SENT.set(None);
+            } else {
+                trace!("-> selectionWillChange");
+                delegate.selectionWillChange(Some(me));
+            }
+            self.refresh();
+            trace!("-> selectionDidChange");
             delegate.selectionDidChange(Some(me));
+        } else {
+            self.refresh();
         }
     }
 }
@@ -561,6 +623,40 @@ fn utf16_slice(text: &str, a: usize, b: usize) -> String {
 thread_local! {
     /// The input view of the current session.
     static INPUT: RefCell<Option<Retained<MorphoTextInputView>>> = const { RefCell::new(None) };
+    /// `selectionWillChange` went out before a touch reached the app; the
+    /// matching `selectionDidChange` is still owed.
+    static WILL_SENT: RefCell<Option<Retained<MorphoTextInputView>>> = const { RefCell::new(None) };
+}
+
+/// Before a touch that may move the selection reaches the app: tells the
+/// keyboard the selection will change while the editor still holds the old
+/// one. The keyboard commits its word in progress from this callback, and
+/// those edits must land on the old selection, not on the one a tap is
+/// about to set (a double tap had the keyboard write the half word before
+/// the old caret over the new selection). [`end_touch`] completes it.
+pub(crate) fn begin_touch() {
+    let view = INPUT.with_borrow(|v| v.clone());
+    if let Some(view) = view {
+        if let Some(delegate) = view.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
+            let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(&*view);
+            trace!("-> selectionWillChange");
+            delegate.selectionWillChange(Some(me));
+            WILL_SENT.set(Some(view.clone()));
+        }
+    }
+}
+
+/// After the touch and the keyboard requests it caused: the owed
+/// `selectionDidChange`, if no selection update sent it.
+pub(crate) fn end_touch() {
+    if let Some(view) = WILL_SENT.take() {
+        view.refresh();
+        if let Some(delegate) = view.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
+            let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(&*view);
+            trace!("-> selectionDidChange");
+            delegate.selectionDidChange(Some(me));
+        }
+    }
 }
 
 /// Carries out the app's keyboard requests. Called after a frame with the
@@ -597,7 +693,9 @@ pub(crate) fn apply(requests: Vec<ImeRequest>, parent: &UIView) {
                 session, keyboard, ..
             } => {
                 // Never around the keyboard's own edits (Flutter issue 133908).
-                if !keyboard {
+                if keyboard {
+                    with_input(session, |v| v.refresh());
+                } else {
                     with_input(session, |v| v.notify_selection_change());
                 }
                 if let Some(snap) = host::ime_snapshot() {

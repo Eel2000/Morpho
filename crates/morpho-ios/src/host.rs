@@ -90,7 +90,8 @@ pub unsafe fn start<V: View>(window_scene: *mut c_void, root: impl FnOnce() -> V
     let scene = unsafe { &*window_scene.cast::<UIWindowScene>() };
 
     let renderer = Renderer::new();
-    let ui = App::new(root(), renderer.text());
+    let mut ui = App::new(root(), renderer.text());
+    ui.set_taps_snap_to_words(true);
     ui.on_frame_request(request_frame);
     crate::wake::install_wake_hook(request_frame);
     HOST.set(Some(Host {
@@ -149,12 +150,22 @@ pub(crate) fn safe_area(left: f32, top: f32, right: f32, bottom: f32) {
 /// One finger, in points.
 pub(crate) fn touch(phase: i32, x: f32, y: f32) {
     use crate::view::phase;
+    // A tap that lifts may move the selection: the keyboard hears of it
+    // first, while the editor still holds the old one.
+    let up = phase == phase::UP;
+    if up {
+        crate::input::begin_touch();
+    }
     with_host(|h| match phase {
         phase::DOWN => h.ui.pointer_down(x, y),
         phase::MOVE => h.ui.pointer_move(x, y),
         phase::UP => h.ui.pointer_up(x, y),
         _ => h.ui.pointer_cancel(),
     });
+    if up {
+        flush_ime();
+        crate::input::end_touch();
+    }
     if needs_frame() {
         request_frame();
     }
@@ -183,6 +194,17 @@ pub(crate) fn lifecycle(state: i32) {
 /// Whether the display link should keep running.
 pub(crate) fn needs_frame() -> bool {
     !IN_BACKGROUND.get() && with_host(|h| h.dirty || h.ui.needs_frame()).unwrap_or(false)
+}
+
+/// The display link stops: if the app wants a frame later with no input
+/// (the caret's blink), wake it then on the main queue.
+pub(crate) fn sleep() {
+    if IN_BACKGROUND.get() {
+        return;
+    }
+    if let Some(seconds) = with_host(|h| h.ui.wake_in()).flatten() {
+        crate::wake::after(seconds, request_frame);
+    }
 }
 
 /// The height of the keyboard over the bottom of the view, in points.

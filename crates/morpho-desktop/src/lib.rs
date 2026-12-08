@@ -8,7 +8,11 @@
 //! }
 //! ```
 
-use std::{num::NonZeroU32, rc::Rc};
+use std::{
+    num::NonZeroU32,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use morpho_core::app::App;
 use morpho_core::view::View;
@@ -96,6 +100,15 @@ struct Wake;
 impl ApplicationHandler<Wake> for Host {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: Wake) {
         self.request_redraw_if_needed();
+    }
+
+    /// Idle: wake for the caret's next blink, if one shows.
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.request_redraw_if_needed();
+        event_loop.set_control_flow(match self.ui.wake_in() {
+            Some(s) => ControlFlow::WaitUntil(Instant::now() + Duration::from_secs_f64(s)),
+            None => ControlFlow::Wait,
+        });
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {

@@ -906,3 +906,21 @@ fn a_new_composing_region_is_clamped_after_the_old_one_is_filtered() {
     assert_eq!(e.text(), "4");
     assert_eq!(e.composing(), Some(CharIdx(0)..CharIdx(1)));
 }
+
+#[test]
+fn word_at_finds_the_segment_for_a_double_tap() {
+    let e = multiline("Milk and  eggs\nnext");
+    let at = |p| {
+        let r = e.word_at(CharIdx(p));
+        (r.start.0, r.end.0)
+    };
+    assert_eq!(at(0), (0, 4));
+    assert_eq!(at(3), (0, 4));
+    assert_eq!(at(4), (4, 5), "the space after Milk");
+    assert_eq!(at(9), (8, 10), "a run of spaces");
+    assert_eq!(at(14), (10, 14), "the paragraph end takes the word before");
+    assert_eq!(at(15), (15, 19));
+    assert_eq!(at(99), (15, 19), "clamped");
+    let empty = Editor::with_text(FieldConfig::default(), "");
+    assert_eq!(empty.word_at(CharIdx(0)), CharIdx(0)..CharIdx(0));
+}
