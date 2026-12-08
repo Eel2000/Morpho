@@ -12,7 +12,7 @@ Feature PRs now target `staging`, which goes to `main` later.
 
 Into `staging`: #23 mobile dev loop, #24 phone-check notes, #25 todo sample, #26 `.clickable` with the press ripple, #27 nested relayout boundaries, #28 lifetimes (squash-merged).
 
-Open against `staging`: #30 the text editor model, M2a (`feat/text-editor`), and on top of it text fields with both keyboard bridges and the todo form, M2b to M2d (`feat/text-field`, to merge after #30).
+Then #30 the text editor model (M2a) and #31 text fields with both keyboard bridges and the todo form (M2b to M2d), squash-merged into `staging`.
 
 v1 is mobile only (Android and iOS); the desktop window stays a development preview.
 
