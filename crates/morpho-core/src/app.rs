@@ -92,6 +92,8 @@ pub struct App {
     ripples: Vec<Ripple>,
     /// Seconds since some fixed point; replaced in tests.
     clock: Box<dyn Fn() -> f64>,
+    /// Focus and the keyboard.
+    ime: ime::Ime,
 }
 
 impl App {
@@ -127,6 +129,7 @@ impl App {
                 let start = std::time::Instant::now();
                 Box::new(move || start.elapsed().as_secs_f64())
             },
+            ime: ime::Ime::default(),
         }
     }
 
@@ -193,6 +196,8 @@ impl App {
         // Before layout, so lazy stacks build what the fling uncovers.
         self.step_fling();
         self.layout();
+        // Clear of the keyboard; lazy rows then fill what that uncovers.
+        self.reveal_focus();
         // Lazy stacks build the rows that now show; their sizes can move
         // other rows in or out, so repeat a few times.
         for _ in 0..4 {
@@ -207,6 +212,7 @@ impl App {
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);
         list.snap_to_pixels(self.scale);
+        self.sync_ime();
         if self.fling.is_some() || self.pending_press.is_some() || !self.ripples.is_empty() {
             runtime::request_frame();
         }
@@ -362,12 +368,13 @@ impl App {
                 .iter()
                 .any(|m| matches!(m, Modifier::IgnoresSafeArea))
         });
-        let padding = if ignores || self.safe_area == Insets::default() {
+        let insets = self.root_insets(ignores);
+        let padding = if insets == Insets::default() {
             Vec::new()
         } else {
-            vec![Modifier::Padding(self.safe_area)]
+            vec![Modifier::Padding(insets)]
         };
-        tree.set_modifiers(self.root, padding);
+        self.cx.tree.set_modifiers(self.root, padding);
     }
 
     fn tappable_at(&self, x: f32, y: f32) -> Option<NodeId> {
@@ -387,6 +394,11 @@ impl App {
             None
         } else {
             self.tappable_at(x, y)
+        };
+        self.ime.pressed = if stopped_fling {
+            None
+        } else {
+            self.field_at(x, y)
         };
         let scrolls = self.cx.tree.scrolls_at(self.root, x, y);
         // A second finger or a missed up: the old press is over.
@@ -433,6 +445,7 @@ impl App {
             p.drag = Some((node, axis));
             p.last = (x, y);
             self.pressed = None;
+            self.ime.pressed = None;
             // A drag is not a press: a waiting press never shows and a
             // shown ripple fades (fields, as `p` still borrows the pointer).
             self.pending_press = None;
@@ -460,12 +473,23 @@ impl App {
     /// The pointer was released. A tap fires when it is released over the
     /// same control it went down on and did not drag; a fast drag flings.
     pub fn pointer_up(&mut self, x: f32, y: f32) {
+        let mut dragged = false;
         if let Some(p) = self.pointer.take() {
             if let Some((node, _)) = p.drag {
+                dragged = true;
                 self.start_fling(node, &p.samples);
             }
         }
         self.release_press(true);
+        // A tap on a field focuses it; a tap on nothing tappable ends focus.
+        let field = self.ime.pressed.take();
+        if !dragged {
+            match field.filter(|&f| self.field_at(x, y) == Some(f)) {
+                Some(node) => self.tap_field(node, x, y),
+                None if self.pressed.is_none() => self.blur(),
+                None => {}
+            }
+        }
         let Some(pressed) = self.pressed.take() else {
             return;
         };
@@ -481,6 +505,7 @@ impl App {
     /// it is.
     pub fn pointer_cancel(&mut self) {
         self.pressed = None;
+        self.ime.pressed = None;
         self.pointer = None;
         self.release_press(false);
     }
@@ -584,5 +609,6 @@ impl Drop for App {
     }
 }
 
+mod ime;
 #[cfg(test)]
 mod tests;

@@ -20,6 +20,7 @@ mod scroll;
 mod seq;
 mod stack;
 mod task;
+mod text_field;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -43,6 +44,8 @@ pub use scroll::{scroll, Scroll};
 pub use seq::ViewSeq;
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
 pub use task::{TaskExt, WithTask, WithTaskId};
+pub(crate) use text_field::Field;
+pub use text_field::{secure_field, text_field, FieldPaint, TextField, TextFieldState};
 
 pub(crate) use component::apply_pending;
 
@@ -64,6 +67,8 @@ pub struct Cx {
     pub(crate) segment_taps: HashMap<SegmentId, TapHandler>,
     /// Lazy stacks, which build rows after layout. Dead ones are dropped.
     pub(crate) lazies: Vec<std::rc::Weak<dyn LazyHost>>,
+    /// Editable fields by node, for focus and the keyboard.
+    pub(crate) fields: HashMap<NodeId, Rc<Field>>,
 }
 
 impl Cx {
@@ -74,6 +79,7 @@ impl Cx {
             taps: HashMap::new(),
             segment_taps: HashMap::new(),
             lazies: Vec::new(),
+            fields: HashMap::new(),
         }
     }
 

@@ -9,8 +9,8 @@ use morpho_core::image::ImageData;
 use morpho_core::text::{TextAlign, TextStyle, TextSystem};
 use morpho_core::{Color, DisplayList, DrawCmd, Rect, Size};
 use skia_safe::textlayout::{
-    FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign as SkTextAlign,
-    TextStyle as SkTextStyle,
+    FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle,
+    TextAlign as SkTextAlign, TextStyle as SkTextStyle,
 };
 use skia_safe::{
     surfaces, AlphaType, Canvas, Color as SkColor, ColorType, CubicResampler, Data, FontMgr,
@@ -138,10 +138,88 @@ impl SkiaText {
     }
 }
 
+/// A char and its length in UTF-16 units.
+type Unit = Option<(char, usize)>;
+
+/// The char starting at UTF-16 `offset`, and the one ending there.
+fn chars_around(text: &str, offset: usize) -> (Unit, Unit) {
+    let mut at = 0;
+    let mut before = None;
+    for c in text.chars() {
+        if at == offset {
+            return (Some((c, c.len_utf16())), before);
+        }
+        if at > offset {
+            break;
+        }
+        at += c.len_utf16();
+        before = Some((c, c.len_utf16()));
+    }
+    (None, if at == offset { before } else { None })
+}
+
 impl TextSystem for SkiaText {
     fn measure(&self, text: &str, style: &TextStyle, max_width: f32) -> Size {
         let paragraph = self.paragraph(text, style, max_width);
         Size::new(paragraph.longest_line().ceil(), paragraph.height().ceil())
+    }
+
+    fn hit_test(&self, text: &str, style: &TextStyle, max_width: f32, x: f32, y: f32) -> usize {
+        let paragraph = self.paragraph(text, style, max_width);
+        let found = paragraph.get_glyph_position_at_coordinate((x, y));
+        let len = text.encode_utf16().count();
+        (found.position.max(0) as usize).min(len)
+    }
+
+    fn caret_rect(&self, text: &str, style: &TextStyle, max_width: f32, offset: usize) -> Rect {
+        let paragraph = self.paragraph(text, style, max_width);
+        let rects = |range: std::ops::Range<usize>| {
+            paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight)
+        };
+        let (next, prev) = chars_around(text, offset);
+        // Before the next character, or after the previous one, on its line.
+        if let Some((_, n)) = next.filter(|(c, _)| *c != '\n') {
+            if let Some(b) = rects(offset..offset + n).first() {
+                return Rect::new(b.rect.left, b.rect.top, 0.0, b.rect.height());
+            }
+        }
+        if let Some((_, n)) = prev.filter(|(c, _)| *c != '\n') {
+            if let Some(b) = rects(offset - n..offset).last() {
+                return Rect::new(b.rect.right, b.rect.top, 0.0, b.rect.height());
+            }
+        }
+        // An empty line: the start of hard line number `line`.
+        let line = text
+            .encode_utf16()
+            .take(offset)
+            .filter(|&u| u == u16::from(b'\n'))
+            .count();
+        let metrics = paragraph.get_line_metrics();
+        match metrics.get(line).or(metrics.last()) {
+            Some(m) => {
+                let top = (m.baseline - m.ascent) as f32;
+                Rect::new(m.left as f32, top, 0.0, (m.ascent + m.descent) as f32)
+            }
+            None => Rect::new(0.0, 0.0, 0.0, paragraph.height()),
+        }
+    }
+
+    fn selection_rects(
+        &self,
+        text: &str,
+        style: &TextStyle,
+        max_width: f32,
+        range: std::ops::Range<usize>,
+    ) -> Vec<Rect> {
+        if range.is_empty() {
+            return Vec::new();
+        }
+        let paragraph = self.paragraph(text, style, max_width);
+        paragraph
+            .get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight)
+            .into_iter()
+            .map(|b| Rect::new(b.rect.left, b.rect.top, b.rect.width(), b.rect.height()))
+            .collect()
     }
 }
 

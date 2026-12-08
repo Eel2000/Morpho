@@ -185,6 +185,60 @@ pub(crate) fn needs_frame() -> bool {
     !IN_BACKGROUND.get() && with_host(|h| h.dirty || h.ui.needs_frame()).unwrap_or(false)
 }
 
+/// The height of the keyboard over the bottom of the view, in points.
+pub(crate) fn keyboard_inset(bottom: f32) {
+    with_host(|h| h.ui.set_keyboard_inset(bottom));
+    request_frame();
+}
+
+/// The focused field as the keyboard sees it.
+pub(crate) fn ime_snapshot() -> Option<morpho_core::edit::ImeSnapshot> {
+    with_host(|h| h.ui.ime_snapshot()).flatten()
+}
+
+pub(crate) fn ime_caret_at(session: u64, pos: usize) -> Option<morpho_core::Rect> {
+    with_host(|h| h.ui.ime_caret_at(session, pos)).flatten()
+}
+
+pub(crate) fn ime_position_at(session: u64, x: f32, y: f32) -> Option<usize> {
+    with_host(|h| h.ui.ime_position_at(session, x, y)).flatten()
+}
+
+/// Builds a command from the focused editor (for unit conversions) and
+/// applies it. False if `session` ended.
+pub(crate) fn ime_command(
+    session: u64,
+    build: impl FnOnce(&morpho_core::edit::Editor) -> Option<morpho_core::edit::Command>,
+) -> bool {
+    let done = with_host(|h| {
+        let command = h.ui.with_ime_editor(session, build).flatten()?;
+        Some(h.ui.ime_command(session, command))
+    })
+    .flatten()
+    .unwrap_or(false);
+    request_frame();
+    done
+}
+
+/// The return key in a single-line field.
+pub(crate) fn ime_action(session: u64) {
+    with_host(|h| h.ui.ime_action(session));
+    request_frame();
+}
+
+/// Hands the app's keyboard requests to the input views, with the host not
+/// borrowed (UIKit calls back synchronously).
+pub(crate) fn flush_ime() {
+    let requests = with_host(|h| h.ui.take_ime_requests()).unwrap_or_default();
+    if requests.is_empty() {
+        return;
+    }
+    let view = VIEW.with_borrow(|v| v.clone());
+    if let Some(view) = view {
+        crate::input::apply(requests, &view);
+    }
+}
+
 /// Runs a frame and presents it on `layer`.
 pub(crate) fn render(layer: &CAMetalLayer) {
     with_host(|h| {

@@ -3,10 +3,13 @@ package dev.morpho
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 
 /**
  * The surface Rust draws into, and the source of touches (docs/hosts.md §4).
@@ -31,6 +34,7 @@ internal class MorphoSurfaceView(context: Context) : SurfaceView(context), Surfa
         if (Build.VERSION.SDK_INT >= 30) {
             val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             MorphoNative.nativeInsets(i.left, i.top, i.right, i.bottom)
+            MorphoNative.nativeKeyboardInset(insets.getInsets(WindowInsets.Type.ime()).bottom)
             return
         }
         var left = insets.systemWindowInsetLeft
@@ -59,6 +63,37 @@ internal class MorphoSurfaceView(context: Context) : SurfaceView(context), Surfa
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         // Rust releases the window before returning, as Android requires.
         MorphoNative.nativeSurfaceDestroyed()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        MorphoIme.view = this
+    }
+
+    override fun onDetachedFromWindow() {
+        if (MorphoIme.view === this) MorphoIme.view = null
+        super.onDetachedFromWindow()
+    }
+
+    /** A Morpho text field has focus: the view takes keyboard input for it. */
+    override fun onCheckIsTextEditor(): Boolean = MorphoIme.session >= 0
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val session = MorphoIme.session
+        if (session < 0) return null
+        val config = MorphoNative.nativeImeConfig(session) ?: return null
+        outAttrs.inputType = config[0]
+        outAttrs.imeOptions = config[1]
+        outAttrs.initialSelStart = config[2]
+        outAttrs.initialSelEnd = config[3]
+        return MorphoInputConnection(this, session).also { MorphoIme.connection = it }
+    }
+
+    /** Hardware keyboards send key events to the view, not to the connection. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val session = MorphoIme.session
+        if (session >= 0 && MorphoIme.key(session, event)) return true
+        return super.onKeyDown(keyCode, event)
     }
 
     @SuppressLint("ClickableViewAccessibility") // taps are hit-tested in Rust

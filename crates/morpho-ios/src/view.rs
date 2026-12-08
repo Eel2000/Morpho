@@ -74,6 +74,7 @@ define_class!(
                 return;
             }
             host::render(&self.metal_layer());
+            host::flush_ime();
         }
 
         #[unsafe(method(touchesBegan:withEvent:))]
@@ -252,6 +253,22 @@ define_class!(
         fn will_enter_foreground(&self, _n: &NSNotification) {
             host::lifecycle(host::lifecycle::INACTIVE);
         }
+
+        /// The keyboard moved: tell the app how much of the screen's bottom
+        /// it covers (hosts.md §5).
+        #[unsafe(method(keyboardWillChangeFrame:))]
+        fn keyboard_will_change_frame(&self, n: &NSNotification) {
+            let Some(info) = n.userInfo() else { return };
+            // SAFETY: the key is a valid NSString constant.
+            let key = unsafe { objc2_ui_kit::UIKeyboardFrameEndUserInfoKey };
+            let Some(value) = info.objectForKey(key) else { return };
+            // SAFETY: the value under this key is an NSValue holding a CGRect.
+            let frame: CGRect = unsafe { msg_send![&*value, CGRectValue] };
+            let mtm = self.mtm();
+            let screen = host::screen_bounds(mtm);
+            let covered = (screen.size.height - frame.origin.y).max(0.0);
+            host::keyboard_inset(covered as f32);
+        }
     }
 );
 
@@ -276,6 +293,10 @@ impl MorphoSceneObserver {
                 (
                     sel!(willEnterForeground:),
                     UISceneWillEnterForegroundNotification,
+                ),
+                (
+                    sel!(keyboardWillChangeFrame:),
+                    objc2_ui_kit::UIKeyboardWillChangeFrameNotification,
                 ),
             ] {
                 center.addObserver_selector_name_object(&observer, selector, Some(name), None);

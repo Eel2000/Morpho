@@ -94,6 +94,7 @@ impl Tree {
                     rect: fit(content_box, image.width() as f32, image.height() as f32),
                 });
             }
+            Some(Content::Field(field)) => field.0.paint(content_box, list),
             None => {}
         }
 
@@ -156,6 +157,12 @@ impl Tree {
 
     /// Where a `.clickable(..)` node takes taps and ripples, absolute: the
     /// box inside its outermost `Ripple` modifier, or its frame.
+    /// A node's content box (inside its padding) in window coordinates.
+    pub(crate) fn content_box(&self, id: NodeId) -> Rect {
+        let frame = self.frame(id);
+        self.layer_rects(id, frame.x, frame.y)[0]
+    }
+
     pub(crate) fn press_area(&self, id: NodeId) -> Rect {
         let frame = self.frame(id);
         match self

@@ -28,6 +28,7 @@ pub use geometry::{Color, Rect, Size};
 /// Everything an app needs: `use morpho_core::prelude::*;`
 pub mod prelude {
     pub use crate::app::App;
+    pub use crate::edit::{Capitalization, Keyboard, Submit};
     pub use crate::env::safe_area;
     pub use crate::image::ImageData;
     pub use crate::layout::{Align, Alignment, Arrangement, Constraints, Insets};
@@ -39,7 +40,7 @@ pub mod prelude {
     pub use crate::tree::{Axis, Flow, LayoutChildren, LayoutPolicy};
     pub use crate::view::{
         button, component, flow, for_each, hstack, image, layout, lazy_hstack, lazy_vstack, scroll,
-        spacer, text, vstack, zstack, TaskExt, View, ViewExt,
+        secure_field, spacer, text, text_field, vstack, zstack, TaskExt, View, ViewExt,
     };
     pub use crate::{Color, Size};
 }

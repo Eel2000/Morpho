@@ -18,7 +18,8 @@ The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hos
   8. [Reading state cheaply: `derived` and `rx!`](#8-reading-state-cheaply-derived-and-rx)
   9. [Async work](#9-async-work)
   10. [Your own layout](#10-your-own-layout)
-  11. [On a phone](#11-on-a-phone)
+  11. [Text fields](#11-text-fields)
+  12. [On a phone](#12-on-a-phone)
 - [Reference](#reference)
 - [How it works](#how-it-works)
 - [Limits today](#limits-today)
@@ -29,17 +30,17 @@ The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hos
 
 | Area | What you get |
 |---|---|
-| Views | `text`, `button`, `image`, `spacer`, `vstack` / `hstack` / `zstack`, `scroll`, `for_each`, `lazy_vstack` / `lazy_hstack`, `flow`, `layout(children, policy)`, `Option<V>` branches, tuples and `Vec`s of children |
+| Views | `text`, `button`, `text_field` / `secure_field`, `image`, `spacer`, `vstack` / `hstack` / `zstack`, `scroll`, `for_each`, `lazy_vstack` / `lazy_hstack`, `flow`, `layout(children, policy)`, `Option<V>` branches, tuples and `Vec`s of children |
 | Modifiers | padding, size, `fill_max_*`, offset, weight, align, background, border, corner radius, `ignores_safe_area`, `clickable` (with the Material press ripple) |
 | State | `state`, `remember`, `derived`, `rx!`, `key(id, \|\| ..)`, owners that free state with its component |
 | Components | `#[component] fn` with parameter skipping, generic components, `component(\|\| ..)` inline scopes |
 | Async | `spawn`, `.task(..)`, `.task_id(..)`, `compute`, `sleep`, `StateSender` from any thread |
-| Input | Taps (with an Android-style ripple on buttons and `.clickable` views), drags, flings and the mouse wheel on scroll containers |
+| Input | Taps (with an Android-style ripple on buttons and `.clickable` views), drags, flings and the mouse wheel on scroll containers; typing with the platform keyboard in text fields (Android checked on a phone; iOS written, not yet run) |
 | Rendering | Skia on the CPU, logical pixels snapped to device pixels |
 | Hosts | Android (thin Kotlin host, phone-tested), iOS (Rust host, simulator-tested). The desktop window is a development preview; V1 is mobile only |
 | Tooling | `cargo xtask android run` with hot-swap of the Rust library, `cargo xtask ios run` |
 
-Text input and the keyboard come with milestone M2.
+Text fields are new (milestone M2): typing, composition (CJK), autocorrect and the keyboard's action key work; selection handles, the edit menu and a blinking caret come later.
 
 ---
 
@@ -325,7 +326,36 @@ layout((text("one"), text("two"), text("three")), Diagonal { step: 24.0 })
 
 The node is laid out again when the policy changes (`PartialEq`) or when a child's size may have changed. Otherwise the cached result is used.
 
-### 11. On a phone
+### 11. Text fields
+
+`text_field(state)` edits a `State<String>`. The state always holds what the field shows, and setting it from code replaces the field's text:
+
+```rust
+#[component]
+fn new_task() -> impl View {
+    let title = state(String::new());
+    let notes = state(String::new());
+    vstack((
+        text_field(title)
+            .placeholder("What needs doing?")
+            .submit_label(Submit::Next)   // the keyboard's key moves to the next field
+            .fill_max_width(),
+        text_field(notes).placeholder("Details").multiline(3).fill_max_width(),
+        button("Add", move || {
+            println!("{}: {}", title.get(), notes.get());
+            title.set(String::new());     // clears the field
+        }),
+    ))
+    .spacing(10.0)
+}
+```
+
+- Tap a field to focus it: the keyboard opens and the caret goes under the finger. A tap on empty space closes the keyboard.
+- Put forms inside `scroll(..)`: the focused field scrolls above the keyboard.
+- The state includes text the keyboard is still composing (a Japanese word before conversion). `max_length` and `filter` only apply once it is committed.
+- `.keyboard(Keyboard::Email)`, `.capitalization(..)`, `.autocorrect(false)`, `.on_submit(..)`; `secure_field(state)` masks a password.
+
+### 12. On a phone
 
 Android, on Windows, macOS or Linux, needs the Android SDK and NDK, a JDK 17+, `cargo install cargo-ndk` and the Android Rust targets:
 
@@ -346,6 +376,8 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `text(value)` | `value` is a `&str` / `String`, a `State`, a `Derived`, or a closure (`rx!`). `.font_size`, `.bold`, `.color`, `.text_align` |
 | `button(label, on_tap)` | Filled, rounded. `.background(color)` replaces its fill, `.color(c)` sets the label colour, `.corner_radius(r)`. Ripples in its label colour when pressed |
 | `view.clickable(on_tap)` | Makes any view tappable with the Material ripple: it starts under the finger, grows to fill the view (clipped to its corner radius) and fades after release; inside a scroll it waits 100 ms so a drag never flashes it. It covers what is written before it (`.padding(16).background(..).corner_radius(12).clickable(..)`); later modifiers are outside its tap area. `.ripple_color(c)` (default: the text colour, use white on dark fills) |
+| `text_field(state)` | Edits a `State<String>`. `.placeholder`, `.multiline(lines)`, `.keyboard(Keyboard::..)`, `.submit_label(Submit::..)`, `.on_submit(f)`, `.max_length(n)` (grapheme clusters, on committed text), `.filter(f)`, `.autocorrect(bool)`, `.capitalization(..)`, `.font_size`, `.color`. Outlined; the outline thickens in the accent colour while focused. 280 wide by default: use `.fill_max_width()` in forms |
+| `secure_field(state)` | A `text_field` that draws bullets, with no suggestions or learning |
 | `image(ImageData)` | `ImageData::png(bytes)`. Aspect-fit and centred. Decoded once and cached by the renderer |
 | `spacer()` | Weight 1 by default |
 | `vstack` / `hstack` | `.spacing`, `.arrangement`, `.alignment` |
@@ -434,6 +466,7 @@ If nothing changed, no frame runs at all.
   - It is drawn as a `FillCircle` inside a `PushClip` with the node's corner radius.
   - Inside a scroll, a press waits 100 ms (Android's tap timeout). A drag that starts first cancels it, and a quicker release shows it at once.
   - While a ripple runs, the app keeps asking for frames, and it stops once the ripple is gone.
+- **Text fields:** a tap on a field gives it focus and opens a keyboard session with a new number. The host bridge (Android `InputConnection`, iOS `UITextInput`) passes that number back with every call, so a late call meant for an earlier field is ignored. Keyboard calls become editor commands (`morpho_core::edit`), with positions converted from UTF-16. After each change the app tells the bridge either to update the selection (the keyboard's own edits) or to restart (the app or a filter changed the text), so suggestions and swipe typing are never reset by their own echo. The keyboard's height pads the root view, and the focused caret is scrolled into view.
 - Drags past the touch slop go to the innermost scroll container that can move along the drag. Velocity over the last 100 ms starts an exponential fling (time constant 0.325 s).
 
 ---
@@ -441,7 +474,7 @@ If nothing changed, no frame runs at all.
 ## Limits today
 
 - Rendering is CPU Skia. Metal and GL backends come later, and size and memory budgets are not measured yet.
-- There is no text input or keyboard yet (M2), no navigation, and no theming (dark mode keeps a light app).
+- Text fields have no selection handles, edit menu, long press or blinking caret yet (M2e), and the iOS keyboard bridge has not run on the Mac yet. There is no navigation and no theming (dark mode keeps a light app).
 - The press ripple is Material's on both platforms; the iOS highlight comes with Cupertino styling (M4). There is no long press yet.
 - V1 is mobile only: the desktop window is a development preview.
 - The iOS host runs on the simulator only so far (an iPhone needs a signing identity), with no App Store build yet.

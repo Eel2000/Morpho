@@ -1,8 +1,8 @@
 //! The Morpho todo sample: a list kept in memory, a `Vec<Todo>` inside one
 //! `State`, shown in a lazy stack.
 //!
-//! - "Add task" appends a task (titles come from a short list until text
-//!   input lands in M2); "Add 1,000" appends many, to scroll a long list.
+//! - "New task" opens a form: a title, a description and a category. "Add
+//!   1,000" appends many sample tasks, to scroll a long list.
 //! - Each row marks its task done or deletes it.
 //! - All / Active / Done filter the list; "Clear done" removes finished tasks.
 
@@ -28,11 +28,51 @@ const TITLES: [&str; 8] = [
     "Reply to emails",
 ];
 
+/// What a task is about.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Category {
+    #[default]
+    Personal,
+    Work,
+    Shopping,
+    Health,
+}
+
+impl Category {
+    pub const ALL: [Category; 4] = [
+        Category::Personal,
+        Category::Work,
+        Category::Shopping,
+        Category::Health,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Category::Personal => "Personal",
+            Category::Work => "Work",
+            Category::Shopping => "Shopping",
+            Category::Health => "Health",
+        }
+    }
+
+    /// Text colour and fill of its chip.
+    fn colors(self) -> (Color, Color) {
+        match self {
+            Category::Personal => (Color::rgb(0x51, 0x2B, 0xD4), Color::rgb(0xEE, 0xE8, 0xFB)),
+            Category::Work => (Color::rgb(0x0B, 0x57, 0xD0), Color::rgb(0xE3, 0xEE, 0xFD)),
+            Category::Shopping => (Color::rgb(0x9A, 0x5B, 0x00), Color::rgb(0xFD, 0xF0, 0xDC)),
+            Category::Health => (Color::rgb(0x1B, 0x7F, 0x3A), Color::rgb(0xE3, 0xF5, 0xE8)),
+        }
+    }
+}
+
 /// One task.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Todo {
     pub id: u32,
     pub title: String,
+    pub description: String,
+    pub category: Category,
     pub done: bool,
 }
 
@@ -88,20 +128,33 @@ impl Todos {
     }
 
     pub fn add(&mut self, title: impl Into<String>) -> u32 {
+        self.add_task(title, "", Category::default())
+    }
+
+    /// Adds a task; the title and description are trimmed.
+    pub fn add_task(
+        &mut self,
+        title: impl Into<String>,
+        description: impl Into<String>,
+        category: Category,
+    ) -> u32 {
         let id = self.next_id;
         self.next_id += 1;
         self.items.push(Todo {
             id,
-            title: title.into(),
+            title: title.into().trim().to_owned(),
+            description: description.into().trim().to_owned(),
+            category,
             done: false,
         });
         id
     }
 
-    /// Adds a task titled from [`TITLES`], in turn.
+    /// Adds a task titled from [`TITLES`], in turn, with categories in turn.
     pub fn add_next(&mut self) -> u32 {
-        let title = TITLES[(self.next_id as usize - 1) % TITLES.len()];
-        self.add(title)
+        let n = self.next_id as usize - 1;
+        let title = TITLES[n % TITLES.len()];
+        self.add_task(title, "", Category::ALL[n % Category::ALL.len()])
     }
 
     pub fn toggle(&mut self, id: u32) {
@@ -141,18 +194,9 @@ impl Default for Todos {
 pub fn todo_app() -> impl View {
     let todos = state(Todos::sample());
     let filter = state(Filter::All);
+    let adding = state(false);
 
-    let (visible, left, total) = todos.with(|t| (t.visible(filter.get()), t.left(), t.items.len()));
-    let empty = visible.is_empty().then(|| {
-        text(match filter.get() {
-            Filter::Done => "Nothing done yet",
-            _ => "Nothing to do",
-        })
-        .color(MUTED)
-        .text_align(TextAlign::Center)
-        .padding(32.0)
-        .fill_max_width()
-    });
+    let (left, total) = todos.with(|t| (t.left(), t.items.len()));
 
     vstack((
         text("Todos")
@@ -170,11 +214,14 @@ pub fn todo_app() -> impl View {
         .alignment(Align::Center)
         .padding_insets(Insets::new(20.0, 0.0, 16.0, 12.0)),
         hstack((
-            button("Add task", move || {
-                todos.update(|t| {
-                    t.add_next();
-                })
-            })
+            button(
+                if adding.get() {
+                    "Close form"
+                } else {
+                    "New task"
+                },
+                move || adding.update(|a| *a = !*a),
+            )
             .background(ACCENT)
             .corner_radius(8.0)
             .weight(1.0),
@@ -191,6 +238,30 @@ pub fn todo_app() -> impl View {
         ))
         .spacing(8.0)
         .padding_insets(Insets::symmetric(16.0, 0.0)),
+        adding
+            .get()
+            .then(|| scroll(new_task_form(todos, adding).padding(16.0)).weight(1.0)),
+        (!adding.get())
+            .then(|| list(todos, filter))
+            .map(|l| l.weight(1.0)),
+    ))
+    .fill_max_size()
+}
+
+/// The filters and the list.
+fn list(todos: State<Todos>, filter: State<Filter>) -> impl View {
+    let visible = todos.with(|t| t.visible(filter.get()));
+    let empty = visible.is_empty().then(|| {
+        text(match filter.get() {
+            Filter::Done => "Nothing done yet",
+            _ => "Nothing to do",
+        })
+        .color(MUTED)
+        .text_align(TextAlign::Center)
+        .padding(32.0)
+        .fill_max_width()
+    });
+    vstack((
         hstack((
             filter_button(Filter::All, filter.get(), move || filter.set(Filter::All)),
             filter_button(Filter::Active, filter.get(), move || {
@@ -208,7 +279,83 @@ pub fn todo_app() -> impl View {
         )
         .weight(1.0),
     ))
-    .fill_max_size()
+}
+
+/// The form for a new task: title, description and category. "Add" keeps
+/// the form open for the next task; the list shows when it is closed.
+#[component]
+fn new_task_form(todos: State<Todos>, adding: State<bool>) -> impl View {
+    let title = state(String::new());
+    let description = state(String::new());
+    let category = state(Category::default());
+    let tried = state(false);
+
+    let save = move || {
+        let t = title.get();
+        if t.trim().is_empty() {
+            tried.set(true);
+            return;
+        }
+        todos.update(|list| {
+            list.add_task(t, description.get(), category.get());
+        });
+        title.set(String::new());
+        description.set(String::new());
+        tried.set(false);
+    };
+    let missing = (tried.get() && title.with(|t| t.trim().is_empty()))
+        .then(|| text("Give the task a title").color(DANGER).font_size(14.0));
+
+    vstack((
+        text("New task").font_size(20.0).bold(),
+        text("Title").color(MUTED).font_size(14.0),
+        text_field(title)
+            .placeholder("What needs doing?")
+            .capitalization(Capitalization::Sentences)
+            .max_length(80)
+            .submit_label(Submit::Next)
+            .fill_max_width(),
+        missing,
+        text("Description").color(MUTED).font_size(14.0),
+        text_field(description)
+            .placeholder("Details (optional)")
+            .multiline(3)
+            .fill_max_width(),
+        text("Category").color(MUTED).font_size(14.0),
+        flow(
+            Category::ALL
+                .iter()
+                .map(|&c| category_chip(c, category.get() == c, move || category.set(c)))
+                .collect::<Vec<_>>(),
+        )
+        .spacing(8.0),
+        hstack((
+            button("Cancel", move || adding.set(false))
+                .background(ACCENT_LIGHT)
+                .color(ACCENT)
+                .corner_radius(8.0),
+            spacer(),
+            button("Add", save).background(ACCENT).corner_radius(8.0),
+        ))
+        .alignment(Align::Center),
+    ))
+    .spacing(10.0)
+    .fill_max_width()
+}
+
+/// One choice of category; the chosen one is filled.
+#[component]
+fn category_chip(this: Category, chosen: bool, on_tap: impl Fn() + 'static) -> impl View {
+    let (ink, fill) = this.colors();
+    let (fill, label) = if chosen {
+        (ink, Color::WHITE)
+    } else {
+        (fill, ink)
+    };
+    button(this.label(), on_tap)
+        .background(fill)
+        .color(label)
+        .corner_radius(16.0)
 }
 
 #[component]
@@ -233,11 +380,25 @@ fn todo_row(todo: Todo, todos: State<Todos>) -> impl View {
     } else {
         (INK, "Done", ACCENT, Color::WHITE)
     };
+    let (chip_ink, chip_fill) = todo.category.colors();
+    let description = (!todo.description.is_empty())
+        .then(|| text(todo.description.clone()).font_size(14.0).color(MUTED));
     hstack((
-        text(format!("#{id}  {}", todo.title))
-            .font_size(17.0)
-            .color(title)
-            .weight(1.0),
+        vstack((
+            text(format!("#{id}  {}", todo.title))
+                .font_size(17.0)
+                .color(title),
+            description,
+            text(todo.category.label())
+                .font_size(12.0)
+                .bold()
+                .color(chip_ink)
+                .padding_insets(Insets::symmetric(8.0, 3.0))
+                .background(chip_fill)
+                .corner_radius(10.0),
+        ))
+        .spacing(4.0)
+        .weight(1.0),
         button(toggle, move || todos.update(|t| t.toggle(id)))
             .background(toggle_fill)
             .color(toggle_label)
@@ -289,5 +450,17 @@ mod tests {
         assert_eq!(todos.items.len(), 4);
         assert_eq!(todos.left(), 3);
         assert_eq!(todos.items[1].title, "Call the bank");
+        assert_eq!(todos.items[1].category, Category::Work);
+    }
+
+    #[test]
+    fn tasks_from_the_form_are_trimmed() {
+        let mut todos = Todos::new();
+        let id = todos.add_task("  Dentist ", " Tuesday 10:00\n", Category::Health);
+        let task = &todos.items[0];
+        assert_eq!(task.id, id);
+        assert_eq!(task.title, "Dentist");
+        assert_eq!(task.description, "Tuesday 10:00");
+        assert_eq!(task.category, Category::Health);
     }
 }
