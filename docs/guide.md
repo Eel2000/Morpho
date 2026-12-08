@@ -272,7 +272,7 @@ fn search(query: String) -> impl View {
 }
 ```
 
-- `spawn(future)` runs a future on the UI executor. Called in a component body, the task belongs to that component and is cancelled when the component leaves.
+- `spawn(future)` runs a future on the UI executor. Called in a component body, the task belongs to that component and is cancelled when the component leaves. Called in a tap handler, it runs to its end even if the screen is gone, so a save completes; setting state that no longer exists does nothing.
 - `view.task(fut)` starts with the view and is cancelled when the view is torn down. `view.task_id(id, fut)` also restarts when `id` changes.
 - `compute(f)` runs `f` on another thread and resolves on the UI thread. `sleep(d)` waits.
 - `state.sender()` returns a `StateSender<T>` for plain threads. Its `set` and `update` are applied at the start of the next frame.
@@ -359,7 +359,7 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 
 1. `remember` and `state` are identified by call order. Inside loops whose items change, use `key` or `for_each`.
 2. A child is measured once per layout pass. Custom policies must not measure a child twice (debug builds panic).
-3. State belongs to the component that created it. Reading a `State` after its component left the tree panics.
+3. State belongs to the component that created it. After that component leaves the tree, reading the `State` panics and setting it does nothing. In a task that may outlive its screen, read with `try_get()`.
 4. UI state is touched only on the UI thread. Use `compute`, `spawn` or `StateSender` to come back to it.
 5. A tuple holds up to 10 children. Nest tuples for more; they flatten into the same stack.
 6. `fill_max_*` needs bounded space. It does nothing along a scroll axis, and an error is reported.

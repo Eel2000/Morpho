@@ -22,6 +22,8 @@ pub(crate) struct Group {
     key: Box<dyn Any>,
     pub(crate) memo: Vec<Rc<dyn Any>>,
     pub(crate) cursor: usize,
+    /// As `ScopeEntry::nested`.
+    pub(crate) nested: Vec<Rc<dyn Any>>,
     pub(crate) owned: Vec<usize>,
     pub(crate) tasks: Vec<Task>,
     /// Visited during the current run.
@@ -100,6 +102,7 @@ impl Inner {
         let mut futures = Vec::new();
         for g in groups {
             memo.extend(g.memo);
+            memo.extend(g.nested);
             values.extend(g.owned.into_iter().filter_map(|i| self.free(i)));
             futures.extend(g.tasks.into_iter().filter_map(|t| t.cancel_in(self)));
         }
@@ -154,6 +157,11 @@ fn enter<K: Hash + Eq + Clone + 'static>(rt: &mut Inner, id: &K) -> bool {
     let Some(&scope) = rt.current.last() else {
         return false;
     };
+    // Inside a `remember`'s `init`, which runs once: a group made here would
+    // be dropped by the next run.
+    if rt.initialising().is_some() {
+        return false;
+    }
     let groups = &mut rt.scopes[scope].groups;
     let parent = groups.stack.last().copied();
     let mut h = DefaultHasher::new();
@@ -181,6 +189,7 @@ fn enter<K: Hash + Eq + Clone + 'static>(rt: &mut Inner, id: &K) -> bool {
                 key: Box::new(id.clone()),
                 memo: Vec::new(),
                 cursor: 0,
+                nested: Vec::new(),
                 owned: Vec::new(),
                 tasks: Vec::new(),
                 seen: false,
