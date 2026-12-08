@@ -93,6 +93,21 @@ pub fn home() -> PathBuf {
 }
 
 /// Parses `--flag value` pairs, accepting only the flags in `known`.
+/// Removes the switches (flags without a value) named in `names` from `args`.
+/// Returns which were present, in the order of `names`, and the rest.
+pub fn take_switches<'a, const N: usize>(
+    args: &[&'a str],
+    names: [&str; N],
+) -> ([bool; N], Vec<&'a str>) {
+    let found = names.map(|name| args.contains(&name));
+    let rest = args
+        .iter()
+        .copied()
+        .filter(|a| !names.contains(a))
+        .collect();
+    (found, rest)
+}
+
 pub fn parse_flags<'a>(args: &[&'a str], known: &[&str]) -> Result<Vec<(&'a str, &'a str)>> {
     let mut flags = Vec::new();
     let mut it = args.iter();

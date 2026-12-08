@@ -101,6 +101,7 @@ Desktop support is planned and has not shipped yet. Today the desktop window is 
 ```bash
 cargo xtask android run                  # connected device, or boots the first emulator
 cargo xtask android run --avd Pixel_8    # a specific emulator
+cargo xtask android run --debug          # attach LLDB before the first view is built
 cargo xtask android build --abi arm64-v8a --abi x86_64
 cargo xtask android release              # .aab through Gradle
 ```
@@ -115,10 +116,13 @@ Release builds and Android Studio use the app's Gradle project ([examples/counte
 cargo xtask ios run                      # booted simulator, or the newest iPhone
 cargo xtask ios run --device "iPhone 16 Pro"
 cargo xtask ios run --release            # optimized build
+cargo xtask ios run --debug              # attach LLDB before the app's first instruction
 cargo xtask ios build --app counter
 ```
 
 The host is Rust: `morpho-ios` defines the view controller and a `CAMetalLayer`-backed view with `objc2`. The only Swift is a two-class template (app and scene delegates, shipped in the crate) that calls `morpho_start(windowScene)`; apps can add SDKs there. No Xcode project: cargo builds the app as a static library, swiftc links it with the host, actool compiles the icon and launch screen, and the simulator app is ad-hoc signed. An app can bring its own `Info.plist` and `Assets.xcassets` in `examples/<app>/ios/`.
+
+`run` then shows the app's output in the terminal until Ctrl-C, like `cargo run`: its `log` records, `println!` and panics. The app is a plain Rust crate, so existing crates work on the phone; crates that call Android APIs find the `JavaVM` and `Context` through `ndk-context`. See [docs/debugging.md](docs/debugging.md).
 
 `cargo xtask help` lists every option.
 
@@ -144,6 +148,7 @@ Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 | [docs/progress.md](docs/progress.md) | Build progress, pull requests, what is next, known gaps |
 | [docs/dsl.md](docs/dsl.md) | The public API: components, state, modifiers, layout, async |
 | [docs/architecture.md](docs/architecture.md) | Crates, recomposition runtime, handlers, layout, rendering, threading |
+| [docs/debugging.md](docs/debugging.md) | Logs, LLDB and using existing crates on Android and iOS |
 | [docs/hosts.md](docs/hosts.md) | Android, iOS and desktop hosts: startup, surfaces, lifecycle, insets |
 | [docs/text-ime.md](docs/text-ime.md) | Text editing, keyboards and IME on Android and iOS |
 | [docs/controls.md](docs/controls.md) | The V1 control catalogue with Material and Cupertino looks |
