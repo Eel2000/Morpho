@@ -317,10 +317,15 @@ fn extend_by_word(field: &Field, word: &Range<CharIdx>, pos: CharIdx) -> Selecti
     if field.is_secure() {
         return Selection::new(word.start, word.end);
     }
-    let at = field.editor.borrow().word_at(pos);
+    let editor = field.editor.borrow();
+    let at = editor.word_at(pos);
+    // A gap between words (spaces, punctuation) is not a word: the selection
+    // stops at the edge of the word before it, as Android's does.
+    let gap = !editor.slice(at.clone()).chars().any(char::is_alphanumeric);
     if at.start < word.start {
-        Selection::new(word.end, at.start)
+        Selection::new(word.end, if gap { at.end } else { at.start })
     } else {
-        Selection::new(word.start, at.end.max(word.end))
+        let end = if gap { at.start } else { at.end };
+        Selection::new(word.start, end.max(word.end))
     }
 }

@@ -2162,6 +2162,11 @@ mod fields {
         let list = app.frame();
         assert_eq!(selection(&app), (5, 8));
         assert_eq!(circles(&list, 11.0), 2, "a handle at each end");
+        // Over the space after "and", the selection stops at the word's end.
+        let (gap, _) = at(&app, 8);
+        let (gap_end, _) = at(&app, 9);
+        app.pointer_move(gap + (gap_end - gap) * 0.3, y);
+        assert_eq!(selection(&app), (5, 8), "a gap is not a word");
         // Dragging on grows the selection word by word.
         let (x2, y2) = at(&app, 10);
         app.pointer_move(x2, y2);
