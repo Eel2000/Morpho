@@ -1,11 +1,18 @@
 //! Optional views: `cond.then(|| view)`.
 
 use super::{Cx, View};
-use crate::tree::{Kind, NodeId};
+use crate::tree::{Kind, NodeId, SegmentId};
 use crate::Size;
 
 /// State of an `Option<V>` view.
-pub enum OptionState<S> {
+pub struct OptionState<S> {
+    branch: Branch<S>,
+    /// An empty segment around the branch's node. What comes after it was
+    /// written outside the option, and moves along when the branch changes.
+    marker: SegmentId,
+}
+
+enum Branch<S> {
     Some(S),
     /// An empty, zero-sized placeholder keeps the slot in the parent.
     None(NodeId),
@@ -24,20 +31,22 @@ impl<V: View> View for Option<V> {
     type State = OptionState<V::State>;
 
     fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
-        match self {
+        let (id, branch) = match self {
             Some(view) => {
                 let (id, state) = view.build(cx);
-                (id, OptionState::Some(state))
+                (id, Branch::Some(state))
             }
             None => {
                 let id = empty(cx);
-                (id, OptionState::None(id))
+                (id, Branch::None(id))
             }
-        }
+        };
+        let marker = cx.tree.add_segment(id, &[]);
+        (id, OptionState { branch, marker })
     }
 
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx) {
-        if let (Some(new), Some(old), OptionState::Some(s)) = (self, prev, &mut *state) {
+        if let (Some(new), Some(old), Branch::Some(s)) = (self, prev, &mut state.branch) {
             new.rebuild(old, s, cx);
             return;
         }
@@ -48,22 +57,22 @@ impl<V: View> View for Option<V> {
         let old_id = Self::node(state);
         let (new_id, new_state) = self.build(cx);
         let old_state = std::mem::replace(state, new_state);
-        if let (Some(old), OptionState::Some(s)) = (prev, old_state) {
+        if let (Some(old), Branch::Some(s)) = (prev, old_state.branch) {
             old.teardown(s, cx);
         }
-        cx.tree.replace(old_id, new_id);
+        cx.tree.replace_inside(old_id, old_state.marker, new_id);
     }
 
     fn teardown(&self, state: Self::State, cx: &mut Cx) {
-        if let (Some(view), OptionState::Some(s)) = (self, state) {
+        if let (Some(view), Branch::Some(s)) = (self, state.branch) {
             view.teardown(s, cx);
         }
     }
 
     fn node(state: &Self::State) -> NodeId {
-        match state {
-            OptionState::Some(s) => V::node(s),
-            OptionState::None(id) => *id,
+        match &state.branch {
+            Branch::Some(s) => V::node(s),
+            Branch::None(id) => *id,
         }
     }
 }

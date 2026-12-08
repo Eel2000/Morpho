@@ -371,11 +371,10 @@ impl App {
     }
 
     fn tappable_at(&self, x: f32, y: f32) -> Option<NodeId> {
-        let taps = &self.cx.taps;
         let tree = &self.cx.tree;
         // Padding written after `.clickable(..)` is outside it.
         tree.hit_test(self.root, x, y, |id| {
-            taps.contains_key(&id) && tree.press_area(id).contains(x, y)
+            self.cx.tap_handler(id).is_some() && tree.press_area(id).contains(x, y)
         })
     }
 
@@ -473,7 +472,7 @@ impl App {
         if self.tappable_at(x, y) != Some(pressed) {
             return;
         }
-        if let Some(handler) = self.cx.taps.get(&pressed).cloned() {
+        if let Some(handler) = self.cx.tap_handler(pressed).cloned() {
             (handler.borrow_mut())();
         }
     }

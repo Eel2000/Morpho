@@ -47,7 +47,7 @@ pub use task::{TaskExt, WithTask, WithTaskId};
 pub(crate) use component::apply_pending;
 
 use crate::text::TextSystem;
-use crate::tree::{NodeId, Tree};
+use crate::tree::{NodeId, SegmentId, Tree};
 
 /// A shared, replaceable tap callback. Views keep one per node so a rebuild can
 /// swap in the latest closure without touching the tree.
@@ -58,7 +58,10 @@ pub(crate) type TapHandler = Rc<RefCell<Box<dyn FnMut()>>>;
 pub struct Cx {
     pub(crate) tree: Tree,
     pub(crate) text: Rc<dyn TextSystem>,
+    /// Handlers of views that are tappable themselves (buttons).
     pub(crate) taps: HashMap<NodeId, TapHandler>,
+    /// Handlers of `.clickable(..)` layers, which follow their segment.
+    pub(crate) segment_taps: HashMap<SegmentId, TapHandler>,
     /// Lazy stacks, which build rows after layout. Dead ones are dropped.
     pub(crate) lazies: Vec<std::rc::Weak<dyn LazyHost>>,
 }
@@ -69,8 +72,19 @@ impl Cx {
             tree: Tree::new(),
             text,
             taps: HashMap::new(),
+            segment_taps: HashMap::new(),
             lazies: Vec::new(),
         }
+    }
+
+    /// What a tap on this node runs: its outermost `.clickable(..)`, else its
+    /// own handler.
+    pub(crate) fn tap_handler(&self, node: NodeId) -> Option<&TapHandler> {
+        self.tree
+            .segments(node)
+            .rev()
+            .find_map(|s| self.segment_taps.get(&s))
+            .or_else(|| self.taps.get(&node))
     }
 
     pub fn tree(&self) -> &Tree {
@@ -89,7 +103,10 @@ impl Cx {
 /// - `rebuild` is called with the previous value of the same type. It updates
 ///   what changed. It may replace the view's root node (a branch changed), in
 ///   which case it puts the new node in the old one's place with
-///   [`Tree::replace`]; `node` then returns the new id.
+///   [`Tree::replace_inside`], which keeps the modifiers written around the
+///   view; `node` then returns the new id. This can happen without the
+///   views around it rebuilding, so a wrapper never stores the id: it asks
+///   the inner view's `node`.
 /// - `teardown` releases what the view registered (handlers, scopes). Tree
 ///   nodes are removed by whoever removes the subtree.
 pub trait View: 'static {

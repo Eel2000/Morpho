@@ -121,7 +121,7 @@ pub trait View {
 }
 ```
 
-One context type (`Cx`: the tree, the text system, tap handlers) serves all three passes. `node` exists because a branch can replace a view's root node during `rebuild`; the view puts the new node in the old one's place (`Tree::replace`), and wrappers such as modifiers ask `node` to follow it.
+One context type (`Cx`: the tree, the text system, tap handlers) serves all three passes. `node` exists because a branch can replace a view's root node during `rebuild`; the view puts the new node in the old one's place with `Tree::replace_inside`, which moves the modifiers written around the view (its outer *segments*) to the new node. Wrappers such as modifiers keep a segment id, never a node id, and ask `node` when they need one.
 
 - **Identity comes from types**, as in SwiftUI and Xilem. A recomposed body returns a value of the same concrete type as before, so `rebuild` walks the old and new values side by side. Rust checks this at compile time; there is no runtime tree diff.
 - **Property changes:** for each property, `rebuild` compares old and new values. Only changed properties are written and passed to the handler's mapper (§6): one changed property, one mapper call.
