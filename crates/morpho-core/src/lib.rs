@@ -10,6 +10,7 @@ extern crate self as morpho_core;
 pub mod app;
 pub mod demo;
 mod display_list;
+pub mod edit;
 pub mod env;
 mod frame;
 mod geometry;
