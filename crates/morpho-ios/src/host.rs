@@ -223,6 +223,10 @@ pub(crate) fn ime_command(
 /// The return key in a single-line field.
 pub(crate) fn ime_action(session: u64) {
     with_host(|h| h.ui.ime_action(session));
+    // `Next` focuses the next field now: hand its input view the keyboard
+    // before returning, or keys typed before the next frame reach the old
+    // view, whose session has ended, and are lost.
+    flush_ime();
     request_frame();
 }
 
