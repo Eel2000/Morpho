@@ -16,11 +16,15 @@ Android:
                                    Build a debug APK into target/android/<app>
                                    (default ABI: the emulator ABI for this machine)
   android run [--app NAME] [--abi ABI]... [--avd NAME] [--serial ID] [--full]
+              [--debug] [--detach]
                                    Build, install and launch on a connected device,
                                    or boot an emulator if none is connected
                                    (default ABI: the device's own). When only Rust
                                    changed, pushes the new library and restarts the
                                    app instead of reinstalling; --full reinstalls.
+                                   Then shows the app's log until Ctrl-C (--detach
+                                   returns at once). --debug builds without
+                                   optimisations and attaches the NDK's LLDB.
   android release [--app NAME] [--abi ABI]...
                                    Build a release bundle (.aab) with Gradle
 
@@ -33,8 +37,11 @@ Android:
 iOS (macOS only):
   ios build [--app NAME] [--release]
                                    Build target/ios/<app>/<app>.app for the simulator
-  ios run [--app NAME] [--release] [--device NAME|UDID]
-                                   Build, boot a simulator if needed, install and launch.
+  ios run [--app NAME] [--release] [--device NAME|UDID] [--debug] [--detach]
+                                   Build, boot a simulator if needed, install and launch,
+                                   then show the app's output until it exits or Ctrl-C
+                                   (--detach returns at once). --debug attaches rust-lldb
+                                   before the app's first instruction.
                                    examples/<app>/ios/ may hold the app's own
                                    Info.plist and Assets.xcassets.
 

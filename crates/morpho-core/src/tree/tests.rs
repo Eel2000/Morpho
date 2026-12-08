@@ -316,6 +316,46 @@ fn fixed_size_node_is_a_relayout_boundary() {
     assert_eq!(t.size(root), Size::new(100.0, 100.0));
 }
 
+/// A fixed-size box under a title in a fixed-size card. The box's content and
+/// the title's height change in one frame, so both boundaries are queued and
+/// the card gives the box new constraints.
+fn change_nested_boundaries(inner_first: bool) {
+    let mut t = Tree::new();
+    let root = vstack(&mut t, 0.0);
+    let card = vstack(&mut t, 0.0);
+    let title = t.fixed(50.0, 20.0);
+    let inner = vstack(&mut t, 0.0);
+    let label = t.fixed(10.0, 10.0);
+    t.modify(card, Modifier::size(200.0, 300.0));
+    t.modify(inner, Modifier::size(100.0, 100.0));
+    t.append_child(inner, label);
+    t.append_child(card, title);
+    t.append_child(card, inner);
+    t.append_child(root, card);
+    t.layout(root, root_c(400.0, 800.0));
+
+    if inner_first {
+        t.modify(label, Modifier::padding(4.0));
+        t.modify(title, Modifier::padding(10.0));
+    } else {
+        t.modify(title, Modifier::padding(10.0));
+        t.modify(label, Modifier::padding(4.0));
+    }
+    t.layout(root, root_c(400.0, 800.0));
+    assert_eq!(t.frame(inner), Rect::new(0.0, 40.0, 100.0, 100.0));
+    assert_eq!(t.size(label), Size::new(18.0, 18.0));
+}
+
+#[test]
+fn nested_boundaries_changed_inner_first_are_measured_once() {
+    change_nested_boundaries(true);
+}
+
+#[test]
+fn nested_boundaries_changed_outer_first_are_measured_once() {
+    change_nested_boundaries(false);
+}
+
 #[test]
 fn removed_subtrees_free_their_slots() {
     let mut t = Tree::new();
