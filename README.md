@@ -77,6 +77,7 @@ Next: text input and the keyboard, and the iOS host on an iPhone. [docs/progress
 |---|---|
 | `cargo xtask android run`<br>`cargo xtask ios run` | The MAUI-style counter sample on a phone or simulator: image, text, a counting button, scrolling |
 | `cargo xtask android run --app clickable`<br>`cargo xtask ios run --app clickable` | `.clickable(..)` on settings rows and cards, with the Android press ripple |
+| `cargo xtask android run --app todo`<br>`cargo xtask ios run --app todo` | A todo list kept in memory (a `Vec` in one `State`) in a lazy stack: add, mark done, delete, filter, clear done, add 1,000 |
 | `cargo run -p morpho-desktop --example tasks` | A `.task` clock, `compute` on another thread, a thread reporting progress |
 | `cargo run -p morpho-desktop --example lazy_list` | 10,000 rows in a lazy stack, built only while near the screen |
 | `cargo run -p morpho-desktop --example flow` | Wrapping chips with `flow`, each keeping its selection with `key` |
@@ -90,6 +91,12 @@ The sample app, laid out like the default .NET MAUI app page, is in [examples/co
 | Sample on an Android phone | Sample on the iOS simulator | M0 on the Android emulator |
 |---|---|---|
 | <img src="docs/demo/images/android-maui-style-sample.png" width="240" alt="The Morpho sample on a Samsung Galaxy Note20: a Home title, the Morpho gear logo, Hello, World!, Welcome to Morpho, and a purple Click me button"> | <img src="docs/demo/images/ios-maui-style-sample.png" width="240" alt="The Morpho sample on the iPhone 16 Pro simulator after three taps: Home title, gear logo, Hello, World!, Welcome to Morpho, and a purple Clicked 3 times button"> | <img src="docs/demo/images/android-m0-emulator.png" width="240" alt="Morpho M0 demo on the Android emulator"> |
+
+The todo sample ([examples/todo](examples/todo/src/lib.rs)) runs from the same source on both phones. Both shots show the same steps: #1 marked done, one task added, #4 deleted.
+
+| Todo on an Android phone | Todo on the iOS simulator |
+|---|---|
+| <img src="docs/demo/images/android-todo-sample.png" width="240" alt="The todo sample on a Samsung Galaxy A15: Todos title, 2 left of 4, Clear done, Add task and Add 1,000 buttons, All Active Done filters, Buy milk and Call the bank done with Undo, Water the plants and Pay the rent open with Done"> | <img src="docs/demo/images/ios-todo-sample.png" width="240" alt="The todo sample on the iPhone 16 Pro simulator in the same state: Todos title, 2 left of 4, Buy milk and Call the bank done with Undo, Water the plants and Pay the rent open with Done"> |
 
 ### Tappable views
 
