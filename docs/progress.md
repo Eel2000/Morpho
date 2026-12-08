@@ -8,9 +8,13 @@ Merged into `main`: #1 iOS host, #3 reactive runtime, #4 control tree and layout
 
 Then #17 UI executor and `StateSender`, #18 `key(id, || ..)`, `Vec` children and `.task_id`, #19 `layout(children, policy)`, `flow` and pixel snapping, #20 README refresh and the Morpho guide, #21 iOS host at the Android host's level, #22 the iOS host in Rust (`objc2`) (all squash-merged).
 
-Then #22 the iOS host in Rust (`objc2`).
+Then #22 the iOS host in Rust (`objc2`) (squash-merged). Feature PRs now target `staging`, which goes to `main` later.
 
-Open, into `staging`: #23 mobile dev loop (logs, LLDB and existing crates on Android and iOS), branch `feat/mobile-dev`.
+Into `staging`: #23 mobile dev loop, #24 phone-check notes, #27 nested relayout boundaries, #28 lifetimes.
+
+Open against `staging`: #25 todo sample (`feat/todo-sample`), and `.clickable` with the press ripple (`feat/clickable-ripple`).
+
+v1 is mobile only (Android and iOS); the desktop window stays a development preview.
 
 ## Done
 
@@ -50,6 +54,11 @@ Open, into `staging`: #23 mobile dev loop (logs, LLDB and existing crates on And
   - **Pixel snapping:** `App::set_scale(scale)` (the hosts pass the density / scale factor) and `DisplayList::snap_to_pixels` move every fill, border, image and clip edge to the nearest device pixel after paint; text keeps its width and only its origin moves, so lines never wrap differently.
   - **MAUI-style page:** the sample is laid out like the default .NET MAUI app (title, logo, headline, subheadline, full-width "Click me" counting clicks). It brought `image(ImageData)` (PNG bytes, aspect-fit, decoded and cached by Skia), `text_align` and `button(..).background(..).corner_radius(..)`. The logo PNG comes from `cargo run -p morpho-skia --example render_logo`.
   - **Hosts:** `morpho_android::main!(app)`, `morpho_ios::main!(app)` and `morpho_desktop::run(app)`.
+- **`.clickable(on_tap)` and the press ripple (`view/clickable.rs`, `app.rs`, `tree/paint.rs`):** any view becomes tappable with Material's ripple, the way Compose's `clickable` with the default indication behaves on Android. Buttons ripple too, in their label colour.
+  - Timings from Compose's `RippleAnimation`: the circle starts at 30% of the box's longer side under the finger, grows to half the diagonal plus 10 over 225 ms (fast-out-slow-in) while its centre moves to the middle, fades in over 75 ms, and fades out over 150 ms once released *and* fully grown, so a quick tap still shows the whole ripple. Opacity 10% (Material 3 pressed state); `.ripple_color(c)`, default the text colour.
+  - Inside a scroll the press waits Android's 100 ms tap timeout: a drag that starts first shows no ripple; a tap released sooner shows it at the release. A drag, cancel or release outside lets a shown ripple fade without tapping.
+  - `Modifier::Ripple(color)` marks the layer: the ripple and the tap area are the box of everything written before `.clickable`, clipped to the node's corner radius. `DrawCmd::PushClip` gained a corner `radius`, and `DrawCmd::FillCircle` is new (Skia: `clip_rrect`, `draw_circle`). Each view layer (`Modified`, `Clickable`) keeps its modifiers, and its tap handler, in a segment of the node (`Tree::add_segment`), so a component updating alone never changes what was written around it, and the segments move to the new node when a branch changes (`Tree::replace_inside`).
+  - Sample `examples/clickable` (mobile only): settings rows, a light and a dark card, a button. Checked on the iPhone 16 Pro simulator (`docs/demo/images/ios-clickable-ripple.png`: a held row, the ripple grown edge to edge); taps fire on release. Not yet checked on an Android phone.
 - **iOS host in Rust (`objc2`, [hosts.md](hosts.md) §3, §4, §12):** the counterpart of the thin Kotlin host. It replaced the interim C ABI host whose Swift half drew a `CGImage` per frame (#21).
   - `morpho-ios` defines `MorphoView` (a `UIView` whose `layerClass` is `CAMetalLayer`), `MorphoViewController` (dark status bar text while content is light) and a scene observer as `objc2` classes (`src/view.rs`). `src/host.rs` holds the app; everything runs on the main thread.
   - `morpho_ios::main!(app)` defines only `morpho_start(windowScene) -> i32`, which builds the app, creates the `UIWindow` and the controller, and returns `morpho_ios::PROTOCOL_VERSION` (2); the Swift template refuses a library that speaks another version.
@@ -87,8 +96,8 @@ Open, into `staging`: #23 mobile dev loop (logs, LLDB and existing crates on And
 1. **iOS follow-ups:** run on an iPhone (a signing identity, `xtask ios run --device` for a physical device), an App Store build path, the Ganesh Metal backend (draw on the GPU instead of the CPU copy), memory warnings, and the `UITextInput` view with keyboard insets in M2.
 2. Remaining reactive items: `rx!` on more properties (modifiers such as `offset`, future `progress_value`), `background(fut)` and `background_stream` on an I/O runtime, a worker pool for `compute` and a timer for `sleep` instead of a thread each, an Android phone check of the wake pipe.
 3. Layout leftovers: intrinsics, parent data (`weight`, `align`) for custom policies. Lazy stack follow-ups: the `list` control (lazy plus swipe actions and refresh), recycling row scopes, prefetching text and images off the main thread (architecture.md §11), scrolling to an item. Scroll follow-ups: platform overscroll (Android stretch, iOS bounce), scroll indicators, `.scroll_position(state)` to read or set the offset, keeping the offset steady when content above changes, multi-touch.
-4. Pressed state for buttons, gestures beyond taps, `image` from files and other formats than PNG.
-5. **Desktop as a supported target (planned, upcoming).** Today `morpho-desktop` is a preview host. Screenshot of the sample on Windows: `docs/demo/images/desktop-windows-sample.png` (also in the README).
+4. Press feedback follow-ups: check the ripple on an Android phone, the iOS highlight (dim and spring-back) once Cupertino styling exists, long press, and `.enabled(false)` for `.clickable`. Then gestures beyond taps, and `image` from files and other formats than PNG.
+5. **Desktop after V1.** V1 is mobile only; `morpho-desktop` stays a development preview. Screenshot of the sample on Windows: `docs/demo/images/desktop-windows-sample.png` (also in the README).
 
 ## Resume on another machine
 
@@ -105,6 +114,7 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 - One feature per branch, tested, pushed, with a pull request.
 - Branches start from `staging` and their pull requests go into `staging`; `main` only receives `staging` once what it holds is checked.
+- V1 is mobile only: test on Android and iOS; the desktop window is only a preview.
 - `morpho-core` must stay free of Skia and platform crates (CI checks it).
 - No AI attribution in commits or PR text.
 - At the end of every task, update this file: pull requests, done, next, known gaps.
@@ -112,4 +122,4 @@ Toolchain: stable Rust, plus for mobile `rustup target add aarch64-apple-ios-sim
 
 ## Known gaps
 
-CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view (inner views will need it with `navigation_stack`); the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no lifetime parameters or `&T` parameters, `impl Trait` parameters only for `Fn(..)`; the not-`PartialEq` report goes to stderr, which now reaches Logcat under `stdout`. The desktop preview has no `log` backend yet (desktop comes after mobile). Reactive: `derived` keeps the closure from its first run (capture state handles, like Compose); a `State` used after its component left the tree panics on read; scope entries are marked dead but not reused (ids keep creation order). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing.
+CPU Skia only (no Metal or GL), size and memory budgets not measured yet. Android is tested on two real devices (Samsung Galaxy A15 and Galaxy Note20, both arm64); the Kotlin host was not run on the emulator. `.ignores_safe_area()` only works on the root view (inner views will need it with `navigation_stack`); the app content stays light in dark mode (no theming yet), so the dark launch screen switches to a light app. d8 warns that its Kotlin metadata reader stops at 2.2 when it dexes the 2.5 stdlib; harmless in debug (it only matters to R8 shrinking, which the Gradle path does with its own R8). `#[component]`: no lifetime parameters or `&T` parameters, `impl Trait` parameters only for `Fn(..)`; the not-`PartialEq` report goes to stderr, which now reaches Logcat under `stdout`. The desktop preview has no `log` backend yet (desktop comes after mobile). Reactive: `derived` keeps the closure from its first run (capture state handles, like Compose); a `State` used after its component left the tree panics on read; scope entries are marked dead but not reused (ids keep creation order). An `Option` that is `None` leaves a zero-size placeholder, which still gets stack spacing. The press ripple is Material's on iOS too (the Cupertino highlight comes with M4) and is not checked on an Android phone yet; there is no long press, and `.clickable` on a `button` replaces the button's action.

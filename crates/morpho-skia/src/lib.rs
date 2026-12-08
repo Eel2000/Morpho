@@ -238,9 +238,23 @@ impl Renderer {
                         );
                     }
                 }
-                DrawCmd::PushClip { rect } => {
+                DrawCmd::FillCircle {
+                    x,
+                    y,
+                    radius,
+                    color,
+                } => {
+                    paint.set_color(sk_color(*color));
+                    canvas.draw_circle((*x, *y), *radius, &paint);
+                }
+                DrawCmd::PushClip { rect, radius } => {
                     canvas.save();
-                    canvas.clip_rect(sk_rect(*rect), None, Some(true));
+                    if *radius > 0.0 {
+                        let rrect = RRect::new_rect_xy(sk_rect(*rect), *radius, *radius);
+                        canvas.clip_rrect(rrect, None, Some(true));
+                    } else {
+                        canvas.clip_rect(sk_rect(*rect), None, Some(true));
+                    }
                 }
                 DrawCmd::PopClip => {
                     canvas.restore();

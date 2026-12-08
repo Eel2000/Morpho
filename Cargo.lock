@@ -274,6 +274,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "clickable"
+version = "0.0.0"
+dependencies = [
+ "morpho-android",
+ "morpho-core",
+ "morpho-ios",
+]
+
+[[package]]
 name = "combine"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

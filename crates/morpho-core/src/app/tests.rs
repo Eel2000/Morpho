@@ -62,7 +62,8 @@ fn a_host_frame_hook_keeps_needs_frame_working() {
     let button = texts(&app.frame())[1].1;
 
     tap(&mut app, button);
-    assert_eq!(requests.get(), 1, "the host is asked for a frame");
+    // The state change, and the button's ripple.
+    assert!(requests.get() >= 1, "the host is asked for a frame");
     assert!(app.needs_frame(), "and the app still knows it must draw");
     assert_eq!(texts(&app.frame())[0].0, "Taps: 1");
 }
@@ -610,7 +611,7 @@ fn scroll_content_is_clipped_and_offscreen_rows_are_skipped() {
     let clip = cmds
         .iter()
         .find_map(|c| match c {
-            DrawCmd::PushClip { rect } => Some(*rect),
+            DrawCmd::PushClip { rect, .. } => Some(*rect),
             _ => None,
         })
         .expect("the viewport clips");
@@ -636,7 +637,7 @@ fn a_drag_scrolls_and_cancels_the_tap() {
 
     app.pointer_down(200.0, 400.0);
     app.pointer_move(200.0, 395.0); // inside the slop: nothing yet
-    assert!(!app.needs_frame());
+    assert_eq!(y_of(&mut app, "row 5"), before);
     app.pointer_move(200.0, 380.0); // past it: the drag starts here
     app.pointer_move(200.0, 280.0);
     assert!(app.needs_frame(), "scrolling asks for a frame");
@@ -1025,10 +1026,13 @@ fn a_task_view_runs_while_shown_and_is_cancelled_when_removed() {
     assert_eq!(labels(&mut app)[0], "2");
     assert_eq!(dropped.get(), 0);
 
+    let now = clock(&mut app);
     let drawn = texts(&app.frame());
     tap(&mut app, find(&drawn, "hide"));
     assert_eq!(labels(&mut app), ["hide"]);
     assert_eq!(dropped.get(), 1, "the task's future was dropped");
+    now.set(1.0); // the button's ripple has faded
+    app.frame();
     signal.fire();
     assert!(!app.needs_frame(), "a cancelled task is not woken");
 }
@@ -1421,6 +1425,344 @@ fn snapping_keeps_text_width() {
         unreachable!()
     };
     assert_eq!(*rect, Rect::new(1.5, 2.0, 50.3, 10.0));
+}
+
+// `.clickable(..)` and the press ripple.
+
+fn circles(list: &DisplayList) -> Vec<(f32, f32, f32, Color)> {
+    list.commands()
+        .iter()
+        .filter_map(|cmd| match *cmd {
+            DrawCmd::FillCircle {
+                x,
+                y,
+                radius,
+                color,
+            } => Some((x, y, radius, color)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn round_clips(list: &DisplayList) -> Vec<(Rect, f32)> {
+    list.commands()
+        .iter()
+        .filter_map(|cmd| match *cmd {
+            DrawCmd::PushClip { rect, radius } => Some((rect, radius)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A 200 x 100 card at (0, 0) with a corner radius of 12 that counts taps,
+/// then 20 px of padding outside the ripple.
+fn card(taps: Rc<std::cell::Cell<u32>>) -> impl View {
+    text("Card")
+        .size(200.0, 100.0)
+        .corner_radius(12.0)
+        .clickable(move || taps.set(taps.get() + 1))
+        .padding(20.0)
+}
+
+#[test]
+fn a_clickable_view_runs_its_action() {
+    let taps = Rc::new(std::cell::Cell::new(0));
+    let mut app = app(card(taps.clone()));
+    app.frame();
+    tap(&mut app, Rect::new(20.0, 20.0, 200.0, 100.0));
+    assert_eq!(taps.get(), 1);
+    // The padding written after `.clickable` is not part of it.
+    app.pointer_down(5.0, 5.0);
+    app.pointer_up(5.0, 5.0);
+    assert_eq!(taps.get(), 1);
+}
+
+#[test]
+fn a_press_ripples_from_the_finger_and_grows_to_cover_the_view() {
+    let mut app = app(card(Rc::default()));
+    let now = clock(&mut app);
+    app.frame();
+    app.pointer_down(40.0, 30.0);
+    assert!(app.needs_frame(), "the press asks for a frame at once");
+
+    assert!(circles(&app.frame()).is_empty(), "it fades in from nothing");
+
+    now.set(0.0225);
+    let list = app.frame();
+    assert_eq!(
+        round_clips(&list),
+        [(Rect::new(20.0, 20.0, 200.0, 100.0), 12.0)]
+    );
+    let (x, y, r, color) = circles(&list)[0];
+    // A tenth of the way from the finger (40, 30) to the middle (120, 70).
+    assert!(
+        (x - 48.0).abs() < 0.01 && (y - 34.0).abs() < 0.01,
+        "({x}, {y})"
+    );
+    assert!(r > 60.0 && r < 75.0, "from 30% of the longer side: {r}");
+    assert!(color.a > 0 && color.a < 26, "fading in: {}", color.a);
+
+    now.set(0.3);
+    let (x, y, r, color) = circles(&app.frame())[0];
+    assert_eq!((x, y), (120.0, 70.0), "grown, it sits in the middle");
+    let end = 200f32.hypot(100.0) / 2.0 + 10.0;
+    assert!((r - end).abs() < 0.01, "covering the corners: {r}");
+    assert_eq!(
+        (color.a, color.r),
+        (26, Color::TEXT.r),
+        "10% of the text colour"
+    );
+    assert!(app.needs_frame(), "held, the ripple stays");
+
+    app.pointer_up(40.0, 30.0);
+    now.set(0.375);
+    assert!(circles(&app.frame())[0].3.a > 0, "fading out");
+    now.set(0.46);
+    assert!(circles(&app.frame()).is_empty(), "gone");
+    assert!(!app.needs_frame(), "and the frames stop");
+}
+
+#[test]
+fn a_quick_tap_still_shows_the_whole_ripple() {
+    let mut app = app(card(Rc::default()));
+    let now = clock(&mut app);
+    app.frame();
+    app.pointer_down(40.0, 30.0);
+    now.set(0.05);
+    app.pointer_up(40.0, 30.0);
+    now.set(0.2);
+    let (_, _, _, color) = circles(&app.frame())[0];
+    assert_eq!(color.a, 26, "it grows fully before fading");
+    now.set(0.225 + 0.15 + 0.01);
+    assert!(circles(&app.frame()).is_empty());
+}
+
+#[test]
+fn ripple_color_and_buttons() {
+    let mut app = app(vstack((
+        text("Dark card")
+            .size(200.0, 50.0)
+            .background(Color::BLACK)
+            .clickable(|| {})
+            .ripple_color(Color::WHITE),
+        button("Go", || {}),
+    )));
+    let now = clock(&mut app);
+    let drawn = texts(&app.frame());
+    let go = find(&drawn, "Go");
+
+    app.pointer_down(10.0, 10.0);
+    now.set(0.1);
+    assert_eq!(circles(&app.frame())[0].3, Color::rgba(255, 255, 255, 26));
+    app.pointer_up(10.0, 10.0);
+    now.set(1.0);
+    app.frame();
+
+    // A button ripples in its label colour, clipped to its pill.
+    app.pointer_down(go.x + 1.0, go.y + 1.0);
+    now.set(1.1);
+    let list = app.frame();
+    assert_eq!(circles(&list)[0].3, Color::rgba(255, 255, 255, 26));
+    assert_eq!(round_clips(&list)[0].1, 20.0);
+}
+
+#[test]
+fn in_a_scroll_the_ripple_waits_for_the_tap_timeout() {
+    let tapped = Rc::new(std::cell::Cell::new(None));
+    let mut app = app(scroller(tapped.clone()));
+    let now = clock(&mut app);
+    app.frame();
+
+    // Held still: nothing for 100 ms, then the ripple.
+    app.pointer_down(20.0, 105.0);
+    now.set(0.05);
+    assert!(circles(&app.frame()).is_empty(), "not yet");
+    assert!(app.needs_frame(), "but frames keep coming to show it");
+    now.set(0.11);
+    app.frame(); // the press shows: its ripple starts fading in
+    now.set(0.15);
+    assert_eq!(circles(&app.frame()).len(), 1);
+    app.pointer_up(20.0, 105.0);
+    assert_eq!(tapped.get(), Some(1));
+    now.set(1.0);
+    app.frame();
+
+    // A drag that starts within 100 ms never shows a ripple.
+    app.pointer_down(20.0, 405.0);
+    now.set(1.03);
+    app.pointer_move(20.0, 380.0);
+    app.pointer_move(20.0, 300.0);
+    now.set(1.2);
+    assert!(circles(&app.frame()).is_empty(), "a drag is not a press");
+    app.pointer_up(20.0, 300.0);
+    now.set(2.0);
+    app.frame();
+
+    // A quick tap inside the scroll still ripples.
+    // Back at the top: the fling from the drag above is stopped by a
+    // first touch, so wait for it to end.
+    now.set(5.0);
+    app.frame();
+    let row = find(&texts(&app.frame()), "row 7");
+    app.pointer_down(row.x + 1.0, row.y + 1.0);
+    now.set(5.03);
+    app.pointer_up(row.x + 1.0, row.y + 1.0);
+    assert_eq!(tapped.get(), Some(7));
+    now.set(5.1);
+    assert_eq!(circles(&app.frame()).len(), 1, "shown at the release");
+}
+
+#[test]
+fn a_cancelled_press_fades_without_tapping() {
+    let taps = Rc::new(std::cell::Cell::new(0));
+    let mut app = app(card(taps.clone()));
+    let now = clock(&mut app);
+    app.frame();
+    app.pointer_down(40.0, 30.0);
+    now.set(0.1);
+    app.pointer_cancel();
+    now.set(0.4);
+    assert!(circles(&app.frame()).is_empty());
+    assert_eq!(taps.get(), 0);
+}
+
+#[test]
+fn a_clickable_keeps_its_ripple_and_action_across_rebuilds() {
+    let taps = Rc::new(std::cell::Cell::new(0));
+    let t = taps.clone();
+    let mut app = app(component(move || {
+        let n = state(0);
+        let t = t.clone();
+        text(format!("n = {}", n.get()))
+            .size(200.0, 100.0)
+            .background(if n.get() % 2 == 0 {
+                Color::WHITE
+            } else {
+                Color::BLACK
+            })
+            .clickable(move || {
+                t.set(t.get() + 1);
+                n.update(|n| *n += 1);
+            })
+            .padding(10.0)
+    }));
+    let now = clock(&mut app);
+    for i in 0..3 {
+        app.frame();
+        tap(&mut app, Rect::new(10.0, 10.0, 200.0, 100.0));
+        now.set(f64::from(i) + 0.1);
+        let list = app.frame();
+        assert_eq!(circles(&list).len(), 1, "pass {i}");
+        assert_eq!(round_clips(&list)[0].0, Rect::new(10.0, 10.0, 200.0, 100.0));
+        now.set(f64::from(i) + 1.0);
+    }
+    assert_eq!(taps.get(), 3);
+}
+
+#[test]
+fn fast_out_slow_in_eases() {
+    use super::fast_out_slow_in as ease;
+    assert!(ease(0.0).abs() < 1e-4);
+    assert!((ease(1.0) - 1.0).abs() < 1e-4);
+    assert!((ease(0.5) - 0.7742).abs() < 0.01, "{}", ease(0.5));
+}
+
+// Modifiers written around a component belong to whoever wrote them.
+
+fn x_of(app: &mut App, label: &str) -> f32 {
+    find(&texts(&app.frame()), label).x
+}
+
+#[test]
+fn modifiers_around_a_component_survive_its_updates() {
+    let (inner, parent) = (State::new(5.0), State::new(10.0));
+    let mut app = app(component(move || {
+        let outer = parent.get();
+        component(move || text("x").padding(inner.get())).padding(outer)
+    }));
+    assert_eq!(x_of(&mut app, "x"), 15.0);
+    for i in 1..4 {
+        let i = i as f32;
+        inner.set(5.0 + i); // the component alone
+        assert_eq!(x_of(&mut app, "x"), 14.0 + 2.0 * i);
+        parent.set(10.0 + i); // then the view around it
+        assert_eq!(x_of(&mut app, "x"), 15.0 + 2.0 * i);
+    }
+}
+
+#[test]
+fn modifiers_and_taps_follow_a_component_that_changes_branch() {
+    let (show, other) = (State::new(false), State::new(0));
+    let taps = Rc::new(std::cell::Cell::new(0));
+    let t = taps.clone();
+    let mut app = app(component(move || {
+        other.get();
+        let t = t.clone();
+        // The row is skipped when only `other` changes.
+        vstack(for_each(
+            vec![1],
+            |i| *i,
+            move |_| {
+                let t = t.clone();
+                component(move || show.get().then(|| text("x").padding(1.0)))
+                    .padding(2.0)
+                    .clickable(move || t.set(t.get() + 1))
+                    .padding(4.0)
+            },
+        ))
+    }));
+    app.frame();
+    for i in 1..4 {
+        show.set(true); // the component alone
+        let drawn = texts(&app.frame());
+        assert_eq!(find(&drawn, "x").x, 7.0);
+        tap(&mut app, find(&drawn, "x"));
+        assert_eq!(taps.get(), i);
+        other.update(|n| *n += 1); // the stack reads its rows' nodes again
+        assert_eq!(x_of(&mut app, "x"), 7.0);
+        show.set(false);
+        assert!(labels(&mut app).is_empty());
+    }
+    assert_eq!(app.cx.segment_taps.len(), 1, "no handler is left behind");
+}
+
+#[test]
+fn nested_branches_keep_every_layer() {
+    let (a, b) = (State::new(false), State::new(false));
+    let mut app = app(component(move || {
+        a.get()
+            .then(|| component(move || b.get().then(|| text("x").padding(1.0))).padding(2.0))
+    })
+    .padding(4.0));
+    for (show_a, show_b) in [
+        (true, true),
+        (true, false),
+        (false, false),
+        (true, true),
+        (false, true),
+        (true, true),
+    ] {
+        a.set(show_a);
+        b.set(show_b);
+        let x = texts(&app.frame()).first().map(|(_, r)| r.x);
+        assert_eq!(x, (show_a && show_b).then_some(7.0));
+    }
+}
+
+#[test]
+fn a_clickable_around_a_button_keeps_its_own_action() {
+    let color = State::new(Color::PRIMARY);
+    let (own, outer) = (State::new(0), State::new(0));
+    let mut app = app(component(move || {
+        button("ok", move || own.update(|n| *n += 1)).background(color.get())
+    })
+    .clickable(move || outer.update(|n| *n += 1)));
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "ok"));
+    color.set(Color::BLACK); // the button alone rebuilds
+    let drawn = texts(&app.frame());
+    tap(&mut app, find(&drawn, "ok"));
+    assert_eq!((own.get(), outer.get()), (0, 2));
 }
 
 // Lifetimes: tasks and the app or screen that started them.

@@ -127,6 +127,11 @@ pub enum Modifier {
     /// On the root view: lay out under the system bars and cutouts instead of
     /// inside the safe area. No effect elsewhere yet (docs/hosts.md §5).
     IgnoresSafeArea,
+    /// Where a pressed `.clickable` view (or a button) draws its Material
+    /// ripple: over the box of everything before it, clipped to the node's
+    /// corner radius, in this colour at the pressed-state opacity. Does not
+    /// change layout. Added by [`crate::view::Clickable`] and [`crate::view::Button`].
+    Ripple(Color),
 }
 
 impl Modifier {
