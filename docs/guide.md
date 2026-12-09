@@ -411,6 +411,8 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `.refreshable(move \|\| async move { .. })` | Pull to refresh on a `list` or a `scroll`; the indicator shows until the future completes |
 | `app(root).provide(Http::new())`, then `use_ctx::<Http>()` | An HTTP client (reqwest on the I/O thread), shared by every screen |
 | `http.get(url).query(..).bearer_auth(..).send().await?` | Sends a request from the I/O thread; also `post`, `put`, `patch`, `delete`, `.json(&body)` |
+| `Db::open("app.db").migrations(&["CREATE TABLE ..", ..])` | A SQLite database in the data folder, on its own thread; migrations numbered by position, recorded in `user_version` |
+| `db.call(\|c\| c.query_row(..)).await?` | Runs a closure on the database's thread, in order, and awaits its result; `Db::memory()` for previews and tests |
 | `response.error_for_status()?.json::<T>().await?` | The status checked, the body decoded on the UI thread (`T` need not be `Send`); also `text`, `bytes` |
 | `navigation_stack(root).destination(\|route\| view)` | A stack of screens under a Material or iOS bar. `.path(State<Vec<Route>>)` lets the app own the path. Covered screens stay built and keep their state; popped ones are torn down |
 | `use_navigator::<Route>()` | In a component's body: the nearest stack of that route type. `push`, `pop`, `pop_to_root`, `set_path`, `path`, `depth`. Copy it into tap handlers |
@@ -454,6 +456,7 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `morpho-desktop` | A winit window for previews and tests |
 | `morpho-ios` | M0 iOS scene and the main-queue wake hook |
 | `morpho-io` | The I/O thread: a Tokio runtime, `background` and `background_stream`. Only apps that use it carry Tokio |
+| `morpho-sqlite` | SQLite (rusqlite, bundled): one thread per database, `call`, migrations. Needs no Tokio |
 | `morpho-http` | An HTTP client on `morpho-io`: reqwest with rustls, certificates checked by the platform (Android's trust manager, Apple's Security framework) |
 | `xtask` | `cargo xtask android/ios build/run/release` |
 

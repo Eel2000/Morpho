@@ -31,6 +31,7 @@ pub fn gallery() -> impl IntoRoot {
     app(gallery_app)
         .provide(data::Notes::file())
         .provide(morpho_http::Http::new())
+        .provide(data::items::open())
 }
 
 /// The app: the home screen at the root of a navigation stack, and the
@@ -52,6 +53,7 @@ pub fn gallery_app() -> impl View {
         Page::Services => pages::services().any(),
         Page::Background => pages::background().any(),
         Page::Http => pages::http().any(),
+        Page::Sqlite => pages::sqlite().any(),
         Page::Navigation(level) => pages::navigation(level).any(),
     })
 }

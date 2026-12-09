@@ -108,7 +108,7 @@ More, including the desktop preview and the press ripple, in [docs/demo/images](
 | **M1** Core | Reactive runtime, layout, basic controls, touch | ✅ Mostly done |
 | **M1i** iOS | The Rust iOS host | 🟡 Simulator done; iPhone next |
 | **M2** Text | Text fields, selection, IME, keyboard avoidance | ✅ Done |
-| **M3** App basics | Navigation, sheets, back, services, files, HTTP, SQLite, `list` | 🟡 M3a done; M3b in progress |
+| **M3** App basics | Navigation, sheets, back, services, files, HTTP, SQLite, `list` | 🟡 M3a and M3b done; M3c next |
 | **M4** Polish | Material and Cupertino styling, CLI, first release on crates.io | ⏳ Planned |
 
 Every pull request is tracked in [docs/progress.md](docs/progress.md); the full plan is in [docs/architecture.md](docs/architecture.md#17-milestones).
@@ -123,6 +123,9 @@ Every pull request is tracked in [docs/progress.md](docs/progress.md); the full 
 | [`morpho-android`](crates/morpho-android) | A thin Kotlin host plus JNI: surface, frames, touches, insets, keyboard, back |
 | [`morpho-ios`](crates/morpho-ios) | The iOS host, written in Rust with `objc2` |
 | [`morpho-desktop`](crates/morpho-desktop) | The development preview window (Windows, macOS, Linux) |
+| [`morpho-io`](crates/morpho-io) | The I/O thread: a Tokio runtime, `background` and `background_stream` |
+| [`morpho-http`](crates/morpho-http) | An HTTP client on the I/O thread, with certificates checked by the platform |
+| [`morpho-sqlite`](crates/morpho-sqlite) | SQLite on a thread per database, with migrations |
 | [`xtask`](xtask) | `cargo xtask android\|ios build\|run\|release` |
 | [`examples/`](examples) | `counter`, `clickable`, `todo`, and `gallery` (every control, and the reference layout for an app) |
 
