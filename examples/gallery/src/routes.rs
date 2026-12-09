@@ -16,13 +16,14 @@ pub enum Page {
     Moving,
     Services,
     Background,
+    Http,
     /// A screen of the navigation demo, this many levels deep.
     Navigation(u32),
 }
 
 impl Page {
     /// The sections, in the order the home screen lists them.
-    pub const SECTIONS: [Page; 13] = [
+    pub const SECTIONS: [Page; 14] = [
         Page::Text,
         Page::Buttons,
         Page::Fields,
@@ -35,6 +36,7 @@ impl Page {
         Page::Moving,
         Page::Services,
         Page::Background,
+        Page::Http,
         Page::Navigation(1),
     ];
 
@@ -53,6 +55,7 @@ impl Page {
             Page::Moving => "Sheets that move",
             Page::Services => "Services and files",
             Page::Background => "Background work",
+            Page::Http => "HTTP",
             Page::Navigation(_) => "Navigation",
         }
     }
@@ -73,6 +76,7 @@ impl Page {
             Page::Moving => "Detents, drag to close, a sheet per item and a full-screen cover",
             Page::Services => "A service the app provides, read with use_ctx, and a note saved to the app's data folder",
             Page::Background => "A job and a stream on the I/O thread, awaited on the UI thread",
+            Page::Http => "JSON from a real API over HTTPS, and certificates the phone rejects",
             Page::Navigation(_) => {
                 "Push, pop, pop to root, bar actions, back and the iOS edge swipe"
             }

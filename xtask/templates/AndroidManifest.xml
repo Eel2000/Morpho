@@ -4,7 +4,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="@PACKAGE@">
 
-    <!-- Debuggable so `run-as` can hot-swap the Rust library. -->
+@PERMISSIONS@    <!-- Debuggable so `run-as` can hot-swap the Rust library. -->
     <application
         android:debuggable="true"
         android:hasCode="true"

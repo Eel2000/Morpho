@@ -19,6 +19,8 @@ path = "src/main.rs"
 [dependencies]
 morpho-core = { path = "../../crates/morpho-core" }
 morpho-io = { path = "../../crates/morpho-io" }
+morpho-http = { path = "../../crates/morpho-http" }
+serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 morpho-android = { path = "../../crates/morpho-android" }

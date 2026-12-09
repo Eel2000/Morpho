@@ -59,6 +59,7 @@ fn manifest(app: &App) -> String {
         .replace("@PACKAGE@", &app.package)
         .replace("@LIB_NAME@", &app.lib_name)
         .replace("@LABEL@", &app.label)
+        .replace("@PERMISSIONS@", &app.network.permissions())
 }
 
 /// The compiled Kotlin host: `classes*.dex` in `dir`.
@@ -122,9 +123,14 @@ fn files_under(dir: &Path, ext: Option<&str>) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// Compiles the host to DEX, or returns the cached copy.
-pub fn host_dex(sdk: &Sdk) -> Result<HostDex> {
+/// Compiles the host to DEX, with the Java libraries `app` needs (the rustls
+/// verifier's component), or returns the cached copy.
+pub fn host_dex(sdk: &Sdk, app: &App) -> Result<HostDex> {
     let sources = host_sources()?;
+    let jars = match &app.network.verifier {
+        Some(version) => vec![super::verifier::classes_jar(version)?],
+        None => Vec::new(),
+    };
     let kotlinc = kotlin::find()?;
     let build_tools = sdk.build_tools()?;
     let mut hash = Sha256::new()
@@ -146,6 +152,11 @@ pub fn host_dex(sdk: &Sdk) -> Result<HostDex> {
         );
         hash.update([0]);
         hash.update(fs::read(src)?);
+        hash.update([0]);
+    }
+    for jar in &jars {
+        hash.update(b"jar\0");
+        hash.update(fs::read(jar)?);
         hash.update([0]);
     }
     let key = hex(&hash.finalize())[..16].to_string();
@@ -188,7 +199,8 @@ pub fn host_dex(sdk: &Sdk) -> Result<HostDex> {
             .arg("--output")
             .arg(&dex_dir)
             .arg(&classes)
-            .arg(&kotlinc.stdlib),
+            .arg(&kotlinc.stdlib)
+            .args(&jars),
     )?;
     if dir.exists() {
         fs::remove_dir_all(&dir)?;
