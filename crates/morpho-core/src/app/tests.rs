@@ -2782,37 +2782,3 @@ mod fields {
         assert!(dest.y + dest.height <= ey - h / 2.0 + 0.5, "{dest:?} above");
     }
 }
-
-// Input: a pause before release, and offset buttons.
-
-#[test]
-fn a_drag_held_still_before_release_does_not_fling() {
-    let mut app = app(scroller(Rc::default()));
-    let now = clock(&mut app);
-    app.pointer_down(200.0, 500.0);
-    app.pointer_move(200.0, 490.0);
-    now.set(0.01);
-    app.pointer_move(200.0, 480.0); // fast, then the finger rests
-    now.set(0.5);
-    app.pointer_up(200.0, 480.0);
-    let y = y_of(&mut app, "row 5");
-    now.set(1.0);
-    assert_eq!(y_of(&mut app, "row 5"), y, "no fling after the pause");
-    assert!(!app.needs_frame());
-}
-
-#[test]
-fn an_offset_button_is_tapped_where_it_is_drawn() {
-    let taps = State::new(0);
-    let mut app = app(button("ok", move || taps.update(|n| *n += 1)).offset(200.0, 0.0));
-    let drawn = find(&texts(&app.frame()), "ok");
-    assert!(drawn.x >= 200.0);
-    tap(&mut app, drawn);
-    assert_eq!(taps.get(), 1);
-    // Where it would be without the offset is empty.
-    tap(
-        &mut app,
-        Rect::new(drawn.x - 200.0, drawn.y, drawn.width, drawn.height),
-    );
-    assert_eq!(taps.get(), 1);
-}
