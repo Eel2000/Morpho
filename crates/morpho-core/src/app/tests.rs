@@ -2250,6 +2250,173 @@ mod fields {
         assert_eq!(circles(&app.frame(), 5.0), 2);
     }
 
+    /// The edit menu's items in the frame, with where they are.
+    fn menu(list: &crate::DisplayList) -> Vec<(String, Rect)> {
+        texts(list)
+            .into_iter()
+            .filter(|(t, _)| ["Cut", "Copy", "Paste", "Select all"].contains(&t.as_str()))
+            .collect()
+    }
+
+    fn menu_labels(list: &crate::DisplayList) -> Vec<String> {
+        menu(list).into_iter().map(|(t, _)| t).collect()
+    }
+
+    /// Taps the drawn menu item `label`.
+    fn tap_item(app: &mut App, label: &str) {
+        let (_, r) = menu(&app.frame())
+            .into_iter()
+            .find(|(t, _)| t == label)
+            .unwrap_or_else(|| panic!("no {label} in the menu"));
+        tap_at(app, r.x + 1.0, r.y + r.height / 2.0);
+    }
+
+    /// Holds the finger on caret position `pos` past the long press, then
+    /// lifts it.
+    fn long_press(app: &mut App, now: &Cell<f64>, pos: usize) {
+        let (x, y) = at(app, pos);
+        app.pointer_down(x, y);
+        app.frame();
+        now.set(now.get() + 0.6);
+        app.frame();
+        app.pointer_up(x, y);
+    }
+
+    #[test]
+    fn the_menu_opens_after_a_long_press_and_copies() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        assert!(menu(&app.frame()).is_empty(), "no menu after a plain tap");
+        long_press(&mut app, &now, 6);
+        assert_eq!(selection(&app), (5, 8));
+        assert_eq!(
+            menu_labels(&app.frame()),
+            ["Cut", "Copy", "Paste", "Select all"]
+        );
+        app.take_ime_requests();
+        now.set(now.get() + 1.0);
+        tap_item(&mut app, "Copy");
+        let requests = app.take_ime_requests();
+        assert!(
+            requests.contains(&ImeRequest::SetClipboard("and".into())),
+            "{requests:?}"
+        );
+        assert_eq!(title().get(), "Milk and eggs", "copy keeps the text");
+        assert_eq!(selection(&app), (5, 8), "and the selection");
+        assert!(menu(&app.frame()).is_empty(), "the menu closes");
+    }
+
+    #[test]
+    fn cut_removes_the_selection_and_select_all_keeps_the_menu() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        long_press(&mut app, &now, 6);
+        now.set(now.get() + 1.0);
+        tap_item(&mut app, "Select all");
+        assert_eq!(selection(&app), (0, 13));
+        assert_eq!(menu_labels(&app.frame()), ["Cut", "Copy", "Paste"]);
+        app.take_ime_requests();
+        now.set(now.get() + 1.0);
+        tap_item(&mut app, "Cut");
+        let requests = app.take_ime_requests();
+        assert!(requests.contains(&ImeRequest::SetClipboard("Milk and eggs".into())));
+        assert!(
+            requests
+                .iter()
+                .any(|r| matches!(r, ImeRequest::Restart { .. })),
+            "the keyboard restarts: {requests:?}"
+        );
+        assert_eq!(title().get(), "");
+        assert!(menu(&app.frame()).is_empty());
+    }
+
+    #[test]
+    fn tapping_the_caret_toggles_the_menu_and_paste_asks_the_host() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        let (x, y) = at(&app, 13);
+        // The caret is at the end already: tapping it opens the menu.
+        tap_at(&mut app, x, y);
+        assert_eq!(menu_labels(&app.frame()), ["Paste", "Select all"]);
+        // Tapping it again closes it.
+        now.set(now.get() + 1.0);
+        tap_at(&mut app, x, y);
+        assert!(menu(&app.frame()).is_empty());
+        now.set(now.get() + 1.0);
+        tap_at(&mut app, x, y);
+        now.set(now.get() + 1.0);
+        app.take_ime_requests();
+        tap_item(&mut app, "Paste");
+        let session = app.ime_session().unwrap();
+        let requests = app.take_ime_requests();
+        assert!(
+            requests.contains(&ImeRequest::Paste { session }),
+            "{requests:?}"
+        );
+        assert!(app.ime_paste(session, " too".into()));
+        assert_eq!(title().get(), "Milk and eggs too");
+        assert_eq!(selection(&app), (17, 17));
+        // A tap elsewhere in the text only moves the caret.
+        now.set(now.get() + 1.0);
+        let (x, y) = at(&app, 2);
+        tap_at(&mut app, x, y);
+        assert!(menu(&app.frame()).is_empty());
+    }
+
+    #[test]
+    fn typing_closes_the_menu_and_an_empty_clipboard_drops_paste() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        app.set_clipboard_has_text(false);
+        long_press(&mut app, &now, 6);
+        assert_eq!(menu_labels(&app.frame()), ["Cut", "Copy", "Select all"]);
+        let session = app.ime_session().unwrap();
+        // Marking the word for suggestions leaves it open.
+        app.ime_command(
+            session,
+            Command::SetComposingRegion(crate::edit::CharIdx(5)..crate::edit::CharIdx(8)),
+        );
+        assert!(!menu(&app.frame()).is_empty());
+        app.ime_command(session, Command::commit("or"));
+        assert_eq!(title().get(), "Milk or eggs");
+        assert!(menu(&app.frame()).is_empty());
+    }
+
+    #[test]
+    fn ios_asks_the_host_for_the_system_menu() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Ios);
+        app.take_ime_requests();
+        let (x, y) = at(&app, 6);
+        tap_at(&mut app, x, y);
+        now.set(now.get() + 0.1);
+        tap_at(&mut app, x, y);
+        assert_eq!(selection(&app), (5, 8));
+        let session = app.ime_session().unwrap();
+        let shows: Vec<_> = app
+            .take_ime_requests()
+            .into_iter()
+            .filter_map(|r| match r {
+                ImeRequest::ShowMenu {
+                    session: s,
+                    rect,
+                    actions,
+                } => Some((s, rect, actions)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shows.len(), 1, "{shows:?}");
+        let (s, rect, actions) = &shows[0];
+        assert_eq!(*s, session);
+        use crate::edit::EditAction::*;
+        assert_eq!(actions, &[Cut, Copy, Paste, SelectAll]);
+        let start = app.ime_caret_at(session, 5).unwrap();
+        let end = app.ime_caret_at(session, 8).unwrap();
+        assert_eq!((rect.x, rect.x + rect.width), (start.x, end.x));
+        assert!(menu(&app.frame()).is_empty(), "Morpho draws no menu on iOS");
+        assert!(app.take_ime_requests().is_empty(), "asked once");
+        // A tap elsewhere hides it.
+        now.set(now.get() + 1.0);
+        let (x, y) = at(&app, 11);
+        tap_at(&mut app, x, y);
+        assert!(app.take_ime_requests().contains(&ImeRequest::HideMenu));
+    }
+
     #[test]
     fn the_caret_blinks_and_stays_on_while_typing() {
         let mut app = app(form());

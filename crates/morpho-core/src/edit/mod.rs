@@ -12,5 +12,7 @@ mod tests;
 pub use editor::{
     Applied, ChangeOrigin, Command, Direction, Editor, FieldConfig, ImeUpdate, MoveUnit, TextFilter,
 };
-pub use input::{Capitalization, ImeRequest, ImeSnapshot, InputConfig, Keyboard, Submit};
+pub use input::{
+    Capitalization, EditAction, ImeRequest, ImeSnapshot, InputConfig, Keyboard, Submit,
+};
 pub use units::{Affinity, ByteIdx, CharIdx, Selection, Utf16Idx};

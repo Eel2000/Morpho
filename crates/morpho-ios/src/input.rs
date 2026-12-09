@@ -12,20 +12,22 @@
 use std::cell::{Cell, OnceCell, RefCell};
 
 use morpho_core::edit::{
-    Capitalization, Command, ImeRequest, InputConfig, Keyboard, Selection, Submit, Utf16Idx,
+    Capitalization, Command, EditAction, ImeRequest, InputConfig, Keyboard, Selection, Submit,
+    Utf16Idx,
 };
 use morpho_core::Rect;
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{NSObjectProtocol, ProtocolObject};
-use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject, Sel};
+use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSArray, NSComparisonResult, NSInteger, NSRange, NSString};
 use objc2_ui_kit::{
-    NSWritingDirection, UIColor, UIKeyInput, UIKeyboardType, UIReturnKeyType,
-    UITextAutocapitalizationType, UITextAutocorrectionType, UITextInput, UITextInputDelegate,
-    UITextInputStringTokenizer, UITextInputTokenizer, UITextInputTraits, UITextLayoutDirection,
-    UITextPosition, UITextRange, UITextSelectionRect, UITextSmartInsertDeleteType,
-    UITextSpellCheckingType, UIView,
+    NSWritingDirection, UIColor, UIEditMenuConfiguration, UIEditMenuInteraction,
+    UIEditMenuInteractionAnimating, UIEditMenuInteractionDelegate, UIKeyInput, UIKeyboardType,
+    UIPasteboard, UIReturnKeyType, UITextAutocapitalizationType, UITextAutocorrectionType,
+    UITextInput, UITextInputDelegate, UITextInputStringTokenizer, UITextInputTokenizer,
+    UITextInputTraits, UITextLayoutDirection, UITextPosition, UITextRange, UITextSelectionRect,
+    UITextSmartInsertDeleteType, UITextSpellCheckingType, UIView,
 };
 
 use crate::host;
@@ -133,6 +135,10 @@ pub struct InputIvars {
     /// the word holding the caret had the keyboard put back the half word
     /// before the caret over the selection.
     shown: RefCell<Option<morpho_core::edit::ImeSnapshot>>,
+    /// The system edit menu, made the first time it shows.
+    menu: OnceCell<Retained<UIEditMenuInteraction>>,
+    /// What the menu points at: the selection, in this view's coordinates.
+    menu_target: Cell<CGRect>,
 }
 
 define_class!(
@@ -146,6 +152,64 @@ define_class!(
         #[unsafe(method(canBecomeFirstResponder))]
         fn can_become_first_responder(&self) -> bool {
             true
+        }
+
+        // The edit menu's items (and their keyboard shortcuts) come to the
+        // first responder: this view.
+
+        #[unsafe(method(canPerformAction:withSender:))]
+        fn can_perform_action(&self, action: Sel, _sender: Option<&AnyObject>) -> bool {
+            edit_action_for(action).is_some_and(|a| host::edit_actions().contains(&a))
+        }
+
+        #[unsafe(method(cut:))]
+        fn cut(&self, _sender: Option<&AnyObject>) {
+            trace!("cut:");
+            host::edit_action(self.ivars().session, EditAction::Cut);
+        }
+
+        #[unsafe(method(copy:))]
+        fn copy(&self, _sender: Option<&AnyObject>) {
+            trace!("copy:");
+            host::edit_action(self.ivars().session, EditAction::Copy);
+        }
+
+        #[unsafe(method(paste:))]
+        fn paste(&self, _sender: Option<&AnyObject>) {
+            trace!("paste:");
+            // Read here, inside the system's Paste: no "Allow Paste?" prompt.
+            // SAFETY: the general pasteboard, on the main thread.
+            let text = unsafe { UIPasteboard::generalPasteboard().string() };
+            if let Some(text) = text {
+                host::ime_paste(self.ivars().session, text.to_string());
+            }
+        }
+
+        #[unsafe(method(selectAll:))]
+        fn select_all(&self, _sender: Option<&AnyObject>) {
+            trace!("selectAll:");
+            host::edit_action(self.ivars().session, EditAction::SelectAll);
+        }
+    }
+
+    unsafe impl UIEditMenuInteractionDelegate for MorphoTextInputView {
+        #[unsafe(method(editMenuInteraction:targetRectForConfiguration:))]
+        fn menu_target_rect(
+            &self,
+            _interaction: &UIEditMenuInteraction,
+            _configuration: &UIEditMenuConfiguration,
+        ) -> CGRect {
+            self.ivars().menu_target.get()
+        }
+
+        #[unsafe(method(editMenuInteraction:willDismissMenuForConfiguration:animator:))]
+        fn menu_will_dismiss(
+            &self,
+            _interaction: &UIEditMenuInteraction,
+            _configuration: &UIEditMenuConfiguration,
+            _animator: &ProtocolObject<dyn UIEditMenuInteractionAnimating>,
+        ) {
+            host::edit_menu_dismissed();
         }
     }
 
@@ -522,6 +586,8 @@ impl MorphoTextInputView {
             delegate: RefCell::new(None),
             tokenizer: OnceCell::new(),
             shown: RefCell::new(None),
+            menu: OnceCell::new(),
+            menu_target: Cell::new(CGRect::ZERO),
         });
         // SAFETY: `initWithFrame:` is UIView's designated initializer.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: cg(frame)] };
@@ -583,6 +649,39 @@ impl MorphoTextInputView {
         ((p.x + origin.x) as f32, (p.y + origin.y) as f32)
     }
 
+    /// Shows the system edit menu over `rect` (window points).
+    fn show_menu(&self, rect: Rect) {
+        let target = self.local(rect);
+        self.ivars().menu_target.set(target);
+        let menu = self.ivars().menu.get_or_init(|| {
+            let delegate: &ProtocolObject<dyn UIEditMenuInteractionDelegate> =
+                ProtocolObject::from_ref(self);
+            let menu = UIEditMenuInteraction::initWithDelegate(
+                UIEditMenuInteraction::alloc(self.mtm()),
+                Some(delegate),
+            );
+            self.addInteraction(ProtocolObject::from_ref(&*menu));
+            menu
+        });
+        let point = CGPoint::new(target.origin.x + target.size.width / 2.0, target.origin.y);
+        // SAFETY: a nil identifier is allowed.
+        let config = unsafe {
+            UIEditMenuConfiguration::configurationWithIdentifier_sourcePoint(
+                None,
+                point,
+                self.mtm(),
+            )
+        };
+        trace!("-> presentEditMenu");
+        menu.presentEditMenuWithConfiguration(&config);
+    }
+
+    fn hide_menu(&self) {
+        if let Some(menu) = self.ivars().menu.get() {
+            menu.dismissMenu();
+        }
+    }
+
     fn notify_text_change(&self) {
         if let Some(delegate) = self.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
             let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
@@ -624,6 +723,19 @@ fn cg(r: Rect) -> CGRect {
     )
 }
 
+/// The edit menu item a responder action stands for.
+fn edit_action_for(action: Sel) -> Option<EditAction> {
+    [
+        (sel!(cut:), EditAction::Cut),
+        (sel!(copy:), EditAction::Copy),
+        (sel!(paste:), EditAction::Paste),
+        (sel!(selectAll:), EditAction::SelectAll),
+    ]
+    .into_iter()
+    .find(|&(s, _)| s == action)
+    .map(|(_, a)| a)
+}
+
 /// UTF-16 units `a..b` of `text`, clamped.
 fn utf16_slice(text: &str, a: usize, b: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
@@ -652,6 +764,10 @@ pub(crate) fn begin_touch() {
     if WILL_SENT.with_borrow(Option::is_some) {
         return; // a second finger
     }
+    // A touch may open the edit menu: does it offer Paste? `hasStrings`
+    // does not read the clipboard, so it shows no prompt.
+    // SAFETY: the general pasteboard, on the main thread.
+    host::set_clipboard_has_text(unsafe { UIPasteboard::generalPasteboard().hasStrings() });
     let view = INPUT.with_borrow(|v| v.clone());
     if let Some(view) = view {
         if let Some(delegate) = view.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
@@ -717,6 +833,29 @@ pub(crate) fn apply(requests: Vec<ImeRequest>, parent: &UIView) {
                 }
                 if let Some(snap) = host::ime_snapshot() {
                     with_input(session, |v| v.setFrame(cg(snap.frame)));
+                }
+            }
+            ImeRequest::ShowMenu { session, rect, .. } => {
+                with_input(session, |v| v.show_menu(rect));
+            }
+            ImeRequest::HideMenu => {
+                let view = INPUT.with_borrow(|v| v.clone());
+                if let Some(view) = view {
+                    view.hide_menu();
+                }
+            }
+            ImeRequest::SetClipboard(text) => {
+                // SAFETY: the general pasteboard, on the main thread.
+                unsafe {
+                    UIPasteboard::generalPasteboard().setString(Some(&NSString::from_str(&text)));
+                }
+            }
+            ImeRequest::Paste { session } => {
+                // Not sent on iOS (Paste comes through `paste:`); a read here
+                // would prompt.
+                // SAFETY: the general pasteboard, on the main thread.
+                if let Some(text) = unsafe { UIPasteboard::generalPasteboard().string() } {
+                    host::ime_paste(session, text.to_string());
                 }
             }
         }

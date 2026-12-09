@@ -75,6 +75,43 @@ pub enum ImeRequest {
         composing: Option<(usize, usize)>,
         keyboard: bool,
     },
+    /// Show the platform's own edit menu (iOS `UIEditMenuInteraction`) at
+    /// `rect`, the selection's bounds in window coordinates, offering
+    /// `actions`. Only hosts that use [`crate::app::TextGestures::Ios`] get
+    /// it; Android's menu is drawn by Morpho.
+    ShowMenu {
+        session: u64,
+        rect: Rect,
+        actions: Vec<EditAction>,
+    },
+    /// Hide the platform's edit menu.
+    HideMenu,
+    /// Put `text` on the clipboard (Copy or Cut from the edit menu).
+    SetClipboard(String),
+    /// Paste from the edit menu: read the clipboard and pass its text to
+    /// `App::ime_paste(session, ..)`.
+    Paste { session: u64 },
+}
+
+/// An edit menu item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EditAction {
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
+
+impl EditAction {
+    /// The item's label (English for now).
+    pub fn label(self) -> &'static str {
+        match self {
+            EditAction::Cut => "Cut",
+            EditAction::Copy => "Copy",
+            EditAction::Paste => "Paste",
+            EditAction::SelectAll => "Select all",
+        }
+    }
 }
 
 /// The focused field, as the keyboard sees it: UTF-16 offsets, window

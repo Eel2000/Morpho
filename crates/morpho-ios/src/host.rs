@@ -253,6 +253,34 @@ pub(crate) fn ime_action(session: u64) {
     request_frame();
 }
 
+/// An edit menu item chosen on the system menu.
+pub(crate) fn edit_action(session: u64, action: morpho_core::edit::EditAction) {
+    with_host(|h| h.ui.edit_action(session, action));
+    flush_ime();
+    request_frame();
+}
+
+/// What the edit menu can do now (`canPerformAction:withSender:`).
+pub(crate) fn edit_actions() -> Vec<morpho_core::edit::EditAction> {
+    with_host(|h| h.ui.edit_actions()).unwrap_or_default()
+}
+
+/// The clipboard's text, read for Paste.
+pub(crate) fn ime_paste(session: u64, text: String) {
+    with_host(|h| h.ui.ime_paste(session, text));
+    flush_ime();
+    request_frame();
+}
+
+pub(crate) fn set_clipboard_has_text(has_text: bool) {
+    with_host(|h| h.ui.set_clipboard_has_text(has_text));
+}
+
+/// The system menu went away (an item was chosen, or a touch elsewhere).
+pub(crate) fn edit_menu_dismissed() {
+    with_host(|h| h.ui.edit_menu_dismissed());
+}
+
 /// Hands the app's keyboard requests to the input views, with the host not
 /// borrowed (UIKit calls back synchronously).
 pub(crate) fn flush_ime() {
