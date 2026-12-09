@@ -130,8 +130,11 @@ The rest of M2, each its own pull request into `staging`:
 
 1. **M2d, still to check on iOS:** dictation, Japanese or Chinese marked text, and an iPhone. One key went missing once when typing started right after a focus change (the "c" of a second burst); not reproduced. Autocorrect turns a capitalised first word into lower case on space ("Pay " becomes "pay ") although the shift key was on for it; compare with a native `UITextField` (Reminders needs iCloud on the simulator) before treating it as a bridge bug.
 2. **Android, still to check:** Gboard, backspace over emoji and ZWJ sequences, Japanese input, and a physical or Bluetooth keyboard.
-3. **M2e, the rest:** the magnifier. On an Android phone: check the edit menu toolbar (and Paste through the clipboard listener), recheck the long-press drag over a space, and try Up / Down and the Ctrl shortcuts with a hardware keyboard.
-4. **Found in the part 4 check:** with the simulator's hardware keyboard, a touch after a long press that left the caret inside a word ("wo|rld") made the keyboard commit "wo" and add a space; the on-screen keyboard did not, so check it on an iPhone with a keyboard attached.
+3. **Up next, M2e part 5: the magnifier** ([text-ime.md](text-ime.md) §10). A loupe over the finger that shows the text under it enlarged, drawn by Morpho on both platforms: on Android while a handle is dragged, on iOS while the long press moves the caret and while a handle is dragged. It follows the finger along the row, stays inside the field's row, and hides on lift. To be checked on the iOS simulator first; Android once the phone is back.
+4. **M2e, Android checks:** on an Android phone, check the edit menu toolbar (and Paste through the clipboard listener), recheck the long-press drag over a space, and try Up / Down and the Ctrl shortcuts with a hardware keyboard.
+5. **Found in the part 4 check:** with the simulator's hardware keyboard, a touch after a long press that left the caret inside a word ("wo|rld") made the keyboard commit "wo" and add a space; the on-screen keyboard did not, so check it on an iPhone with a keyboard attached.
+
+After M2 closes: **M3, app basics** (`list`, `navigation_stack`, `.sheet`, `.task`, `morpho-http`, `morpho-sqlite`; lazy lists and async tasks are done), with the todo example from dsl.md running on both platforms.
 
 ## Next (M1 leftovers)
 
