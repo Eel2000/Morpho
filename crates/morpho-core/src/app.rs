@@ -40,6 +40,8 @@ struct Pointer {
     scrolls: Vec<NodeId>,
     /// The scroll node this pointer drags, once it moved past the slop.
     drag: Option<(NodeId, Axis)>,
+    /// It moved past the slop, whether or not anything scrolled.
+    slid: bool,
     /// (time, position along the drag axis), for the release speed.
     samples: Vec<(f64, f32)>,
 }
@@ -448,6 +450,7 @@ impl App {
             last: (x, y),
             scrolls,
             drag: None,
+            slid: false,
             samples: Vec::new(),
         });
     }
@@ -471,6 +474,7 @@ impl App {
             if dx.hypot(dy) < TOUCH_SLOP {
                 return;
             }
+            p.slid = true;
             let axis = if dy.abs() >= dx.abs() {
                 Axis::Vertical
             } else {
@@ -534,7 +538,9 @@ impl App {
             return;
         }
         let mut dragged = false;
+        let mut slid = false;
         if let Some(p) = self.pointer.take() {
+            slid = p.slid;
             if let Some((node, _)) = p.drag {
                 dragged = true;
                 self.start_fling(node, &p.samples);
@@ -547,11 +553,13 @@ impl App {
         }
         self.release_press(true);
         // A tap on a field focuses it; a tap on nothing tappable ends focus.
+        // A finger that slid over nothing (a page too short to scroll) did
+        // not tap: the keyboard stays.
         let field = self.ime.pressed.take();
         if !dragged {
             match field.filter(|&f| self.field_at(x, y) == Some(f)) {
                 Some(node) => self.tap_field(node, x, y),
-                None if self.pressed.is_none() => self.blur(),
+                None if self.pressed.is_none() && !slid => self.blur(),
                 None => {}
             }
         }

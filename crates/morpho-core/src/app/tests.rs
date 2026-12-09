@@ -2021,6 +2021,25 @@ mod fields {
     }
 
     #[test]
+    fn a_drag_over_nothing_that_cannot_scroll_keeps_focus() {
+        let mut app = app(form());
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        let s = session(&mut app);
+        app.take_ime_requests();
+        app.pointer_down(5.0, 700.0);
+        app.pointer_move(5.0, 600.0);
+        app.pointer_up(5.0, 500.0);
+        assert_eq!(app.ime_session(), Some(s), "still focused");
+        assert!(!app.take_ime_requests().contains(&ImeRequest::Hide));
+        // A small wobble is still a tap.
+        app.pointer_down(5.0, 700.0);
+        app.pointer_move(6.0, 701.0);
+        app.pointer_up(6.0, 701.0);
+        assert_eq!(app.ime_session(), None);
+    }
+
+    #[test]
     fn a_tap_in_the_text_places_the_caret() {
         let mut app = app(form());
         let frames = field_frames(&mut app);

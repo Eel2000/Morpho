@@ -350,7 +350,7 @@ fn new_task() -> impl View {
 }
 ```
 
-- Tap a field to focus it: the keyboard opens and the caret goes under the finger. A tap on empty space closes the keyboard.
+- Tap a field to focus it: the keyboard opens and the caret goes under the finger. A tap on empty space closes the keyboard; a drag does not.
 - Put forms inside `scroll(..)`: the focused field scrolls above the keyboard.
 - The state includes text the keyboard is still composing (a Japanese word before conversion). `max_length` and `filter` only apply once it is committed.
 - `.keyboard(Keyboard::Email)`, `.capitalization(..)`, `.autocorrect(false)`, `.on_submit(..)`; `secure_field(state)` masks a password.
