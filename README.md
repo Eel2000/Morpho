@@ -79,6 +79,7 @@ Next: navigation, HTTP and SQLite (M3, [docs/app-basics.md](docs/app-basics.md))
 | `cargo xtask android run`<br>`cargo xtask ios run` | The MAUI-style counter sample on a phone or simulator: image, text, a counting button, scrolling |
 | `cargo xtask android run --app clickable`<br>`cargo xtask ios run --app clickable` | `.clickable(..)` on settings rows and cards, with the Android press ripple |
 | `cargo xtask android run --app todo`<br>`cargo xtask ios run --app todo` | A todo list kept in memory (a `Vec` in one `State`) in a lazy stack: a New task form (title, description, category chips), mark done, delete, filter, clear done, add 1,000 |
+| `cargo xtask android run --app gallery`<br>`cargo xtask ios run --app gallery` | The gallery: every control on one page (text, buttons, `.clickable`, text fields, stacks, `flow` chips, an image, async work, a lazy strip of 1,000 tiles), plus a sheet, an alert and a confirmation dialog. `cargo run -p gallery` opens it in the desktop preview |
 | `cargo run -p morpho-desktop --example tasks` | A `.task` clock, `compute` on another thread, a thread reporting progress |
 | `cargo run -p morpho-desktop --example lazy_list` | 10,000 rows in a lazy stack, built only while near the screen |
 | `cargo run -p morpho-desktop --example flow` | Wrapping chips with `flow`, each keeping its selection with `key` |

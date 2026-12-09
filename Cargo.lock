@@ -626,6 +626,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gallery"
+version = "0.0.0"
+dependencies = [
+ "morpho-android",
+ "morpho-core",
+ "morpho-desktop",
+ "morpho-ios",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -18,6 +18,14 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Gallery sample ([examples/gallery](../examples/gallery/src/lib.rs)):** one scrolling page with a card per area:
+  - text styles; filled, tonal and destructive buttons and a `.clickable` row;
+  - a name, a password, a decimal and a multiline field;
+  - weighted rows, `SpaceBetween` and an aligned `zstack`; `flow` chips that toggle; the logo at three sizes;
+  - a `.task` clock and a thread reporting progress; a sideways `lazy_hstack` of 1,000 tiles;
+  - a sheet (with a star rating), an alert and a confirmation dialog, each reporting what was chosen.
+  - It is the demo to show what Morpho can do today. Checked in the desktop preview so far (every section lays out).
+
 - **Sheets, alerts and confirmation dialogs, M3a part 2 ([app-basics.md](app-basics.md) §4, §5):**
   - `view.sheet(show, || content)`: a Material modal bottom sheet (28 dp corners, drag handle, 32 % scrim) or an iOS sheet. It slides up, closes on a tap above it or back, sits above the keyboard, and its surface reaches under the navigation bar.
   - `view.alert(show, title, [buttons])` with `.message(..)`, and `view.confirmation_dialog(..)` (a Material bottom sheet of actions, an iOS action sheet). Each follows its platform's button order. `Button::role(Role::Cancel | Destructive)`: back and outside taps run `Cancel`; destructive buttons are red.
