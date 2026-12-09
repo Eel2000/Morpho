@@ -8,10 +8,13 @@
         android:theme="@style/Theme.Morpho">
 
         <!-- Configuration changes are handled in place, so rotation, density and
-             dark mode never recreate the activity (docs/hosts.md §3). -->
+             dark mode never recreate the activity (docs/hosts.md §3). singleTop:
+             a launch while the app is open reuses this activity instead of
+             stacking a second copy, which back would then reveal. -->
         <activity
             android:name="dev.morpho.MorphoActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|locale|layoutDirection"
+            android:launchMode="singleTop"
             android:exported="true">
 
             <!-- The Rust library to load: libcounter.so. -->

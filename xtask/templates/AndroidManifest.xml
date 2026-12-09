@@ -16,6 +16,7 @@
         <activity
             android:name="dev.morpho.MorphoActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|locale|layoutDirection"
+            android:launchMode="singleTop"
             android:exported="true">
 
             <meta-data
