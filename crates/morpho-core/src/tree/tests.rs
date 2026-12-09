@@ -517,3 +517,23 @@ fn a_custom_policy_places_children_and_sizes_the_node() {
     t.layout(d, root_c(400.0, 400.0));
     assert_eq!(t.stats().measures, before);
 }
+
+#[test]
+fn weight_on_an_unbounded_axis_is_reported() {
+    let mut t = Tree::new();
+    let column = t.insert(Kind::VStack(StackProps::default()));
+    let (a, space) = (t.fixed(10.0, 10.0), t.insert(Kind::Spacer));
+    t.modify(a, Modifier::Weight(1.0));
+    t.append_child(column, a);
+    t.append_child(column, space);
+    let errors = t.layout(column, Constraints::new(0.0, 100.0, 0.0, f32::INFINITY));
+    // The spacer gets nothing too, which is expected: not reported.
+    assert_eq!(
+        errors,
+        [LayoutError::WeightOnUnboundedAxis {
+            node: a,
+            axis: Axis::Vertical
+        }]
+    );
+    assert!(errors[0].to_string().contains("unbounded"));
+}

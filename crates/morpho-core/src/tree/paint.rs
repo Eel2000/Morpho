@@ -259,7 +259,10 @@ impl Tree {
                 return Some(hit);
             }
         }
-        (frame.contains(x, y) && accept(id)).then_some(id)
+        // `offset` moves what is drawn without moving the frame: the moved
+        // box takes touches too.
+        let drawn = self.layer_rects(id, nx, ny)[0];
+        ((frame.contains(x, y) || drawn.contains(x, y)) && accept(id)).then_some(id)
     }
 }
 
