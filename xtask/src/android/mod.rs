@@ -647,8 +647,12 @@ mod launch_tests {
     #[test]
     fn the_app_starts_with_the_launchers_intent() {
         let args = start_args("dev.morpho.gallery/dev.morpho.MorphoActivity");
-        assert!(args.windows(2).any(|w| w == ["-a", "android.intent.action.MAIN"]));
-        assert!(args.windows(2).any(|w| w == ["-c", "android.intent.category.LAUNCHER"]));
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["-a", "android.intent.action.MAIN"]));
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["-c", "android.intent.category.LAUNCHER"]));
     }
 
     /// Two copies of the activity in one task make back show home twice.

@@ -12,18 +12,20 @@ pub enum Page {
     Image,
     Async,
     Strip,
+    Lists,
     Presented,
     Moving,
     Services,
     Background,
     Http,
+    Sqlite,
     /// A screen of the navigation demo, this many levels deep.
     Navigation(u32),
 }
 
 impl Page {
     /// The sections, in the order the home screen lists them.
-    pub const SECTIONS: [Page; 14] = [
+    pub const SECTIONS: [Page; 16] = [
         Page::Text,
         Page::Buttons,
         Page::Fields,
@@ -32,11 +34,13 @@ impl Page {
         Page::Image,
         Page::Async,
         Page::Strip,
+        Page::Lists,
         Page::Presented,
         Page::Moving,
         Page::Services,
         Page::Background,
         Page::Http,
+        Page::Sqlite,
         Page::Navigation(1),
     ];
 
@@ -51,11 +55,13 @@ impl Page {
             Page::Image => "Image",
             Page::Async => "Async",
             Page::Strip => "A lazy strip",
+            Page::Lists => "Lists",
             Page::Presented => "Sheets and dialogs",
             Page::Moving => "Sheets that move",
             Page::Services => "Services and files",
             Page::Background => "Background work",
             Page::Http => "HTTP",
+            Page::Sqlite => "SQLite",
             Page::Navigation(_) => "Navigation",
         }
     }
@@ -72,11 +78,13 @@ impl Page {
             Page::Image => "A PNG bundled with the app, fitted and centred",
             Page::Async => "A .task that ticks, and a thread that reports progress",
             Page::Strip => "1,000 tiles side by side; only those near the screen are built",
+            Page::Lists => "Swipe a row for its actions, pull down to refresh",
             Page::Presented => "A sheet, an alert and a confirmation dialog over the screen",
             Page::Moving => "Detents, drag to close, a sheet per item and a full-screen cover",
             Page::Services => "A service the app provides, read with use_ctx, and a note saved to the app's data folder",
             Page::Background => "A job and a stream on the I/O thread, awaited on the UI thread",
             Page::Http => "JSON from a real API over HTTPS, and certificates the phone rejects",
+            Page::Sqlite => "A list kept in a database, changed on its own thread, with migrations",
             Page::Navigation(_) => {
                 "Push, pop, pop to root, bar actions, back and the iOS edge swipe"
             }

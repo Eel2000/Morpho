@@ -273,6 +273,8 @@ pub enum Content {
     Field(crate::view::FieldPaint),
     /// A line icon, as large as fits in the content box, centred.
     Icon(crate::view::Glyph),
+    /// A refresh indicator, drawn in the content box.
+    Spinner(crate::view::Spinner),
 }
 
 #[derive(Clone, Copy)]

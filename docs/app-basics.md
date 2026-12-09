@@ -247,6 +247,19 @@ list(todos, |t| t.id, |t| todo_row(t))
   - Material: a circular indicator that slides down over the content. Cupertino: an activity indicator revealed under the overscroll.
   - This needs the overscroll that scroll containers lack today (progress.md, scroll follow-ups), at least at the top edge.
 
+**Built (M3c part 1):** `list`, swipe actions, separators and pull to refresh. How it came out:
+- `list(items, key, row)` is `scroll(lazy_vstack(..))` with each row wrapped: its content gets the list's background, so the actions under it stay hidden. Rows are torn down out of view as before, and a row's swipe state goes with it.
+- **Two changes to the sketch above:** `.swipe_actions(|t| [button(..), ..])` takes anything that iterates over buttons, like `alert`, instead of a tuple. `.refreshable(|| async { .. })` takes a function that returns a future, because each pull needs a new one.
+- **Swipe actions:** only trailing ones. The first action is at the trailing edge. Actions are drawn by the list from each button's label and role: red for `Destructive`, the primary colour (Material) or grey (Cupertino) otherwise. While the row moves, the actions' leading edge follows the content's trailing edge.
+  - A drag becomes a swipe past the touch slop when it is more horizontal than vertical, else it scrolls. A release opens the row past half the actions' width (or on a flick to the left) and closes it otherwise. Without a full swipe, the row resists being dragged past its actions.
+  - **Full swipe:** past 60 % of the row's width, a release runs a destructive first action; the row slides out and comes back unless the action removed it. The gap the row leaves shows the action's colour.
+  - One row is open at a time: opening one, starting a scroll, or a touch anywhere but on its actions closes it, and that touch taps nothing. A tap on an action runs it and closes the row.
+  - The app moves rows through a controller each row registers (`SwipeCtl`, like sheets' `SheetCtl`); content and actions move by node translation, so no layout runs while a row moves.
+- **Pull to refresh:** `.refreshable(..)` on `list` and on `scroll`. The overscroll is only at the top, and only for refreshable scrolls: a downward drag at the top pulls at half the finger's speed, even when the content fits, and a drag back up undoes the pull before it scrolls. Past 64 points a release starts the future (on the UI executor; it runs until it completes even if the list goes away) and the indicator rests until it completes; below, it goes back. No fling after a pull.
+  - Material: a 40-point disc with an arc that grows with the pull and turns while refreshing, sliding down over the rows. Cupertino: the rows move down, uncovering an eight-spoke indicator.
+  - The indicator is a new `Content::Spinner` drawn with `StrokePath` and `FillCircle`, so the renderer needed no change.
+- **Separators:** on by default in the Cupertino look only, inset 16 points, not under the last row; `.separators(bool)` overrides.
+
 ## 7. Services: `provide` and `use_ctx`
 
 ```rust
@@ -339,6 +352,15 @@ let todos: Vec<Todo> = db.call(|c| Todo::all(c)).await?;
 - Paths are relative to `paths::data_dir()` unless absolute.
 - **Migrations:** an ordered list of SQL strings, numbered by position. `PRAGMA user_version` records how many have run, and each runs in a transaction on open. WAL mode and foreign keys are on by default.
 - **Live queries** (dsl.md §18, free): `db.watch(|c| Todo::all(c))` returns a `State<Option<Result<T>>>` that runs again when a table it read changes, using SQLite's update hook. The state is owned by the component that called `watch`. It lands as its own pull request right after M3c (§12, decision 6).
+
+**Built (M3b part 4):** as designed, on rusqlite 0.43 (`bundled`, plus `cache` for `prepare_cached`). How it came out:
+- `Db::open(path)` and `Db::memory()` (for previews and tests, as in `.provide(Db::memory())`) return at once: the connection is opened on the database's thread, named `morpho-sqlite <file>`. `.migrations(&[..])` queues the migrations before any later call. `db.call(|c| ..)` takes `&mut Connection`, so `c.transaction()` works, and returns a `Call<T>` future. `db.path()` says where the file is. rusqlite is re-exported (`morpho_sqlite::rusqlite`, `params`, `Connection`, `OptionalExtension`, `Transaction`).
+- **No Tokio:** the thread reads a std channel and fills a slot the future polls, so any executor can await a call and apps that only use SQLite carry no runtime. `morpho-sqlite` depends on `morpho-core` only, for `paths::data_dir`.
+- **Errors:** one `Error` enum. `Sqlite` comes from the closure. `Open` and `Migration { number }` mean the database could not be set up: the failed migration is rolled back, and every call returns the same error, so a screen can show it. `TooNew { version, known }` refuses a database written by a newer app (more migrations than this one has), rather than running against a schema it does not know.
+- A migration may hold several statements (`execute_batch`), and the version is set in the same transaction.
+- **A panic in a call** is raised where it is awaited, like `background`; an open transaction is rolled back and the database goes on.
+- **Dropping the last `Db` does not wait:** the thread finishes the calls already made, then closes. Opening the same file again straight after can overtake them; the tests wait for a call first.
+- WAL mode and foreign keys are on; `journal_mode` answers `memory` for `Db::memory()`.
 
 ## 11. The other M3 controls
 
