@@ -140,6 +140,7 @@ impl Tree {
                     round: glyph.round,
                 });
             }
+            Some(Content::Spinner(spinner)) => spinner.paint(content_box, list),
             None => {}
         }
 

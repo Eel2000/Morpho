@@ -17,6 +17,7 @@ mod keyed;
 mod layout;
 mod lazy;
 mod leaf;
+mod list;
 mod modified;
 mod navigation;
 mod option;
@@ -48,6 +49,8 @@ pub use layout::{flow, layout, CustomLayout};
 pub(crate) use lazy::LazyHost;
 pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
 pub use leaf::{button, image, spacer, text, Button, Image, Role, Spacer, Text};
+pub use list::{list, List, Refreshable, RefreshableState, Spinner};
+pub(crate) use list::{spinner_size, RefreshCtl, SwipeCtl};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
 pub use navigation::{
@@ -99,6 +102,10 @@ pub struct Cx {
     pub(crate) navs: Vec<std::rc::Weak<dyn NavHost>>,
     /// Sheets the finger can move. Dead ones are dropped.
     pub(crate) sheets: Vec<std::rc::Weak<SheetCtl>>,
+    /// List rows with swipe actions. Dead ones are dropped.
+    pub(crate) swipes: Vec<std::rc::Weak<SwipeCtl>>,
+    /// Scrolls that refresh when pulled. Dead ones are dropped.
+    pub(crate) refreshers: Vec<std::rc::Weak<RefreshCtl>>,
 }
 
 impl Cx {
@@ -115,6 +122,8 @@ impl Cx {
             ctx: ctx::Ctx::default(),
             navs: Vec::new(),
             sheets: Vec::new(),
+            swipes: Vec::new(),
+            refreshers: Vec::new(),
         }
     }
 

@@ -247,6 +247,19 @@ list(todos, |t| t.id, |t| todo_row(t))
   - Material: a circular indicator that slides down over the content. Cupertino: an activity indicator revealed under the overscroll.
   - This needs the overscroll that scroll containers lack today (progress.md, scroll follow-ups), at least at the top edge.
 
+**Built (M3c part 1):** `list`, swipe actions, separators and pull to refresh. How it came out:
+- `list(items, key, row)` is `scroll(lazy_vstack(..))` with each row wrapped: its content gets the list's background, so the actions under it stay hidden. Rows are torn down out of view as before, and a row's swipe state goes with it.
+- **Two changes to the sketch above:** `.swipe_actions(|t| [button(..), ..])` takes anything that iterates over buttons, like `alert`, instead of a tuple. `.refreshable(|| async { .. })` takes a function that returns a future, because each pull needs a new one.
+- **Swipe actions:** only trailing ones. The first action is at the trailing edge. Actions are drawn by the list from each button's label and role: red for `Destructive`, the primary colour (Material) or grey (Cupertino) otherwise. While the row moves, the actions' leading edge follows the content's trailing edge.
+  - A drag becomes a swipe past the touch slop when it is more horizontal than vertical, else it scrolls. A release opens the row past half the actions' width (or on a flick to the left) and closes it otherwise. Without a full swipe, the row resists being dragged past its actions.
+  - **Full swipe:** past 60 % of the row's width, a release runs a destructive first action; the row slides out and comes back unless the action removed it. The gap the row leaves shows the action's colour.
+  - One row is open at a time: opening one, starting a scroll, or a touch anywhere but on its actions closes it, and that touch taps nothing. A tap on an action runs it and closes the row.
+  - The app moves rows through a controller each row registers (`SwipeCtl`, like sheets' `SheetCtl`); content and actions move by node translation, so no layout runs while a row moves.
+- **Pull to refresh:** `.refreshable(..)` on `list` and on `scroll`. The overscroll is only at the top, and only for refreshable scrolls: a downward drag at the top pulls at half the finger's speed, even when the content fits, and a drag back up undoes the pull before it scrolls. Past 64 points a release starts the future (on the UI executor; it runs until it completes even if the list goes away) and the indicator rests until it completes; below, it goes back. No fling after a pull.
+  - Material: a 40-point disc with an arc that grows with the pull and turns while refreshing, sliding down over the rows. Cupertino: the rows move down, uncovering an eight-spoke indicator.
+  - The indicator is a new `Content::Spinner` drawn with `StrokePath` and `FillCircle`, so the renderer needed no change.
+- **Separators:** on by default in the Cupertino look only, inset 16 points, not under the last row; `.separators(bool)` overrides.
+
 ## 7. Services: `provide` and `use_ctx`
 
 ```rust
