@@ -475,6 +475,11 @@ impl Field {
         ]
     }
 
+    /// A password field: its words are hidden.
+    pub(crate) fn is_secure(&self) -> bool {
+        self.props.borrow().input.secure
+    }
+
     /// Moves the caret to `pos` (a tap), as a gesture.
     pub(crate) fn place_caret(&self, pos: CharIdx) -> Applied {
         self.apply(

@@ -2085,7 +2085,7 @@ mod fields {
     #[test]
     fn ios_taps_put_the_caret_at_a_word_edge() {
         let mut app = app(form());
-        app.set_taps_snap_to_words(true);
+        app.set_text_gestures(crate::app::TextGestures::Ios);
         let now = super::clock(&mut app);
         let frames = field_frames(&mut app);
         title().set("Milk and eggs".into());
@@ -2109,6 +2109,145 @@ mod fields {
         now.set(2.2);
         tap_at(&mut app, x, y);
         assert_eq!(app.ime_snapshot().unwrap().selection, (5, 8));
+    }
+
+    /// The app with "Milk and eggs" in the focused title field and its
+    /// clock at 1 s.
+    fn selecting(gestures: crate::app::TextGestures) -> (App, Rc<Cell<f64>>) {
+        let mut app = app(form());
+        app.set_text_gestures(gestures);
+        let now = super::clock(&mut app);
+        let frames = field_frames(&mut app);
+        title().set("Milk and eggs".into());
+        tap(&mut app, frames[0]);
+        app.frame();
+        now.set(1.0);
+        (app, now)
+    }
+
+    /// The window point just right of caret position `pos`, mid-line.
+    fn at(app: &App, pos: usize) -> (f32, f32) {
+        let r = app.ime_caret_at(app.ime_session().unwrap(), pos).unwrap();
+        (r.x + 1.0, r.y + r.height / 2.0)
+    }
+
+    fn selection(app: &App) -> (usize, usize) {
+        app.ime_snapshot().unwrap().selection
+    }
+
+    /// Circles of `radius` in the frame: handle drops or knobs.
+    fn circles(list: &crate::DisplayList, radius: f32) -> usize {
+        list.commands()
+            .iter()
+            .filter(|c| matches!(c, DrawCmd::FillCircle { radius: r, .. } if *r == radius))
+            .count()
+    }
+
+    #[test]
+    fn a_long_press_selects_the_word_and_shows_handles() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        let (x, y) = at(&app, 6);
+        app.pointer_down(x, y);
+        app.frame();
+        let wait = app.wake_in().unwrap();
+        assert!(
+            wait > 0.0 && wait <= 0.5,
+            "wakes for the long press: {wait}"
+        );
+        now.set(1.3);
+        app.frame();
+        assert_eq!(selection(&app), (13, 13), "not yet");
+        now.set(1.5);
+        assert!(app.needs_frame());
+        let list = app.frame();
+        assert_eq!(selection(&app), (5, 8));
+        assert_eq!(circles(&list, 11.0), 2, "a handle at each end");
+        // Over the space after "and", the selection stops at the word's end.
+        let (gap, _) = at(&app, 8);
+        let (gap_end, _) = at(&app, 9);
+        app.pointer_move(gap + (gap_end - gap) * 0.3, y);
+        assert_eq!(selection(&app), (5, 8), "a gap is not a word");
+        // Dragging on grows the selection word by word.
+        let (x2, y2) = at(&app, 10);
+        app.pointer_move(x2, y2);
+        assert_eq!(selection(&app), (5, 13));
+        let (x0, y0) = at(&app, 1);
+        app.pointer_move(x0, y0);
+        assert_eq!(selection(&app), (8, 0));
+        // Lifting is not a tap: the selection stays.
+        app.pointer_up(x0, y0);
+        assert_eq!(selection(&app), (8, 0));
+        // A tap closes it, and the handles go.
+        now.set(3.0);
+        tap_at(&mut app, x, y);
+        assert_eq!(selection(&app), (6, 6));
+        assert_eq!(circles(&app.frame(), 11.0), 0);
+    }
+
+    #[test]
+    fn moving_before_the_long_press_cancels_it() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        let before = selection(&app);
+        let (x, y) = at(&app, 6);
+        app.pointer_down(x, y);
+        now.set(1.1);
+        app.pointer_move(x + 30.0, y);
+        now.set(1.6);
+        app.frame();
+        assert_eq!(selection(&app), before);
+    }
+
+    #[test]
+    fn dragging_a_handle_moves_that_end() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        let (x, y) = at(&app, 6);
+        tap_at(&mut app, x, y);
+        now.set(1.1);
+        tap_at(&mut app, x, y);
+        assert_eq!(selection(&app), (5, 8));
+        let list = app.frame();
+        assert_eq!(circles(&list, 11.0), 2);
+        // Grab the end handle: below the text, right of the end.
+        let (ex, ey) = at(&app, 8);
+        let h = {
+            let s = app.ime_session().unwrap();
+            app.ime_caret_at(s, 8).unwrap().height
+        };
+        let grab = (ex + 11.0, ey + h / 2.0 + 11.0);
+        app.pointer_down(grab.0, grab.1);
+        let (tx, _) = at(&app, 11);
+        app.pointer_move(grab.0 + (tx - ex), grab.1);
+        assert_eq!(selection(&app), (5, 11));
+        // Dragging it onto the other end does not close the selection.
+        let (sx, _) = at(&app, 5);
+        app.pointer_move(grab.0 + (sx - ex), grab.1);
+        assert_eq!(selection(&app), (5, 11));
+        app.pointer_up(grab.0, grab.1);
+        assert_eq!(selection(&app), (5, 11));
+    }
+
+    #[test]
+    fn on_ios_a_long_press_moves_the_caret() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Ios);
+        let (x, y) = at(&app, 6);
+        app.pointer_down(x, y);
+        now.set(1.5);
+        let list = app.frame();
+        // Exactly under the finger, not at the word's edge.
+        assert_eq!(selection(&app), (6, 6));
+        assert_eq!(circles(&list, 5.0), 0);
+        let (x2, y2) = at(&app, 10);
+        app.pointer_move(x2, y2);
+        assert_eq!(selection(&app), (10, 10));
+        app.pointer_up(x2, y2);
+        assert_eq!(selection(&app), (10, 10));
+        // A double tap selects with bar handles.
+        now.set(3.0);
+        tap_at(&mut app, x, y);
+        now.set(3.1);
+        tap_at(&mut app, x, y);
+        assert_eq!(selection(&app), (5, 8));
+        assert_eq!(circles(&app.frame(), 5.0), 2);
     }
 
     #[test]

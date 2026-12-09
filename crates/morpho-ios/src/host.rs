@@ -91,7 +91,7 @@ pub unsafe fn start<V: View>(window_scene: *mut c_void, root: impl FnOnce() -> V
 
     let renderer = Renderer::new();
     let mut ui = App::new(root(), renderer.text());
-    ui.set_taps_snap_to_words(true);
+    ui.set_text_gestures(morpho_core::app::TextGestures::Ios);
     ui.on_frame_request(request_frame);
     crate::wake::install_wake_hook(request_frame);
     HOST.set(Some(Host {
@@ -150,10 +150,11 @@ pub(crate) fn safe_area(left: f32, top: f32, right: f32, bottom: f32) {
 /// One finger, in points.
 pub(crate) fn touch(phase: i32, x: f32, y: f32) {
     use crate::view::phase;
-    // A tap that lifts may move the selection: the keyboard hears of it
-    // first, while the editor still holds the old one.
-    let up = phase == phase::UP;
-    if up {
+    // A touch may move the selection: when it lifts (a tap), or while it
+    // is down (a long press, a handle drag). The keyboard hears
+    // `selectionWillChange` as the finger goes down, while the editor still
+    // holds the old selection, and `selectionDidChange` once it lifts.
+    if phase == phase::DOWN {
         crate::input::begin_touch();
     }
     with_host(|h| match phase {
@@ -162,7 +163,7 @@ pub(crate) fn touch(phase: i32, x: f32, y: f32) {
         phase::UP => h.ui.pointer_up(x, y),
         _ => h.ui.pointer_cancel(),
     });
-    if up {
+    if phase != phase::DOWN && phase != phase::MOVE {
         flush_ime();
         crate::input::end_touch();
     }

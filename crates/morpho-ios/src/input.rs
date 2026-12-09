@@ -24,7 +24,8 @@ use objc2_ui_kit::{
     NSWritingDirection, UIColor, UIKeyInput, UIKeyboardType, UIReturnKeyType,
     UITextAutocapitalizationType, UITextAutocorrectionType, UITextInput, UITextInputDelegate,
     UITextInputStringTokenizer, UITextInputTokenizer, UITextInputTraits, UITextLayoutDirection,
-    UITextPosition, UITextRange, UITextSelectionRect, UITextSpellCheckingType, UIView,
+    UITextPosition, UITextRange, UITextSelectionRect, UITextSmartInsertDeleteType,
+    UITextSpellCheckingType, UIView,
 };
 
 use crate::host;
@@ -230,6 +231,15 @@ define_class!(
             }
         }
 
+        /// Off: when the caret sits inside a word and the selection moves,
+        /// the keyboard commits the half word before the caret, and smart
+        /// insert then adds a space to keep it apart from the rest of the
+        /// word ("milk" became "m ilk").
+        #[unsafe(method(smartInsertDeleteType))]
+        fn smart_insert_delete_type(&self) -> UITextSmartInsertDeleteType {
+            UITextSmartInsertDeleteType::No
+        }
+
         #[unsafe(method(isSecureTextEntry))]
         fn is_secure_text_entry(&self) -> bool {
             self.ivars().config.secure
@@ -385,9 +395,12 @@ define_class!(
 
         #[unsafe(method_id(characterRangeByExtendingPosition:inDirection:))]
         fn extend(&self, position: &UITextPosition, direction: UITextLayoutDirection) -> Option<Retained<UITextRange>> {
-            let p = offset_of(position);
+            // "To its farthest extent": the keyboard reads the text around
+            // the caret through this. With one character it took the half
+            // word before a caret inside a word for a whole word.
+            let p = offset_of(position).min(self.len16());
             let back = direction == UITextLayoutDirection::Left || direction == UITextLayoutDirection::Up;
-            let (a, b) = if back { (p.saturating_sub(1), p) } else { (p, (p + 1).min(self.len16())) };
+            let (a, b) = if back { (0, p) } else { (p, self.len16()) };
             Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
         }
 
@@ -586,15 +599,15 @@ impl MorphoTextInputView {
     fn notify_selection_change(&self) {
         if let Some(delegate) = self.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
             let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
-            // A touch already sent this view `selectionWillChange`.
-            let sent =
+            // During a touch the keyboard keeps the state it had when the
+            // finger went down; `end_touch` tells it the new one.
+            let touching =
                 WILL_SENT.with_borrow(|v| v.as_ref().is_some_and(|v| std::ptr::eq(&**v, self)));
-            if sent {
-                WILL_SENT.set(None);
-            } else {
-                trace!("-> selectionWillChange");
-                delegate.selectionWillChange(Some(me));
+            if touching {
+                return;
             }
+            trace!("-> selectionWillChange");
+            delegate.selectionWillChange(Some(me));
             self.refresh();
             trace!("-> selectionDidChange");
             delegate.selectionDidChange(Some(me));
@@ -628,13 +641,17 @@ thread_local! {
     static WILL_SENT: RefCell<Option<Retained<MorphoTextInputView>>> = const { RefCell::new(None) };
 }
 
-/// Before a touch that may move the selection reaches the app: tells the
-/// keyboard the selection will change while the editor still holds the old
-/// one. The keyboard commits its word in progress from this callback, and
-/// those edits must land on the old selection, not on the one a tap is
-/// about to set (a double tap had the keyboard write the half word before
-/// the old caret over the new selection). [`end_touch`] completes it.
+/// As a finger goes down, before the app sees it: tells the keyboard the
+/// selection will change while the editor still holds the old one. The
+/// keyboard commits its word in progress from this callback, and those edits
+/// must land on the old selection, not on the one the touch sets (a double
+/// tap had the keyboard write the half word before the old caret over the
+/// new selection; a long press had its space land inside the pressed word).
+/// Selection updates wait until [`end_touch`], as the finger lifts.
 pub(crate) fn begin_touch() {
+    if WILL_SENT.with_borrow(Option::is_some) {
+        return; // a second finger
+    }
     let view = INPUT.with_borrow(|v| v.clone());
     if let Some(view) = view {
         if let Some(delegate) = view.ivars().delegate.borrow().as_ref().and_then(Weak::load) {

@@ -174,14 +174,22 @@ impl App {
 
     /// True when state changed or the window changed since the last frame.
     pub fn needs_frame(&self) -> bool {
-        self.needs_frame.get() || runtime::has_work() || self.blink_due()
+        let now = (self.clock)();
+        self.needs_frame.get()
+            || runtime::has_work()
+            || self.blink_due()
+            || self.long_press_at().is_some_and(|t| now >= t)
     }
 
     /// Seconds until the app needs a frame with no input (the caret's next
-    /// blink), or `None`. When [`needs_frame`](Self::needs_frame) is false
+    /// blink, a finger becoming a long press), or `None`. When [`needs_frame`](Self::needs_frame) is false
     /// after a frame, hosts set a timer for this long and then draw.
     pub fn wake_in(&self) -> Option<f64> {
-        self.ime.next_blink.map(|t| (t - (self.clock)()).max(0.0))
+        let at = match (self.ime.next_blink, self.long_press_at()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        at.map(|t| (t - (self.clock)()).max(0.0))
     }
 
     /// Recomposes what changed, lays out and paints. Logical pixels.
@@ -214,11 +222,13 @@ impl App {
             apply_pending(&mut self.cx);
             self.layout();
         }
+        self.fire_long_press();
         self.step_ripples();
         self.blink_caret();
         let mut list = DisplayList::new();
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);
+        self.paint_handles(&mut list);
         list.snap_to_pixels(self.scale);
         self.sync_ime();
         if self.fling.is_some() || self.pending_press.is_some() || !self.ripples.is_empty() {
@@ -411,6 +421,11 @@ impl App {
         let scrolls = self.cx.tree.scrolls_at(self.root, x, y);
         // A second finger or a missed up: the old press is over.
         self.release_press(false);
+        if self.touch_field(x, y) {
+            // A selection handle: nothing under it is pressed.
+            self.pressed = None;
+            self.ime.pressed = None;
+        }
         if let Some(node) = self.pressed {
             self.press(node, x, y, !scrolls.is_empty());
         }
@@ -427,6 +442,9 @@ impl App {
     /// innermost scroll along the movement's main direction that can move,
     /// and the pending tap is cancelled.
     pub fn pointer_move(&mut self, x: f32, y: f32) {
+        if self.drag_field(x, y) {
+            return;
+        }
         let now = (self.clock)();
         let Some(p) = &mut self.pointer else {
             return;
@@ -481,6 +499,14 @@ impl App {
     /// The pointer was released. A tap fires when it is released over the
     /// same control it went down on and did not drag; a fast drag flings.
     pub fn pointer_up(&mut self, x: f32, y: f32) {
+        if self.release_field() {
+            // A long press or handle drag ended: not a tap.
+            self.pointer = None;
+            self.pressed = None;
+            self.ime.pressed = None;
+            self.release_press(false);
+            return;
+        }
         let mut dragged = false;
         if let Some(p) = self.pointer.take() {
             if let Some((node, _)) = p.drag {
@@ -512,6 +538,7 @@ impl App {
     /// The system took the pointer (a gesture elsewhere). A drag stops where
     /// it is.
     pub fn pointer_cancel(&mut self) {
+        self.ime.touch = None;
         self.pressed = None;
         self.ime.pressed = None;
         self.pointer = None;
@@ -618,5 +645,8 @@ impl Drop for App {
 }
 
 mod ime;
+mod select;
+
+pub use select::TextGestures;
 #[cfg(test)]
 mod tests;
