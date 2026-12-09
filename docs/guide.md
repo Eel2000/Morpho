@@ -40,7 +40,7 @@ The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hos
 | Hosts | Android (thin Kotlin host, phone-tested), iOS (Rust host, simulator-tested). The desktop window is a development preview; V1 is mobile only |
 | Tooling | `cargo xtask android run` with hot-swap of the Rust library, `cargo xtask ios run` |
 
-Text fields are new (milestone M2): typing, composition (CJK), autocorrect, the keyboard's action key, a blinking caret, double tap, long press, selection handles and the edit menu (Cut, Copy, Paste, Select all) work.
+Text fields are new (milestone M2): typing, composition (CJK), autocorrect, the keyboard's action key, a blinking caret, double tap, long press, selection handles, the edit menu (Cut, Copy, Paste, Select all), arrow keys across wrapped lines and hardware-keyboard shortcuts (copy, paste, undo, redo) work.
 
 ---
 

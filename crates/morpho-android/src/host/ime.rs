@@ -9,8 +9,8 @@ use jni_sys::{
     JNI_OK, JNI_TRUE, JNI_VERSION_1_6,
 };
 use morpho_core::edit::{
-    Capitalization, Command, Direction, ImeRequest, InputConfig, Keyboard, MoveUnit, Selection,
-    Submit, Utf16Idx,
+    Capitalization, Command, Direction, EditAction, ImeRequest, InputConfig, Keyboard, MoveUnit,
+    Selection, Submit, Utf16Idx,
 };
 
 use super::{with_host, HOST};
@@ -51,6 +51,12 @@ const KEYCODE_FORWARD_DEL: i32 = 112;
 const KEYCODE_MOVE_HOME: i32 = 122;
 const KEYCODE_MOVE_END: i32 = 123;
 const KEYCODE_NUMPAD_ENTER: i32 = 160;
+const KEYCODE_A: i32 = 29;
+const KEYCODE_C: i32 = 31;
+const KEYCODE_V: i32 = 50;
+const KEYCODE_X: i32 = 52;
+const KEYCODE_Y: i32 = 53;
+const KEYCODE_Z: i32 = 54;
 const META_SHIFT_ON: i32 = 0x1;
 const META_CTRL_ON: i32 = 0x1000;
 
@@ -450,6 +456,19 @@ pub unsafe fn ime_edit(
                 done = ui.ime_paste(session, text);
                 return;
             }
+            // Ctrl+C, Ctrl+X, Ctrl+V: the clipboard goes through the host.
+            KEY if b & META_CTRL_ON != 0 => {
+                let action = match a {
+                    KEYCODE_C => Some(EditAction::Copy),
+                    KEYCODE_X => Some(EditAction::Cut),
+                    KEYCODE_V => Some(EditAction::Paste),
+                    _ => None,
+                };
+                if let Some(action) = action {
+                    done = ui.edit_action(session, action);
+                    return;
+                }
+            }
             _ => {}
         }
         let Some(command) = ui
@@ -534,10 +553,18 @@ fn command(
                 KEYCODE_ENTER | KEYCODE_NUMPAD_ENTER => Command::InsertNewline,
                 KEYCODE_DPAD_LEFT => mv(unit, Direction::Backward),
                 KEYCODE_DPAD_RIGHT => mv(unit, Direction::Forward),
-                KEYCODE_DPAD_UP => mv(MoveUnit::Paragraph, Direction::Backward),
-                KEYCODE_DPAD_DOWN => mv(MoveUnit::Paragraph, Direction::Forward),
+                KEYCODE_DPAD_UP if word => mv(MoveUnit::Paragraph, Direction::Backward),
+                KEYCODE_DPAD_DOWN if word => mv(MoveUnit::Paragraph, Direction::Forward),
+                KEYCODE_DPAD_UP => mv(MoveUnit::Row, Direction::Backward),
+                KEYCODE_DPAD_DOWN => mv(MoveUnit::Row, Direction::Forward),
+                KEYCODE_MOVE_HOME if word => mv(MoveUnit::Document, Direction::Backward),
+                KEYCODE_MOVE_END if word => mv(MoveUnit::Document, Direction::Forward),
                 KEYCODE_MOVE_HOME => mv(MoveUnit::Line, Direction::Backward),
                 KEYCODE_MOVE_END => mv(MoveUnit::Line, Direction::Forward),
+                KEYCODE_A if word => Command::SelectAll,
+                KEYCODE_Z if word && extend => Command::Redo,
+                KEYCODE_Z if word => Command::Undo,
+                KEYCODE_Y if word => Command::Redo,
                 _ => return None,
             }
         }

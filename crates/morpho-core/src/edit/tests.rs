@@ -943,3 +943,39 @@ fn replacing_a_word_with_itself_keeps_the_caret_inside_it() {
     assert_eq!(e.text(), "buy milk");
     assert_eq!(e.selection(), Selection::caret(CharIdx(6)));
 }
+
+#[test]
+fn rows_without_a_layout_keep_the_column_of_the_hard_line() {
+    let mut e = multiline("abcdef\nab\nabcdef");
+    e.apply(
+        Command::SetSelection(Selection::caret(CharIdx(5))),
+        ChangeOrigin::Gesture,
+    );
+    let row = |e: &mut Editor, direction| {
+        e.apply(
+            Command::Move {
+                unit: MoveUnit::Row,
+                direction,
+                extend: false,
+            },
+            ChangeOrigin::Keyboard,
+        );
+        e.selection().focus.0
+    };
+    assert_eq!(row(&mut e, Direction::Forward), 9);
+    assert_eq!(row(&mut e, Direction::Forward), 12);
+    assert_eq!(row(&mut e, Direction::Forward), 16);
+    assert_eq!(row(&mut e, Direction::Backward), 9);
+    assert_eq!(row(&mut e, Direction::Backward), 2);
+    assert_eq!(row(&mut e, Direction::Backward), 0);
+}
+
+#[test]
+fn undo_from_the_keyboard_restarts_it() {
+    let mut e = editor("");
+    e.apply(Command::commit("hi"), ChangeOrigin::Keyboard);
+    e.take_update();
+    e.apply(Command::Undo, ChangeOrigin::Keyboard);
+    assert_eq!(e.text(), "");
+    assert!(e.take_update().unwrap().needs_restart());
+}
