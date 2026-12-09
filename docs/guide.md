@@ -2,6 +2,8 @@
 
 This guide describes Morpho as it is built today. It has two parts. **Learning Morpho** is a step-by-step tutorial that builds a small app, from a first line of text to async work and custom layouts. **Reference** and **How it works** then cover each feature in detail, along with what happens inside the framework.
 
+New to Morpho? [Getting started](getting-started.md) installs the tools and runs an app on your phone first.
+
 The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hosts.md](hosts.md)) describe where Morpho is going. This guide sticks to what you can run now. [progress.md](progress.md) tracks the build pull request by pull request.
 
 **Contents**
