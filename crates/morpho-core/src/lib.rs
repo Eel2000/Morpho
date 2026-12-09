@@ -15,6 +15,7 @@ pub mod env;
 mod frame;
 mod geometry;
 pub mod image;
+pub mod layer;
 pub mod layout;
 pub mod runtime;
 pub mod text;

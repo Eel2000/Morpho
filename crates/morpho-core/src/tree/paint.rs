@@ -114,7 +114,7 @@ impl Tree {
         let (ox, oy) = self.child_origin(id);
         let (cx, cy) = (x + ox, y + oy);
         for &child in &node.children {
-            let (px, py) = self.node(child).layout.position;
+            let (px, py) = self.placed(child);
             self.paint_node(child, cx + px, cy + py, clip, list);
         }
         if scrolls {
@@ -205,7 +205,7 @@ impl Tree {
         // Scrolled-away content cannot be hit outside the viewport.
         let inside = !matches!(node.kind, Kind::Scroll { .. }) || frame.contains(x, y);
         for &child in node.children.iter().rev().filter(|_| inside) {
-            let (px, py) = self.node(child).layout.position;
+            let (px, py) = self.placed(child);
             if let Some(hit) = self.hit_node(child, cx + px, cy + py, x, y, accept) {
                 return Some(hit);
             }
@@ -236,7 +236,7 @@ impl Tree {
         let (ox, oy) = self.child_origin(id);
         // The topmost child under the point, as for taps.
         for &child in node.children.iter().rev() {
-            let (px, py) = self.node(child).layout.position;
+            let (px, py) = self.placed(child);
             let c = self.node(child);
             let child_frame = Rect::new(
                 nx + ox + px,

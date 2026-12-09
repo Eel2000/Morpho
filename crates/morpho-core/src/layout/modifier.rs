@@ -66,7 +66,9 @@ pub struct Alignment {
 
 impl Alignment {
     pub const TOP_START: Self = Self::new(Align::Start, Align::Start);
+    pub const TOP_CENTER: Self = Self::new(Align::Center, Align::Start);
     pub const CENTER: Self = Self::new(Align::Center, Align::Center);
+    pub const BOTTOM_CENTER: Self = Self::new(Align::Center, Align::End);
     pub const BOTTOM_END: Self = Self::new(Align::End, Align::End);
 
     pub const fn new(x: Align, y: Align) -> Self {

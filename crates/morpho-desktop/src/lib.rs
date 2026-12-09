@@ -23,6 +23,7 @@ use winit::{
     dpi::LogicalSize,
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
+    keyboard::{Key, NamedKey},
     window::{Window, WindowId},
 };
 
@@ -168,6 +169,16 @@ impl ApplicationHandler<Wake> for Host {
                     ElementState::Released => self.ui.pointer_up(x, y),
                 }
                 self.request_redraw_if_needed();
+            }
+            // Escape stands in for Android's back: it closes the edit menu
+            // or the top layer that closes on back.
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && event.logical_key == Key::Named(NamedKey::Escape) =>
+            {
+                if self.ui.back() {
+                    self.request_redraw_if_needed();
+                }
             }
             WindowEvent::CursorLeft { .. } => self.ui.pointer_cancel(),
             WindowEvent::RedrawRequested => self.redraw(),

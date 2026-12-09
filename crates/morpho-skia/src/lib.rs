@@ -396,8 +396,25 @@ impl Renderer {
                         canvas.clip_rect(sk_rect(*rect), None, Some(true));
                     }
                 }
-                DrawCmd::PopClip => {
+                DrawCmd::PopClip | DrawCmd::PopLayer => {
                     canvas.restore();
+                }
+                DrawCmd::PushLayer {
+                    opacity,
+                    scale,
+                    pivot,
+                } => {
+                    let opacity = opacity.clamp(0.0, 1.0);
+                    if opacity < 1.0 {
+                        canvas.save_layer_alpha_f(None, opacity);
+                    } else {
+                        canvas.save();
+                    }
+                    if *scale != 1.0 {
+                        canvas.translate(*pivot);
+                        canvas.scale((*scale, *scale));
+                        canvas.translate((-pivot.0, -pivot.1));
+                    }
                 }
                 DrawCmd::Magnifier {
                     source,
@@ -533,6 +550,45 @@ mod tests {
             "off-window part"
         );
         assert_eq!(pixel(&buf, 50, 35, 10), [0, 0, 255, 255], "the red, 2x");
+    }
+
+    #[test]
+    fn a_layer_group_is_scaled_round_its_pivot_and_faded() {
+        // A red square over the whole 40x40 window, drawn at half size round
+        // the centre and half opacity over white; then a later blue pixel,
+        // outside the group, at full strength.
+        let mut list = DisplayList::new();
+        list.push(DrawCmd::Clear(Color::WHITE))
+            .push(DrawCmd::PushLayer {
+                opacity: 0.5,
+                scale: 0.5,
+                pivot: (20.0, 20.0),
+            })
+            .push(DrawCmd::FillRect {
+                rect: Rect::new(0.0, 0.0, 40.0, 40.0),
+                color: Color::rgb(255, 0, 0),
+            })
+            .push(DrawCmd::PopLayer)
+            .push(DrawCmd::FillRect {
+                rect: Rect::new(0.0, 0.0, 1.0, 1.0),
+                color: Color::rgb(0, 0, 255),
+            });
+        let buf = Renderer::new()
+            .render_bgra(&list, 40, 40, 1.0)
+            .expect("render");
+        let [b, g, r, _] = pixel(&buf, 40, 20, 20);
+        assert_eq!((b, r), (g, 255), "pink in the middle: {b} {g} {r}");
+        assert!((120..=135).contains(&g), "half opacity: {g}");
+        assert_eq!(
+            pixel(&buf, 40, 5, 5),
+            [255, 255, 255, 255],
+            "outside the scaled square"
+        );
+        assert_eq!(
+            pixel(&buf, 40, 0, 0),
+            [255, 0, 0, 255],
+            "after the group, unaffected"
+        );
     }
 
     #[test]
