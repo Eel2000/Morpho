@@ -190,6 +190,7 @@ Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 | [docs/hosts.md](docs/hosts.md) | Android, iOS and desktop hosts: startup, surfaces, lifecycle, insets |
 | [docs/text-ime.md](docs/text-ime.md) | Text editing, keyboards and IME on Android and iOS |
 | [docs/controls.md](docs/controls.md) | The V1 control catalogue with Material and Cupertino looks |
+| [docs/app-basics.md](docs/app-basics.md) | M3 design, under review: navigation, sheets and dialogs, back, `list`, services, SQLite and HTTP |
 | [docs/preview.md](docs/preview.md) | Live previews docked in VS Code |
 
 ## Contributing
