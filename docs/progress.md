@@ -12,7 +12,7 @@ Feature PRs now target `staging`, which goes to `main` later.
 
 Into `staging`: #23 mobile dev loop, #24 phone-check notes, #25 todo sample, #26 `.clickable` with the press ripple, #27 nested relayout boundaries, #28 lifetimes (squash-merged).
 
-Then #30 the text editor model (M2a) and #31 text fields with both keyboard bridges and the todo form (M2b to M2d), squash-merged into `staging`. Open: #32, #33 caret blink and double tap (M2e part 1), #34 selection handles (M2e part 2), #35 the edit menu (M2e part 3), #36 keyboard navigation and shortcuts (M2e part 4), and a fix for drags that closed the keyboard, each stacked on the one before.
+Then #30 the text editor model (M2a), #31 text fields with both keyboard bridges and the todo form (M2b to M2d), #32 the iOS bridge's first Mac build, #33 caret blink and double tap (M2e part 1), #34 selection handles (M2e part 2), #35 the edit menu (M2e part 3), #36 keyboard navigation and shortcuts (M2e part 4) and #37 drags that no longer close the keyboard, squash-merged into `staging` in that order (each stacked branch had `staging` merged into it first, keeping the branch's content). Nothing is open; `staging` is ahead of `main` by #23 to #28 and #30 to #37.
 
 v1 is mobile only (Android and iOS); the desktop window stays a development preview.
 

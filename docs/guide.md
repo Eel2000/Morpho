@@ -35,7 +35,7 @@ The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hos
 | State | `state`, `remember`, `derived`, `rx!`, `key(id, \|\| ..)`, owners that free state with its component |
 | Components | `#[component] fn` with parameter skipping, generic components, `component(\|\| ..)` inline scopes |
 | Async | `spawn`, `.task(..)`, `.task_id(..)`, `compute`, `sleep`, `StateSender` from any thread |
-| Input | Taps (with an Android-style ripple on buttons and `.clickable` views), drags, flings and the mouse wheel on scroll containers; typing with the platform keyboard in text fields (Android checked on a phone; iOS written, not yet run) |
+| Input | Taps (with an Android-style ripple on buttons and `.clickable` views), drags, flings and the mouse wheel on scroll containers; typing with the platform keyboard in text fields, with selection, the edit menu and hardware-keyboard shortcuts (checked on Android phones and the iOS simulator) |
 | Rendering | Skia on the CPU, logical pixels snapped to device pixels |
 | Hosts | Android (thin Kotlin host, phone-tested), iOS (Rust host, simulator-tested). The desktop window is a development preview; V1 is mobile only |
 | Tooling | `cargo xtask android run` with hot-swap of the Rust library, `cargo xtask ios run` |
