@@ -313,6 +313,10 @@ struct Node {
     /// can be (content length minus viewport length, from the last layout).
     scroll: f32,
     max_scroll: f32,
+    /// Moves the node and its subtree from where layout placed it, for
+    /// painting and hit testing; layout ignores it. Presented layers slide
+    /// with it.
+    translation: (f32, f32),
     /// This node's own size could change.
     dirty: bool,
     /// A descendant is dirty, so the measure body must run again.
@@ -389,6 +393,7 @@ impl Tree {
             content: None,
             scroll: 0.0,
             max_scroll: 0.0,
+            translation: (0.0, 0.0),
             dirty: true,
             child_dirty: false,
             measured_pass: 0,
@@ -734,13 +739,30 @@ impl Tree {
         let mut cur = id;
         while let Some(parent) = self.node(cur).parent {
             let (ox, oy) = self.child_origin(parent);
-            let pos = self.node(cur).layout.position;
+            let pos = self.placed(cur);
             x += pos.0 + ox;
             y += pos.1 + oy;
             cur = parent;
         }
         let size = self.node(id).layout.size;
         Rect::new(x, y, size.width, size.height)
+    }
+
+    /// Moves a node and its subtree by (x, y) logical pixels from where
+    /// layout put it, without a relayout. Frames, painting and hit testing
+    /// follow; constraints and sizes do not change.
+    pub fn set_translation(&mut self, id: NodeId, translation: (f32, f32)) {
+        self.node_mut(id).translation = translation;
+    }
+
+    /// Where a node sits inside its parent's content origin: its layout
+    /// position plus its translation.
+    pub(crate) fn placed(&self, id: NodeId) -> (f32, f32) {
+        let n = self.node(id);
+        (
+            n.layout.position.0 + n.translation.0,
+            n.layout.position.1 + n.translation.1,
+        )
     }
 
     /// Measured outer size from the last layout.

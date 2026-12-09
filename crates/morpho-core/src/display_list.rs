@@ -49,6 +49,15 @@ pub enum DrawCmd {
         radius: f32,
     },
     PopClip,
+    /// Commands up to the matching [`DrawCmd::PopLayer`] are drawn as one
+    /// group, scaled by `scale` around `pivot` and then blended at
+    /// `opacity` (0 to 1): a presented layer during its transition.
+    PushLayer {
+        opacity: f32,
+        scale: f32,
+        pivot: (f32, f32),
+    },
+    PopLayer,
     /// The text magnifier: a copy of what is already drawn inside `source`,
     /// scaled up to fill `dest`, clipped to `dest` with corners rounded by
     /// `radius`, over a soft shadow. Backends copy before drawing anything
@@ -107,6 +116,8 @@ impl DisplayList {
                 }
                 // A ripple is round and moving: nothing to line up.
                 DrawCmd::Clear(_) | DrawCmd::FillCircle { .. } | DrawCmd::PopClip => {}
+                // A moving group: its contents are snapped already.
+                DrawCmd::PushLayer { .. } | DrawCmd::PopLayer => {}
             }
         }
     }

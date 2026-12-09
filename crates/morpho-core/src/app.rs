@@ -5,6 +5,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use crate::layer::{Curve, LayerId};
 use crate::layout::{Alignment, Constraints, Insets, Modifier};
 use crate::text::TextSystem;
 use crate::tree::{Axis, Ink, Kind, NodeId};
@@ -75,9 +76,12 @@ type Teardown = Box<dyn FnOnce(&mut Cx)>;
 
 pub struct App {
     cx: Cx,
+    /// The window: a `zstack` holding `base`, then each presented layer's
+    /// container, bottom to top.
+    root: NodeId,
     /// A fixed container holding the root view, so the root view may replace
     /// its own node without the app noticing.
-    root: NodeId,
+    base: NodeId,
     /// Tears the root view down; taken when the app is dropped.
     teardown: Option<Teardown>,
     size: Size,
@@ -96,6 +100,8 @@ pub struct App {
     clock: Box<dyn Fn() -> f64>,
     /// Focus and the keyboard.
     ime: ime::Ime,
+    /// A press on a modal layer's scrim, which dismisses it on release.
+    scrim_press: Option<LayerId>,
 }
 
 impl App {
@@ -107,15 +113,20 @@ impl App {
         runtime::set_frame_requester(move || flag.set(true));
 
         let mut cx = Cx::new(text);
+        let window = cx.tree.insert(Kind::ZStack {
+            alignment: Alignment::TOP_START,
+        });
         let container = cx.tree.insert(Kind::ZStack {
             alignment: Alignment::TOP_START,
         });
+        cx.tree.append_child(window, container);
         let (view_node, state) = root.build(&mut cx);
         cx.tree.append_child(container, view_node);
         apply_pending(&mut cx);
         Self {
             cx,
-            root: container,
+            root: window,
+            base: container,
             teardown: Some(Box::new(move |cx| root.teardown(state, cx))),
             size: Size::default(),
             scale: 1.0,
@@ -132,6 +143,7 @@ impl App {
                 Box::new(move || start.elapsed().as_secs_f64())
             },
             ime: ime::Ime::default(),
+            scrim_press: None,
         }
     }
 
@@ -209,6 +221,10 @@ impl App {
                 break;
             }
         }
+        // Layers that finished leaving go; new ones start moving.
+        self.step_layers();
+        apply_pending(&mut self.cx);
+        self.sync_layers();
         self.place_in_safe_area();
         // Before layout, so lazy stacks build what the fling uncovers.
         self.step_fling();
@@ -224,18 +240,23 @@ impl App {
             apply_pending(&mut self.cx);
             self.layout();
         }
+        self.place_layers();
         self.fire_long_press();
         self.step_ripples();
         self.blink_caret();
         let mut list = DisplayList::new();
         list.push(DrawCmd::Clear(self.background));
-        self.cx.tree.paint(self.root, &mut list);
+        self.paint_layers(&mut list);
         self.paint_magnifier(&mut list);
         self.paint_handles(&mut list);
         self.paint_menu(&mut list);
         list.snap_to_pixels(self.scale);
         self.sync_ime();
-        if self.fling.is_some() || self.pending_press.is_some() || !self.ripples.is_empty() {
+        if self.fling.is_some()
+            || self.pending_press.is_some()
+            || !self.ripples.is_empty()
+            || self.layers_moving()
+        {
             runtime::request_frame();
         }
         list
@@ -384,25 +405,20 @@ impl App {
 
     /// Pads the root container by the safe area, unless the root view opts out.
     fn place_in_safe_area(&mut self) {
-        let tree = &mut self.cx.tree;
-        let ignores = tree.children(self.root).first().is_some_and(|&view| {
+        let tree = &self.cx.tree;
+        let ignores = tree.children(self.base).first().is_some_and(|&view| {
             tree.modifiers(view)
                 .iter()
                 .any(|m| matches!(m, Modifier::IgnoresSafeArea))
         });
         let insets = self.root_insets(ignores);
-        let padding = if insets == Insets::default() {
-            Vec::new()
-        } else {
-            vec![Modifier::Padding(insets)]
-        };
-        self.cx.tree.set_modifiers(self.root, padding);
+        self.fill_window(self.base, insets);
     }
 
     fn tappable_at(&self, x: f32, y: f32) -> Option<NodeId> {
         let tree = &self.cx.tree;
         // Padding written after `.clickable(..)` is outside it.
-        tree.hit_test(self.root, x, y, |id| {
+        self.hit(x, y, |id| {
             self.cx.tap_handler(id).is_some() && tree.press_area(id).contains(x, y)
         })
     }
@@ -424,6 +440,7 @@ impl App {
         // reopen it.
         self.ime.menu.was_open = self.ime.menu.open;
         self.hide_menu();
+        self.scrim_press = self.scrim_at(x, y);
         let stopped_fling = self.fling.take().is_some();
         self.pressed = if stopped_fling {
             None
@@ -435,7 +452,7 @@ impl App {
         } else {
             self.field_at(x, y)
         };
-        let scrolls = self.cx.tree.scrolls_at(self.root, x, y);
+        let scrolls = self.scrolls_at(x, y);
         // A second finger or a missed up: the old press is over.
         self.release_press(false);
         if self.touch_field(x, y) {
@@ -530,6 +547,13 @@ impl App {
             }
             return;
         }
+        if let Some(id) = self.scrim_press.take() {
+            // A tap on a modal layer's scrim, not a drag across it.
+            let slid = self.pointer.as_ref().is_some_and(|p| p.slid);
+            if !slid && self.scrim_at(x, y) == Some(id) {
+                self.dismiss_layer(id);
+            }
+        }
         if self.release_field() {
             // A long press or handle drag ended: not a tap.
             self.pointer = None;
@@ -579,6 +603,7 @@ impl App {
     /// it is.
     pub fn pointer_cancel(&mut self) {
         self.ime.touch = None;
+        self.scrim_press = None;
         if self.ime.menu.pressed.take().is_some() {
             self.repaint();
         }
@@ -595,7 +620,7 @@ impl App {
         let dx = -(lines.0 * WHEEL_LINE + pixels.0);
         let dy = -(lines.1 * WHEEL_LINE + pixels.1);
         self.fling = None;
-        let scrolls = self.cx.tree.scrolls_at(self.root, x, y);
+        let scrolls = self.scrolls_at(x, y);
         let mut moved = false;
         for (axis, delta) in [(Axis::Vertical, dy), (Axis::Horizontal, dx)] {
             if delta == 0.0 {
@@ -654,22 +679,7 @@ fn fade_out_start(start: f64, released: f64) -> f64 {
 
 /// Material's standard easing, `cubic-bezier(0.4, 0, 0.2, 1)`.
 fn fast_out_slow_in(x: f32) -> f32 {
-    let (x1, y1, x2, y2) = (0.4f32, 0.0f32, 0.2f32, 1.0f32);
-    let bezier = |t: f32, a: f32, b: f32| {
-        let u = 1.0 - t;
-        3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
-    };
-    // Find t where the curve's x is `x` (x(t) only grows), then its y.
-    let (mut lo, mut hi) = (0.0f32, 1.0f32);
-    for _ in 0..24 {
-        let mid = (lo + hi) / 2.0;
-        if bezier(mid, x1, x2) < x {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    bezier((lo + hi) / 2.0, y1, y2)
+    Curve::STANDARD.apply(x)
 }
 
 impl Drop for App {
@@ -688,11 +698,14 @@ impl Drop for App {
 }
 
 mod ime;
+mod layers;
 mod magnifier;
 mod menu;
 mod navigate;
 mod select;
 
 pub use select::TextGestures;
+#[cfg(test)]
+mod layer_tests;
 #[cfg(test)]
 mod tests;

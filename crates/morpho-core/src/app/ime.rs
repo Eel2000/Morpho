@@ -241,9 +241,7 @@ impl App {
 
     pub(super) fn field_at(&self, x: f32, y: f32) -> Option<NodeId> {
         let fields = &self.cx.fields;
-        self.cx
-            .tree
-            .hit_test(self.root, x, y, |id| fields.contains_key(&id))
+        self.hit(x, y, |id| fields.contains_key(&id))
     }
 
     /// A tap on a field: focus it and put the caret under the finger. A
@@ -383,8 +381,8 @@ impl App {
     fn submit(&mut self, field: &Rc<Field>) {
         let submit = field.input_config().submit;
         if submit == Submit::Next {
-            let order = self.fields_in_order();
             let node = field.node.get();
+            let order = self.fields_in_order(self.root_of(node));
             let next = order
                 .iter()
                 .position(|&n| n == node)
@@ -410,10 +408,11 @@ impl App {
         }
     }
 
-    /// Fields in layout order (depth first), for `Submit::Next`.
-    fn fields_in_order(&self) -> Vec<NodeId> {
+    /// Fields in layout order (depth first) under `root` (the root view or
+    /// one layer), for `Submit::Next`.
+    fn fields_in_order(&self, root: NodeId) -> Vec<NodeId> {
         let mut out = Vec::new();
-        let mut stack = vec![self.root];
+        let mut stack = vec![root];
         while let Some(id) = stack.pop() {
             if self.cx.fields.contains_key(&id) {
                 out.push(id);

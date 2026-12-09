@@ -1,6 +1,6 @@
 //! Modifiers on views: `.padding(16).background(Color::WHITE).corner_radius(12)`.
 
-use super::{Clickable, Cx, View};
+use super::{Clickable, Cx, Present, View};
 use crate::layout::{Alignment, Insets, Modifier};
 use crate::tree::{NodeId, SegmentId};
 use crate::Color;
@@ -55,6 +55,22 @@ macro_rules! modifier_methods {
             /// press ripple over it. See [`Clickable`].
             fn clickable(self, on_tap: impl FnMut() + 'static) -> Clickable<Self> {
                 Clickable::new(self, on_tap)
+            }
+            /// Shows `content` on a layer above the whole app while it is
+            /// `Some`, styled and moved by `style`. `on_dismiss` runs when
+            /// the user dismisses it (a tap on the scrim, back), if the
+            /// style allows that; it should make `content` `None`. See
+            /// [`Present`].
+            ///
+            /// The building block of sheets, dialogs and navigation; apps
+            /// normally use those.
+            fn present<W: View>(
+                self,
+                content: Option<W>,
+                style: crate::layer::LayerStyle,
+                on_dismiss: impl Fn() + 'static,
+            ) -> Present<Self, W> {
+                Present::new(self, content, style, on_dismiss)
             }
             $(
                 $(#[$doc])*

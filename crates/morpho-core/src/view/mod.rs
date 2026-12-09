@@ -15,6 +15,7 @@ mod lazy;
 mod leaf;
 mod modified;
 mod option;
+mod present;
 mod reactive;
 mod scroll;
 mod seq;
@@ -39,6 +40,7 @@ pub use leaf::{button, image, spacer, text, Button, Image, Spacer, Text};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
 pub use option::OptionState;
+pub use present::{Present, PresentState};
 pub use reactive::{IntoReactive, Reactive};
 pub use scroll::{scroll, Scroll};
 pub use seq::ViewSeq;
@@ -69,6 +71,9 @@ pub struct Cx {
     pub(crate) lazies: Vec<std::rc::Weak<dyn LazyHost>>,
     /// Editable fields by node, for focus and the keyboard.
     pub(crate) fields: HashMap<NodeId, Rc<Field>>,
+    /// Presented layers, bottom to top (`crate::layer`).
+    pub(crate) layers: Vec<crate::layer::LayerEntry>,
+    pub(crate) next_layer: u64,
 }
 
 impl Cx {
@@ -80,6 +85,8 @@ impl Cx {
             segment_taps: HashMap::new(),
             lazies: Vec::new(),
             fields: HashMap::new(),
+            layers: Vec::new(),
+            next_layer: 0,
         }
     }
 

@@ -49,13 +49,21 @@ A **layer** is a subtree drawn above the app's root: a pushed screen during its 
 
 Layers are created by views, not by `App` directly: `view.sheet(show, content)` builds nothing while `show` is false, and registers a layer when it turns true. Tearing down the view that owns a layer removes the layer.
 
+**Built (M3a part 1):** `view.present(content: Option<W>, style, on_dismiss)` is the building block sheets, dialogs and navigation will use; apps are not meant to call it directly. How it came out:
+- The window is a `zstack`: the root view's container, then one container per layer, each filling the window inside the safe area (`LayerStyle::ignores_safe_area` opts out). Input goes to the layers top first and stops at the first modal one.
+- A `LayerStyle` sets the alignment, whether the layer is modal, its scrim colour, whether a tap on the scrim or back dismisses it, and its hidden `Appearance` and enter and exit `Timing`s.
+- When the content turns `None`, it is **torn down at once** (state freed, tasks cancelled). Its nodes stay on screen, inert, while the exit transition plays; a leaving layer neither takes nor blocks input. Showing it again meanwhile builds a fresh layer.
+- Keyboard avoidance pads every layer like the root view for now, rather than only the top one that holds the focused field. `Submit::Next` stays within the focused field's layer.
+
 ### 2.2 Transitions
 
 M3 needs timed movement: a screen sliding in, a sheet rising, a scrim fading, a dialog growing in.
 
 - An internal `Transition { from, to, start, duration, curve }` read against `App`'s clock, with the platform curves (Material's emphasized decelerate, iOS's spring-like ease out). While any transition runs, `App` asks for frames; when none runs, it sleeps.
 - A transition moves a layer as a whole: an offset, a scale and an opacity applied when the layer is painted. This needs two new display-list commands, `PushLayer { offset, scale, opacity }` / `PopLayer` (a Skia `save_layer` with alpha). Nothing is laid out again during a transition.
+  - **Built:** the offset is a node translation (`Tree::set_translation`), so frames and hit tests follow the sliding layer, and it can be a fraction of the content's size (a sheet one content height down) plus logical pixels. Scale and opacity are drawing only: `PushLayer { opacity, scale, pivot }` around the content's centre. The scrim fades with the transition's progress.
 - **Interruptible:** a gesture (the iOS back swipe, dragging a sheet) can take a transition over at its current value, and release it towards either end with the finger's velocity.
+  - **Built:** hiding a layer during its enter transition turns it around from where it is, over the part of the exit time left. Driving a transition from a finger comes with the first gesture that needs it (the edge swipe or a sheet drag).
 - Not a public animation API. `.animation(..)` and friends are M4.
 
 ### 2.3 Back requests
@@ -66,6 +74,8 @@ A small core API that both the Android back button (§5) and the iOS back swipe 
 - `App::back()`: closes the topmost thing, in this order: an open edit menu or picker menu, a dialog, a sheet, the top pushed screen.
 
 **Not** on the list: a focused field with the keyboard open. hosts.md §7 had it there. But on Android the system closes the keyboard itself before the app ever sees back, so Morpho would only see a blur with no keyboard to close.
+
+**Built:** `wants_back()` and `back()` cover the edit menu and layers whose style dismisses on back; a modal layer that does not puts the layers under it out of reach. The desktop preview calls `back()` on Escape. The Android host does not call them yet (§5).
 
 ## 3. `navigation_stack`
 
