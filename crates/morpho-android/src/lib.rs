@@ -231,10 +231,11 @@ mod host {
         thread_local! {
             pub(super) static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
             pub(super) static FRAME_POSTED: Cell<bool> = const { Cell::new(false) };
+            pub(super) static WAKE_POSTED: Cell<bool> = const { Cell::new(false) };
             pub(super) static HAS_WINDOW: Cell<bool> = const { Cell::new(false) };
         }
     }
-    use tls::{FRAME_POSTED, HAS_WINDOW, HOST};
+    use tls::{FRAME_POSTED, HAS_WINDOW, HOST, WAKE_POSTED};
 
     fn with_host(f: impl FnOnce(&mut Host)) {
         HOST.with_borrow_mut(|host| {
@@ -266,13 +267,46 @@ mod host {
 
     unsafe extern "C" fn on_frame(_frame_time_nanos: std::ffi::c_long, _data: *mut c_void) {
         FRAME_POSTED.set(false);
+        let mut wake = None;
         with_host(|host| {
             if host.dirty || host.ui.needs_frame() {
                 draw(host);
             }
+            if !host.ui.needs_frame() {
+                wake = host.ui.wake_in();
+            }
         });
+        if let Some(seconds) = wake {
+            wake_after(seconds);
+        }
         // Outside the borrow: Kotlin may call straight back into Rust.
         ime::flush_requests();
+    }
+
+    /// The app wants a frame later with no input (the caret's blink): ask
+    /// for one then. One wake at a time; a later frame sets the next.
+    fn wake_after(seconds: f64) {
+        if WAKE_POSTED.get() || !HAS_WINDOW.get() {
+            return;
+        }
+        WAKE_POSTED.set(true);
+        let millis = (seconds.max(0.0) * 1000.0).ceil() as std::ffi::c_long;
+        // SAFETY: as in `request_frame`.
+        unsafe {
+            let choreographer = ndk_sys::AChoreographer_getInstance();
+            #[allow(deprecated)] // the 64-bit variant needs API 29; ours is 26
+            ndk_sys::AChoreographer_postFrameCallbackDelayed(
+                choreographer,
+                Some(on_blink_wake),
+                std::ptr::null_mut(),
+                millis,
+            );
+        }
+    }
+
+    unsafe extern "C" fn on_blink_wake(_frame_time_nanos: std::ffi::c_long, _data: *mut c_void) {
+        WAKE_POSTED.set(false);
+        request_frame();
     }
 
     fn draw(host: &mut Host) {

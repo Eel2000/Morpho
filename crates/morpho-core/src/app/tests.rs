@@ -2043,6 +2043,113 @@ mod fields {
         assert_eq!(app.ime_snapshot().unwrap().selection, (0, 4));
     }
 
+    /// Taps once at (x, y), logical pixels.
+    fn tap_at(app: &mut App, x: f32, y: f32) {
+        app.pointer_down(x, y);
+        app.pointer_up(x, y);
+    }
+
+    fn caret_drawn(list: &crate::DisplayList) -> bool {
+        // The caret is the only 2-wide fill in the form.
+        list.commands()
+            .iter()
+            .any(|c| matches!(c, DrawCmd::FillRect { rect, .. } if rect.width == 2.0))
+    }
+
+    #[test]
+    fn a_double_tap_selects_the_word_under_it() {
+        let mut app = app(form());
+        let now = super::clock(&mut app);
+        let frames = field_frames(&mut app);
+        title().set("Milk and eggs".into());
+        tap(&mut app, frames[0]);
+        let s = session(&mut app);
+        app.frame();
+        // Inside "and" (chars 5..8).
+        let r = app.ime_caret_at(s, 6).unwrap();
+        let (x, y) = (r.x + 2.0, r.y + r.height / 2.0);
+        now.set(1.0);
+        tap_at(&mut app, x, y);
+        assert_eq!(app.ime_snapshot().unwrap().selection, (6, 6));
+        now.set(1.2);
+        tap_at(&mut app, x, y);
+        assert_eq!(app.ime_snapshot().unwrap().selection, (5, 8));
+        // Too slow for a double tap: the caret moves.
+        now.set(2.0);
+        tap_at(&mut app, x, y);
+        now.set(2.5);
+        tap_at(&mut app, x, y);
+        assert_eq!(app.ime_snapshot().unwrap().selection, (6, 6));
+    }
+
+    #[test]
+    fn ios_taps_put_the_caret_at_a_word_edge() {
+        let mut app = app(form());
+        app.set_taps_snap_to_words(true);
+        let now = super::clock(&mut app);
+        let frames = field_frames(&mut app);
+        title().set("Milk and eggs".into());
+        tap(&mut app, frames[0]);
+        let s = session(&mut app);
+        app.frame();
+        let at = |app: &App, pos: usize| {
+            let r = app.ime_caret_at(s, pos).unwrap();
+            (r.x + 1.0, r.y + r.height / 2.0)
+        };
+        // "and" is chars 5..8: near its start, then near its end.
+        let (x, y) = at(&app, 6);
+        now.set(1.0);
+        tap_at(&mut app, x, y);
+        assert_eq!(app.ime_snapshot().unwrap().selection, (5, 5));
+        let (x, y) = at(&app, 7);
+        now.set(2.0);
+        tap_at(&mut app, x, y);
+        assert_eq!(app.ime_snapshot().unwrap().selection, (8, 8));
+        // A double tap still selects the word.
+        now.set(2.2);
+        tap_at(&mut app, x, y);
+        assert_eq!(app.ime_snapshot().unwrap().selection, (5, 8));
+    }
+
+    #[test]
+    fn the_caret_blinks_and_stays_on_while_typing() {
+        let mut app = app(form());
+        let now = super::clock(&mut app);
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        let s = session(&mut app);
+        assert!(caret_drawn(&app.frame()));
+        assert_eq!(app.wake_in(), Some(0.5));
+        assert!(!app.needs_frame());
+        now.set(0.5);
+        assert!(app.needs_frame(), "due to blink");
+        assert!(!caret_drawn(&app.frame()));
+        assert_eq!(app.wake_in(), Some(0.5));
+        now.set(1.0);
+        assert!(caret_drawn(&app.frame()));
+        // Typing in the off phase shows it at once and restarts the blink.
+        now.set(1.6);
+        assert!(!caret_drawn(&app.frame()));
+        app.ime_command(s, Command::commit("s"));
+        assert!(caret_drawn(&app.frame()));
+        assert!((app.wake_in().unwrap() - 0.5).abs() < 1e-9);
+        // No focus, no blink.
+        app.blur();
+        app.frame();
+        assert_eq!(app.wake_in(), None);
+    }
+
+    #[test]
+    fn no_blink_timer_while_text_is_selected() {
+        let mut app = app(form());
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        let s = session(&mut app);
+        app.ime_command(s, Command::SelectAll);
+        app.frame();
+        assert_eq!(app.wake_in(), None);
+    }
+
     fn tall_form() -> impl View {
         component(|| {
             let value = state(String::new());

@@ -266,6 +266,7 @@ Lessons from Flutter's Android code:
 - **Tokenizer:** `UITextInputStringTokenizer` (word and sentence boundaries for the keyboard).
 - **Traits:** `keyboardType`, `returnKeyType`, `autocapitalizationType`, `autocorrectionType`, `spellCheckingType`, `secureTextEntry`, `textContentType` (prepared for autofill later) mapped from `FieldConfig`, as in the Android table.
 - **Notifications:** `inputDelegate` calls as in §7, never around keyboard-originated changes.
+- **"Will" sees the old state.** The keyboard may edit from inside `selectionWillChange` / `textWillChange` (to commit the word it was building), using offsets it reads at that moment. So the view answers queries from a cached snapshot that is refreshed only after "will" was sent. For a tap, the host sends `selectionWillChange` before the pointer-up reaches core and `selectionDidChange` after it (`input::begin_touch` / `end_touch`).
 - **A new input view per session.** UIKit ties keyboard state to the identity of the view, so reusing one view across fields leaks state between them (Flutter issue 79031). Each session (§7) creates a fresh `MorphoTextInputView`; the old one is removed after it resigns first responder, to avoid keyboard flicker.
 - **The view is invisible and sized to the field.** Its frame matches the focused field's rectangle (so iOS positions the autocorrect bubble and future Scribble support correctly) and its `tintColor` is clear, so UIKit draws no caret of its own. Morpho draws the caret and selection (§10).
 - **Edit menu:** shown through `UIEditMenuInteraction` on iOS 16+ (§10).
@@ -286,7 +287,8 @@ Morpho draws, styled per platform:
 
 **Why the iOS menu is native:** since iOS 16, an app that reads the clipboard itself shows an "Allow Paste?" prompt every time. Paste from the native edit menu does not. A Morpho-drawn Paste button would prompt on every paste, so Flutter made the same choice (`SystemContextMenu`). Android has no such prompt, so its menu stays Morpho-drawn in V1.
 
-- **Caret painting** uses its own small layer, so blinking repaints only the caret, never the text.
+- **Caret painting** uses its own small layer, so blinking repaints only the caret, never the text. (V1 so far repaints the frame; between flips the host sleeps until `App::wake_in()`, so an idle focused field costs two frames a second.)
+- **Word edge taps** are a host choice: `App::set_taps_snap_to_words(true)` on iOS. The iOS keyboard assumes the caret never rests inside a word after a tap; when it did, the next tap made it commit the first half of the word as a word of its own.
 - **Single-line fields** scroll horizontally to keep the caret visible; **multiline fields** grow up to `.line_limit(..)`, then scroll.
 - **Secure fields** draw bullets, show the last typed character briefly on Android only, and disable Cut and Copy.
 - **Focus:** `.focused(state)` binds focus to a `State<bool>` (or an enum for several fields), like SwiftUI's `@FocusState`. `Submit::Next` moves focus to the next field in layout order.

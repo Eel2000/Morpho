@@ -183,6 +183,8 @@ pub(crate) struct Field {
     text: Rc<dyn TextSystem>,
     pub(crate) node: Cell<NodeId>,
     pub(crate) focused: Cell<bool>,
+    /// The blinking caret's phase, set by the app before each paint.
+    pub(crate) caret_on: Cell<bool>,
     /// Horizontal scroll of a single-line field, keeping the caret in view.
     scroll_x: Cell<f32>,
     /// A value the app set, applied after `recompose`.
@@ -441,7 +443,7 @@ impl Field {
                 });
             }
         }
-        if focused && selection.is_collapsed() {
+        if focused && selection.is_collapsed() && self.caret_on.get() {
             let r = self.caret_rect(content, selection.focus);
             list.push(DrawCmd::FillRect {
                 rect: Rect::new(
@@ -477,6 +479,48 @@ impl Field {
     pub(crate) fn place_caret(&self, pos: CharIdx) -> Applied {
         self.apply(
             Command::SetSelection(Selection::caret(pos)),
+            ChangeOrigin::Gesture,
+        )
+    }
+
+    /// The nearer edge of the word around `pos`, or `pos` itself when it is
+    /// not inside a word (between words, in spaces or punctuation). A tie
+    /// goes to the end. A secure field has no visible words: `pos`.
+    pub(crate) fn word_edge_near(&self, pos: CharIdx) -> CharIdx {
+        if self.props.borrow().input.secure {
+            return pos;
+        }
+        let editor = self.editor.borrow();
+        let word = editor.word_at(pos);
+        let inside = word.start < pos && pos < word.end;
+        if !inside
+            || !editor
+                .slice(word.clone())
+                .chars()
+                .any(char::is_alphanumeric)
+        {
+            return pos;
+        }
+        if pos.0 - word.start.0 < word.end.0 - pos.0 {
+            word.start
+        } else {
+            word.end
+        }
+    }
+
+    /// Selects the word at `pos` (a double tap). A secure field selects
+    /// everything: its words are hidden.
+    pub(crate) fn select_word(&self, pos: CharIdx) -> Applied {
+        let range = {
+            let editor = self.editor.borrow();
+            if self.props.borrow().input.secure {
+                CharIdx(0)..CharIdx(editor.len_chars())
+            } else {
+                editor.word_at(pos)
+            }
+        };
+        self.apply(
+            Command::SetSelection(Selection::new(range.start, range.end)),
             ChangeOrigin::Gesture,
         )
     }
@@ -545,6 +589,7 @@ impl View for TextField {
             text: cx.text.clone(),
             node: Cell::new(id),
             focused: Cell::new(false),
+            caret_on: Cell::new(true),
             scroll_x: Cell::new(0.0),
             pending: RefCell::new(None),
             scope: RefCell::new(None),

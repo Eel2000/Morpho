@@ -174,7 +174,14 @@ impl App {
 
     /// True when state changed or the window changed since the last frame.
     pub fn needs_frame(&self) -> bool {
-        self.needs_frame.get() || runtime::has_work()
+        self.needs_frame.get() || runtime::has_work() || self.blink_due()
+    }
+
+    /// Seconds until the app needs a frame with no input (the caret's next
+    /// blink), or `None`. When [`needs_frame`](Self::needs_frame) is false
+    /// after a frame, hosts set a timer for this long and then draw.
+    pub fn wake_in(&self) -> Option<f64> {
+        self.ime.next_blink.map(|t| (t - (self.clock)()).max(0.0))
     }
 
     /// Recomposes what changed, lays out and paints. Logical pixels.
@@ -208,6 +215,7 @@ impl App {
             self.layout();
         }
         self.step_ripples();
+        self.blink_caret();
         let mut list = DisplayList::new();
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);

@@ -15,6 +15,15 @@ use crate::Rect;
 
 /// Space kept between a revealed caret and the keyboard or the screen edge.
 const REVEAL_MARGIN: f32 = 16.0;
+/// How long the caret stays shown, then hidden, seconds (Android's
+/// `Editor.BLINK`). It restarts shown on every edit, move and tap.
+pub(super) const CARET_BLINK: f64 = 0.5;
+/// The longest gap between the taps of a double tap, seconds (Android's
+/// `DOUBLE_TAP_TIMEOUT`).
+const DOUBLE_TAP_TIMEOUT: f64 = 0.3;
+/// How far apart the taps of a double tap may land, logical pixels
+/// (Android's `DOUBLE_TAP_SLOP`).
+const DOUBLE_TAP_SLOP: f32 = 100.0;
 
 /// Focus and keyboard state of an app.
 #[derive(Default)]
@@ -30,10 +39,28 @@ pub(super) struct Ime {
     pub(super) reveal: bool,
     /// The field a pointer went down on.
     pub(super) pressed: Option<NodeId>,
+    /// When the caret last restarted its blink, app clock seconds.
+    pub(super) caret_since: f64,
+    /// When the caret next turns on or off, while one shows.
+    pub(super) next_blink: Option<f64>,
+    /// The last tap on a field: its node, time and place, to spot a double
+    /// tap.
+    pub(super) last_tap: Option<(NodeId, f64, (f32, f32))>,
+    /// A single tap puts the caret at the nearer edge of the word under it
+    /// (iOS), not inside the word.
+    pub(super) taps_snap_to_words: bool,
 }
 
 impl App {
     // --- For hosts ---
+
+    /// Makes a single tap on a field put the caret at the nearer edge of the
+    /// word under it, as iOS text views do. The iOS keyboard expects this: a
+    /// caret left inside a word makes it commit the word's first half as a
+    /// word of its own on the next tap.
+    pub fn set_taps_snap_to_words(&mut self, on: bool) {
+        self.ime.taps_snap_to_words = on;
+    }
 
     /// What the keyboard bridge must do, oldest first. Hosts call this after
     /// every event and frame, outside any call into the app (the bridge may
@@ -183,17 +210,61 @@ impl App {
             .hit_test(self.root, x, y, |id| fields.contains_key(&id))
     }
 
-    /// A tap on a field: focus it and put the caret under the finger.
+    /// A tap on a field: focus it and put the caret under the finger. A
+    /// second tap close by, soon after, selects the word under it.
     pub(super) fn tap_field(&mut self, node: NodeId, x: f32, y: f32) {
         let Some(field) = self.cx.fields.get(&node).cloned() else {
             return;
         };
+        let now = (self.clock)();
+        let double = self.ime.last_tap.take().is_some_and(|(n, t, (px, py))| {
+            n == node && now - t <= DOUBLE_TAP_TIMEOUT && (x - px).hypot(y - py) <= DOUBLE_TAP_SLOP
+        });
         self.focus(&field);
         let content = self.cx.tree.content_box(node);
         let pos = field.position_at(content, x - content.x, y - content.y);
-        if field.place_caret(pos).changed {
+        let applied = if double {
+            field.select_word(pos)
+        } else {
+            // A third tap starts over.
+            self.ime.last_tap = Some((node, now, (x, y)));
+            let pos = if self.ime.taps_snap_to_words {
+                field.word_edge_near(pos)
+            } else {
+                pos
+            };
+            field.place_caret(pos)
+        };
+        if applied.changed {
             self.field_changed(&field);
         }
+        self.restart_blink();
+    }
+
+    /// Shows the caret now and restarts its blink.
+    fn restart_blink(&mut self) {
+        self.ime.caret_since = (self.clock)();
+    }
+
+    /// Sets the focused field's caret on or off for this frame and notes
+    /// when it next flips. Before paint.
+    pub(super) fn blink_caret(&mut self) {
+        self.ime.next_blink = None;
+        let Some(field) = &self.ime.focus else {
+            return;
+        };
+        if !field.editor.borrow().selection().is_collapsed() {
+            return;
+        }
+        let since = (self.clock)() - self.ime.caret_since;
+        let phases = (since.max(0.0) / CARET_BLINK).floor();
+        field.caret_on.set((phases as u64).is_multiple_of(2));
+        self.ime.next_blink = Some(self.ime.caret_since + (phases + 1.0) * CARET_BLINK);
+    }
+
+    /// True once the caret is due to flip.
+    pub(super) fn blink_due(&self) -> bool {
+        self.ime.next_blink.is_some_and(|t| (self.clock)() >= t)
     }
 
     /// Gives `field` focus and opens a keyboard session for it. Focusing
@@ -217,6 +288,7 @@ impl App {
             field.editor.borrow_mut().take_update();
             self.ime.focus = Some(field.clone());
         }
+        self.restart_blink();
         self.ime.requests.push(ImeRequest::Show {
             session: self.ime.session,
             config: field.input_config(),
@@ -243,6 +315,7 @@ impl App {
 
     /// A field's text or selection changed: lay it out again and repaint.
     fn field_changed(&mut self, field: &Rc<Field>) {
+        self.restart_blink();
         let node = field.node.get();
         if self.cx.tree.contains(node) {
             self.cx.tree.invalidate(node);

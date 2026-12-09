@@ -71,6 +71,7 @@ define_class!(
         fn tick(&self, link: &CADisplayLink) {
             if !host::needs_frame() {
                 link.setPaused(true);
+                host::sleep();
                 return;
             }
             host::render(&self.metal_layer());

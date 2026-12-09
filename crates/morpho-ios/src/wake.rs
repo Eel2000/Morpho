@@ -19,7 +19,17 @@ extern "C" {
         context: *mut c_void,
         work: extern "C" fn(*mut c_void),
     );
+    fn dispatch_time(when: u64, delta: i64) -> u64;
+    fn dispatch_after_f(
+        when: u64,
+        queue: *const c_void,
+        context: *mut c_void,
+        work: extern "C" fn(*mut c_void),
+    );
 }
+
+/// `DISPATCH_TIME_NOW`.
+const DISPATCH_TIME_NOW: u64 = 0;
 
 /// A wake-up is already queued on the main queue: later ones are folded
 /// into it.
@@ -30,6 +40,27 @@ extern "C" fn on_main(context: *mut c_void) {
     // SAFETY: `context` is the `fn()` passed to `install_wake_hook`.
     let request_frame: fn() = unsafe { std::mem::transmute::<*mut c_void, fn()>(context) };
     request_frame();
+}
+
+extern "C" fn call(context: *mut c_void) {
+    // SAFETY: `context` is the `fn()` passed to `after`.
+    let f: fn() = unsafe { std::mem::transmute::<*mut c_void, fn()>(context) };
+    f();
+}
+
+/// Calls `f` on the main thread in `seconds`. Call it on the main thread.
+pub fn after(seconds: f64, f: fn()) {
+    let nanos = (seconds.max(0.0) * 1e9) as i64;
+    // SAFETY: the main queue lives for the whole process; `call` gets back
+    // the function pointer stored in the context.
+    unsafe {
+        dispatch_after_f(
+            dispatch_time(DISPATCH_TIME_NOW, nanos),
+            std::ptr::addr_of!(_dispatch_main_q),
+            f as *mut c_void,
+            call,
+        );
+    }
 }
 
 /// Points the runtime's wake hook at the main dispatch queue: any thread
