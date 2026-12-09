@@ -1,0 +1,301 @@
+# Morpho app basics (M3) — design
+
+**Status: accepted on 2026-12-09.** Nothing in this document is built yet. It turns the M3 sketches in [dsl.md](dsl.md) §9–13 and [controls.md](controls.md) §6 into decisions; the ones that changed earlier plans are listed in §12.
+
+M3's goal (architecture.md §17): **the todo example from dsl.md §16 runs on both platforms**: screens in a `navigation_stack`, a `list`, data kept in SQLite, loaded by a `.task`.
+
+## Contents
+
+1. [Scope and order](#1-scope-and-order)
+2. [What M3 adds to the core](#2-what-m3-adds-to-the-core)
+3. [`navigation_stack`](#3-navigation_stack)
+4. [Presentation: `sheet`, `alert`, `confirmation_dialog`](#4-presentation-sheet-alert-confirmation_dialog)
+5. [Back](#5-back)
+6. [`list`](#6-list)
+7. [Services: `provide` and `use_ctx`](#7-services-provide-and-use_ctx)
+8. [Files: `paths`](#8-files-paths)
+9. [Background I/O and `morpho-http`](#9-background-io-and-morpho-http)
+10. [`morpho-sqlite`](#10-morpho-sqlite)
+11. [The other M3 controls](#11-the-other-m3-controls)
+12. [Decisions](#12-decisions)
+13. [Testing](#13-testing)
+
+## 1. Scope and order
+
+controls.md lists a lot for M3. It splits into four slices, each a few pull requests into `staging`:
+
+| Slice | Contents | Why this order |
+|---|---|---|
+| **M3a** Screens | Presented layers and transitions in the core (§2), `navigation_stack` with its bar (§3), `sheet`, `alert`, `confirmation_dialog` (§4), back on both platforms (§5) | Everything else is shown inside these |
+| **M3b** Data | `provide` / `use_ctx` (§7), `paths` (§8), `morpho-sqlite` (§10), `background` and `morpho-http` (§9) | The todo example needs a database; HTTP shares the I/O runtime |
+| **M3c** Lists | `list` with swipe actions and pull to refresh (§6); then **the dsl.md todo example on both phones** | Closes M3's goal |
+| **M3d** Controls | `toggle`, `radio_group`, `picker`, `slider`, `progress`, `menu`, `tab_view`, `label`, `image(url)`, `lazy_vgrid` (§11) | Independent leaf controls, any order |
+
+M2.5 (the native-control seam spike, architecture.md §17) is postponed, and date and time pickers move to M4 (§12).
+
+## 2. What M3 adds to the core
+
+Three pieces of plumbing that navigation, sheets, dialogs and menus all need. Today each of these exists once, written for a single use (the edit menu, the ripple, the fling).
+
+### 2.1 Presented layers
+
+A **layer** is a subtree drawn above the app's root: a pushed screen during its transition, a sheet, a dialog, a picker's menu.
+
+- Each layer is a **separate root in the same control tree**, built from a view like any other. Focus, text fields, taps, scrolling, lazy rows and tasks work inside it unchanged.
+- `App` keeps an ordered stack of layers above the base root. Each frame lays every layer out against the window (inside the safe area unless it ignores it), paints them in order after the base, and hit-tests them **top first**.
+- A **modal** layer (sheet, dialog) has a scrim: input never reaches the layers below. A tap on the scrim is the layer's to handle (a sheet closes; an alert ignores it).
+- The text handles, the magnifier and the edit menu stay above every layer, as now.
+- Keyboard avoidance (text-ime.md) pads the top layer that holds the focused field, not the base.
+
+Layers are created by views, not by `App` directly: `view.sheet(show, content)` builds nothing while `show` is false, and registers a layer when it turns true. Tearing down the view that owns a layer removes the layer.
+
+### 2.2 Transitions
+
+M3 needs timed movement: a screen sliding in, a sheet rising, a scrim fading, a dialog growing in.
+
+- An internal `Transition { from, to, start, duration, curve }` read against `App`'s clock, with the platform curves (Material's emphasized decelerate, iOS's spring-like ease out). While any transition runs, `App` asks for frames; when none runs, it sleeps.
+- A transition moves a layer as a whole: an offset, a scale and an opacity applied when the layer is painted. This needs two new display-list commands, `PushLayer { offset, scale, opacity }` / `PopLayer` (a Skia `save_layer` with alpha). Nothing is laid out again during a transition.
+- **Interruptible:** a gesture (the iOS back swipe, dragging a sheet) can take a transition over at its current value, and release it towards either end with the finger's velocity.
+- Not a public animation API. `.animation(..)` and friends are M4.
+
+### 2.3 Back requests
+
+A small core API that both the Android back button (§5) and the iOS back swipe go through:
+
+- `App::wants_back() -> bool`: whether Morpho has something to close.
+- `App::back()`: closes the topmost thing, in this order: an open edit menu or picker menu, a dialog, a sheet, the top pushed screen.
+
+**Not** on the list: a focused field with the keyboard open. hosts.md §7 had it there. But on Android the system closes the keyboard itself before the app ever sees back, so Morpho would only see a blur with no keyboard to close.
+
+## 3. `navigation_stack`
+
+```rust
+#[derive(Clone, PartialEq)]
+enum Route { Detail(i64), Settings }
+
+navigation_stack(home())
+    .destination(|route: Route| match route {
+        Route::Detail(id) => detail(id).any(),
+        Route::Settings => settings().any(),
+    })
+
+// in a screen's body
+let nav = use_navigator::<Route>();         // Copy handle to the nearest stack of Route
+button("Open", move || nav.push(Route::Detail(7)))
+button("Back", move || nav.pop())
+view.navigation_title("Inbox").toolbar(button(Icon::Plus, add))
+```
+
+### 3.1 Routes and the path
+
+- The stack's state is a **path**: `State<Vec<Route>>`. The root screen is not in it; each entry is one pushed screen. `Route: Clone + PartialEq + 'static`.
+- `.path(state)` gives the app the path to read and write: push, pop, pop to root, or replace the whole path for a deep link. Without it the stack keeps its own path.
+- `use_navigator::<R>()` returns the nearest enclosing stack whose route type is `R`: `push`, `pop`, `pop_to_root`, `set_path`. It must be called in a body, like `state(..)`, and the handle is captured by closures. dsl.md's free `navigate(..)` is replaced: a tap handler runs outside any body, so it would not know which stack to use when there are several (tabs, a stack inside a sheet).
+- Each path entry is built by `.destination(..)`, keyed by its index **and** its route. Replacing an entry with a different route builds a new screen; pushing the same route twice builds two screens.
+
+### 3.2 Screen lifetime
+
+- A **pushed screen** is a component subtree. Popping it tears it down: its state is freed and its `.task`s and body `spawn`s are cancelled (dsl.md §12).
+- **Covered screens stay built.** Their state and tasks live on, as in SwiftUI. They are not laid out or painted while fully covered, so they cost memory but no frame time. Going back shows them exactly as they were, scroll offset included.
+- Process death loses the path, as it loses all state in V1 (hosts.md §6).
+
+### 3.3 The bar
+
+The stack draws the bar, not the screen. A screen describes its bar with modifiers that write upward to its stack (like SwiftUI's preferences):
+
+| Modifier | Effect |
+|---|---|
+| `.navigation_title(text)` | Title, reactive (`rx!` works) |
+| `.navigation_title_mode(TitleMode::Large \| Inline)` | iOS large title that collapses on scroll; the Material large top app bar |
+| `.toolbar(items)` | Trailing actions; `toolbar_item(..).placement(Placement::Leading)` for leading ones |
+| `.navigation_bar_hidden(bool)` | No bar for this screen |
+
+| | Android (Material 3) | iOS (Cupertino) |
+|---|---|---|
+| Height | 64 dp small top app bar; large: 152 dp collapsing to 64 dp | 44 pt; large title: 96 pt collapsing to 44 pt |
+| Back | Arrow at the start, when the path is not empty | Chevron with the previous screen's title (or "Back" when it does not fit) |
+| Title | Start-aligned | Centred (inline), leading (large) |
+
+The bar sits under the top safe area, and its background extends behind the status bar. Screen content is laid out below it.
+
+### 3.4 Transitions
+
+| | Push | Pop |
+|---|---|---|
+| Android | Material shared axis X: the new screen slides in 30 dp from the end while fading in; the old one fades out, 300 ms | The reverse |
+| iOS | Slides in from the right edge; the screen below moves left by a third and dims slightly, 350 ms | The reverse; **interactive** with the edge swipe |
+
+- **iOS edge swipe:** a drag starting within 20 pt of the left edge, on a stack with a non-empty path, moves the top screen with the finger. On release it pops if the screen is more than half off or the finger moves right fast enough, and slides back otherwise. The swipe is a gesture in core (hosts.md §7), so it wins over a scroll that began at the edge.
+- Android's predictive back inside the stack is post-V1. Leaving the app keeps the system's predictive back (§5).
+- Only the top screen and, during a transition, the one under it are laid out and painted.
+
+## 4. Presentation: `sheet`, `alert`, `confirmation_dialog`
+
+All three are modal layers (§2.1), owned by the view the modifier is on.
+
+```rust
+view.sheet(show_filters, || filters())             // State<bool>
+    .detents(&[Detent::Medium, Detent::Large])
+    .interactive_dismiss(true)
+
+view.alert(show_delete, "Delete this task?", (
+    button("Delete", delete).role(Role::Destructive),
+    button("Cancel", || {}).role(Role::Cancel),
+))
+.message("This cannot be undone.")
+
+view.confirmation_dialog(show_share, "Share", (..))
+```
+
+- **Two-way state:** the modifier shows the layer when the `State<bool>` turns true. Dismissing it (a swipe, the scrim, back, an alert button) sets the state back to false. The app can also close it by setting false.
+- An item-driven form, `view.sheet_item(selected: State<Option<T>>, |item| ..)`, covers "edit this row": the sheet shows while the state is `Some`.
+- **Sheet:**
+  - Rises from the bottom over a scrim.
+  - Detents: `Medium` is half the window, `Large` the full height minus the top safe area. Dragging the grabber or the content's top edge moves between them; dragging below the lowest one dismisses, unless `.interactive_dismiss(false)`.
+  - Inside a sheet, a `scroll` at its top hands a downward drag to the sheet, as on both platforms.
+  - Material: a modal bottom sheet with 28 dp top corners and a drag handle. Cupertino: a sheet with 10 pt corners; the screen behind it does not shrink in V1.
+- **Alert:**
+  - A centred dialog over a scrim.
+  - Material: 28 dp corners and text buttons at the end.
+  - Cupertino: a 270 pt panel with stacked or side-by-side buttons; `Role::Cancel` is bold and last.
+  - The scrim does not dismiss it. Back on Android runs the `Cancel` button if there is one.
+- **Confirmation dialog:** Material shows a bottom sheet of actions; iOS an action sheet with a separate Cancel.
+- A sheet can present its own sheet or alert. Layers stack in the order they open.
+- `.full_screen_cover(show, view)`: a layer with no scrim and no detents, covering the window. On Android it slides up; on iOS it covers.
+
+## 5. Back
+
+**Android:**
+- Morpho registers for back **only while it has something to close** (`App::wants_back()`), so leaving the app keeps the system's predictive-back animation. The host checks after every frame and registers or unregisters:
+  - API 33 and up: an `OnBackInvokedCallback` on the window's `OnBackInvokedDispatcher`.
+  - Below 33: `MorphoActivity.onBackPressed()` asks `App::back()` and falls through to the system when it returns false.
+- `enableOnBackInvokedCallback` stays off in the template manifest until Morpho draws its own predictive animations (post-V1). With it off, the API 33+ callback still works without the preview.
+- New JNI: `nativeBack(): Boolean` and `nativeWantsBack(): Boolean`. This is JNI protocol 5.
+
+**iOS:** there is no system back. It's the bar's back button and the edge swipe (§3.4), both in core.
+
+**Desktop preview:** Escape calls `App::back()`.
+
+## 6. `list`
+
+```rust
+list(todos, |t| t.id, |t| todo_row(t))
+    .swipe_actions(|t| (button("Delete", move || delete(t.id)).role(Role::Destructive),))
+    .refreshable(async move { reload().await })
+    .separators(true)
+```
+
+- `list` is a vertical `scroll` around a `lazy_vstack`, with the same items, keys and row semantics. A row that leaves the visible area is torn down and loses its state; keep state that must survive in the items (lazy.rs already documents this).
+- **Separators:** Material lists have none by default. Cupertino has inset hairlines, not under the last row.
+- **Swipe actions:**
+  - A horizontal drag on a row slides it to reveal its trailing actions, and a full swipe runs the first one when it is `Destructive`.
+  - The horizontal drag wins only after it is clearly horizontal (the slop, then the angle), so vertical scrolling is unaffected.
+  - One row is open at a time; a tap elsewhere closes it.
+  - Material has no swipe-action pattern, but Android apps commonly use swipe to delete. Morpho offers the same gesture on both, styled per platform (§12, decision 5).
+- **Pull to refresh:** `.refreshable(future)` on `list` and `scroll`.
+  - Pulling down at the top past a threshold starts the future; the indicator shows until it completes.
+  - Material: a circular indicator that slides down over the content. Cupertino: an activity indicator revealed under the overscroll.
+  - This needs the overscroll that scroll containers lack today (progress.md, scroll follow-ups), at least at the top edge.
+
+## 7. Services: `provide` and `use_ctx`
+
+```rust
+morpho::main!(app(todo_app)
+    .provide(Db::open("todos.db").migrations(MIGRATIONS))
+    .provide(Http::new()));
+
+let db = use_ctx::<Db>();          // in a body; panics with the type's name if none was provided
+let api = try_use_ctx::<Http>();   // Option
+```
+
+- A **type map** of values, each `Clone + 'static` (cheap handles: `Db` and `Http` are `Arc`s inside).
+- `.provide(v)` on the app makes `v` visible everywhere. `.provide(v)` on a view makes it visible to that subtree only, replacing an outer value of the same type (Compose's `CompositionLocalProvider`). That's how a test or preview swaps in a fake database.
+- `use_ctx` is read during build, like `state(..)`, and the handle is captured by closures and tasks. A provided value does not change while its subtree lives. Changing data goes in `State`s.
+- The `main!` macros on both platforms take the app builder instead of a bare root. `app(root)` with no `provide` stays valid, so existing apps keep compiling.
+
+## 8. Files: `paths`
+
+```rust
+paths::data_dir()    // kept, backed up: Android getFilesDir(), iOS Application Support/
+paths::cache_dir()   // may be cleared by the system: Android getCacheDir(), iOS Caches/
+paths::temp_dir()
+```
+
+- The host passes the three paths once at startup: Android in `nativeCreate`, from the `Context`; iOS from `NSFileManager`. Desktop uses `dirs`-style folders under the app's name.
+- iOS creates Application Support on first use; it does not exist on a fresh install.
+
+## 9. Background I/O and `morpho-http`
+
+### 9.1 `background(..)`
+
+```rust
+let user = background(api_call()).await;   // the future runs on the I/O thread; awaited on the UI thread
+```
+
+- **One I/O thread** with a single-threaded Tokio runtime, started on first use (architecture.md §11). `background(fut)` needs `fut: Future + Send + 'static`. It returns a future for the UI executor, which wakes through the host as other tasks do. Dropping it aborts the task.
+- `background_stream(s)` delivers a stream's items on the UI thread.
+- Tokio does not go into `morpho-core`. A new crate, **`morpho-io`**, holds the runtime and `background`; `morpho-http` and `morpho-sqlite` depend on it. Apps without networking or a database carry no Tokio (§12, decision 3).
+
+### 9.2 `morpho-http`
+
+```rust
+let api = use_ctx::<Http>();
+let todos: Vec<Todo> = api.get("https://example.com/todos").send().await?.json().await?;
+```
+
+- A thin wrapper over `reqwest` (rustls, JSON, gzip), with requests run through `background`, so callers await on the UI thread with no `Send` bounds on their side.
+- Re-exports `reqwest` types where wrapping adds nothing: `Method`, `StatusCode`, `HeaderMap`.
+- **TLS roots: the platform's (§12, decision 4).** `rustls-platform-verifier` checks certificates against the system store, so user-installed and enterprise CAs work. On Android it needs a small Kotlin/Java part in the APK: the Gradle path adds it as a dependency; the fast path dexes it into the host like the Kotlin stdlib. A `webpki-roots` feature uses bundled Mozilla roots instead.
+
+## 10. `morpho-sqlite`
+
+```rust
+let db = Db::open("todos.db").migrations(&[
+    "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)",
+]);
+let todos: Vec<Todo> = db.call(|c| Todo::all(c)).await?;
+```
+
+- `rusqlite` with `bundled`, so it has the same SQLite on both platforms. Each database gets **one dedicated thread** that owns the connection. `db.call(f)` sends the closure there and returns a future that resolves on the UI thread. Calls run in order, so there is a single writer and no `SQLITE_BUSY`.
+- Paths are relative to `paths::data_dir()` unless absolute.
+- **Migrations:** an ordered list of SQL strings, numbered by position. `PRAGMA user_version` records how many have run, and each runs in a transaction on open. WAL mode and foreign keys are on by default.
+- **Live queries** (dsl.md §18, free): `db.watch(|c| Todo::all(c))` returns a `State<Option<Result<T>>>` that runs again when a table it read changes, using SQLite's update hook. The state is owned by the component that called `watch`. It lands as its own pull request right after M3c (§12, decision 6).
+
+## 11. The other M3 controls
+
+These are leaf views on top of the pieces above. Their look per platform is in controls.md §4, and each is a small pull request. `date_picker` and `time_picker` moved to M4 (§12, decision 7).
+
+| Control | Needs |
+|---|---|
+| `toggle`, `radio_group`, `slider`, `progress`, `label` | Nothing new |
+| `menu`, `picker` (menu style) | A non-modal layer (§2.1) anchored to the control, closed by a tap outside or back |
+| `tab_view` | One `navigation_stack` per tab, kept alive across tab switches; the bar at the bottom |
+| `image(url)` | `morpho-http`, decoding on the worker pool, a memory cache |
+| `lazy_vgrid` | `lazy_vstack`'s machinery with rows of cells |
+
+## 12. Decisions
+
+Accepted on 2026-12-09, as proposed:
+
+1. **M2.5 seam spike: postponed.** No throwaway native handlers now. Reviews keep controls.md's "native later" column honest instead, so that no control's API is one only Skia could implement.
+2. **`use_navigator::<Route>()` instead of a free `navigate(..)`.** The handle names its stack, so several stacks (tabs, a stack in a sheet) are unambiguous. dsl.md and controls.md now show it.
+3. **Tokio lives in a new `morpho-io` crate**, with `background(..)` and `background_stream(..)`. `morpho-core` keeps no Tokio dependency.
+4. **TLS on Android: `rustls-platform-verifier`**, with `webpki-roots` behind a feature (§9.2).
+5. **Swipe actions on both platforms**, styled per platform (§6).
+6. **Live queries right after M3c**, as their own pull request (§10).
+7. **`date_picker` and `time_picker` move to M4.** The M3 goal does not need them.
+8. **Covered screens stay built in V1**, as in SwiftUI (§3.2). Tearing them down and restoring them is post-V1.
+
+## 13. Testing
+
+- **Core:** each piece gets tests in the desktop test harness (`App` with `FixedWidthText`, as now):
+  - push and pop, with state freed and tasks cancelled;
+  - covered screens kept;
+  - back order;
+  - sheets opening and closing from state and by dismissal;
+  - layers taking input first;
+  - transitions advanced by the test clock;
+  - `use_ctx` scoping;
+  - `list` keys and swipe and refresh state.
+- **Crates:** `morpho-sqlite` and `morpho-http` get tests on the desktop (an in-memory database, a local HTTP server).
+- **Phones:** each slice is checked on an Android phone here and on the iOS simulator on the Mac before its pull request merges, as in M2. The M3 goal is checked last: the todo example kept across app restarts on both.

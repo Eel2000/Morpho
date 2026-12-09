@@ -185,7 +185,7 @@ pub trait Handler<C: Control> {
 - **Custom drawing:** controls that are always custom (charts, canvases) use a `Canvas` control. In a future native backend it becomes a native view hosting a Skia surface.
 - **Behaviour vs style:** a handler owns behaviour plumbing; how a control *looks* comes from a `Style` (§12).
 
-V1 has exactly one implementation: `SkiaBackend`. Milestone M2.5 (§17) builds two throwaway native handlers to prove the seam is not secretly Skia-shaped.
+V1 has exactly one implementation: `SkiaBackend`. Milestone M2.5 (§17) would build two throwaway native handlers to prove the seam is not secretly Skia-shaped; it is postponed (app-basics.md §12), and reviews check each control against its native counterpart instead.
 
 ## 7. Layout
 
@@ -527,8 +527,8 @@ Android and iOS can both be developed on a Mac (iOS requires one); Windows works
 | **M1i** iOS surfaces | iOS host, Metal surface, touch | The counter example runs on the iOS simulator |
 | **M2** Text | Editing model, `TextLayout`, `text_field`, Android IME bridge, selection UI, keyboard avoidance | The V1 text checklist passes on Android with Gboard |
 | **M2i** iOS text | `UITextInput` bridge | The same checklist passes on iOS, including Japanese input |
-| **M2.5** Seam spike | Throwaway native `Button` and `TextField` handlers on Android | Counter and login screens run with native controls and unchanged app code |
-| **M3** App basics | `list` (lazy), `navigation_stack`, `.sheet`, `.task`, `background`, `morpho-http`, `morpho-sqlite` | The todo example from dsl.md runs on both platforms |
+| **M2.5** Seam spike (postponed) | Throwaway native `Button` and `TextField` handlers on Android | Counter and login screens run with native controls and unchanged app code |
+| **M3** App basics | `list` (lazy), `navigation_stack`, `.sheet`, `.task`, `background` (`morpho-io`), `morpho-http`, `morpho-sqlite`; design in [app-basics.md](app-basics.md) | The todo example from dsl.md runs on both platforms |
 | **M4** Polish | Material and Cupertino styles for `Button`, `TextField`, `Toggle`, navigation bars; `morpho-cli`; budgets in CI | Experimental release |
 
 ## 18. Risks
@@ -538,7 +538,7 @@ Android and iOS can both be developed on a Mac (iOS requires one); Windows works
 | IME behaviour varies by keyboard vendor | Broken typing is a deal-breaker | Replay suite from real keyboards; test Gboard, Samsung, SwiftKey early (M2) |
 | Skia binary size and build time | Large apps, slow CI | Prebuilt `skia-safe` binaries; feature trimming; measure at M0 |
 | Rust compile times hurt iteration | Unpleasant developer loop | Desktop previews; `.any()` at component boundaries; hot reload later |
-| Seam turns out Skia-shaped | Native backend becomes a rewrite | M2.5 spike before the API is frozen |
+| Seam turns out Skia-shaped | Native backend becomes a rewrite | Each control reviewed against its native counterpart; the M2.5 spike before the API is frozen |
 | Two machines, two platforms drift | One platform lags | Shared repository; core and tests run on both; platform code isolated in hosts |
 | Self-drawn controls feel "almost native" | User trust | Invest in Material/Cupertino styles for the few controls people touch most |
 
