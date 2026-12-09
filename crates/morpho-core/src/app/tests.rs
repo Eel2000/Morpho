@@ -2782,3 +2782,43 @@ mod fields {
         assert!(dest.y + dest.height <= ey - h / 2.0 + 0.5, "{dest:?} above");
     }
 }
+
+// A row removed by its parent never runs again.
+
+#[test]
+fn a_removed_row_does_not_run_again() {
+    let items = State::new(vec![(1, "a"), (2, "b")]);
+    let mut app = app(component(move || {
+        let ids: Vec<i32> = items.with(|v| v.iter().map(|i| i.0).collect());
+        vstack(for_each(ids, |i| *i, move |id| {
+            let label = items.with(|v| v.iter().find(|i| i.0 == id).expect("the row's item").1);
+            text(label)
+        }))
+    }));
+    assert_eq!(labels(&mut app), ["a", "b"]);
+    items.update(|v| {
+        v.remove(1);
+        v[0].1 = "A";
+    });
+    assert_eq!(labels(&mut app), ["A"]);
+}
+
+#[test]
+fn a_removed_rows_derived_does_not_run_again() {
+    let items = State::new(vec![(1, 5), (2, 6)]);
+    let mut app = app(component(move || {
+        let ids: Vec<i32> = items.with(|v| v.iter().map(|i| i.0).collect());
+        vstack(for_each(ids, |i| *i, move |id| {
+            let value = derived(move || {
+                items.with(|v| v.iter().find(|i| i.0 == id).expect("the row's item").1)
+            });
+            text(format!("{}", value.get()))
+        }))
+    }));
+    assert_eq!(labels(&mut app), ["5", "6"]);
+    items.update(|v| {
+        v.remove(1);
+        v[0].1 = 7;
+    });
+    assert_eq!(labels(&mut app), ["7"]);
+}
