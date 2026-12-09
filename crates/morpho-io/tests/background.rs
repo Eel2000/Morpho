@@ -174,3 +174,11 @@ fn a_task_reads_a_background_stream_item_by_item() {
     app.resize(Size::new(400.0, 800.0));
     frames_until(&mut app, "total 10");
 }
+
+#[test]
+fn with_runtime_lends_the_io_runtime_to_setup_code() {
+    assert!(tokio::runtime::Handle::try_current().is_err());
+    let inside = morpho_io::with_runtime(|| tokio::runtime::Handle::try_current().is_ok());
+    assert!(inside);
+    assert!(tokio::runtime::Handle::try_current().is_err());
+}

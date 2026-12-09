@@ -10,7 +10,7 @@
 //! - `lib.rs`: the root view and the entry points;
 //! - `routes.rs`: what the navigation stack can push;
 //! - `theme.rs`: colours shared by every screen;
-//! - `data/`: the services the app provides to its screens;
+//! - `data/`: the services the app provides to its screens (and `Http`);
 //! - `pages/`: one file per screen;
 //! - `components/`: reusable views, one file each;
 //! - `assets/`: files bundled into the app.
@@ -28,7 +28,9 @@ pub use routes::Page;
 
 /// The app with its services: what the platforms start.
 pub fn gallery() -> impl IntoRoot {
-    app(gallery_app).provide(data::Notes::file())
+    app(gallery_app)
+        .provide(data::Notes::file())
+        .provide(morpho_http::Http::new())
 }
 
 /// The app: the home screen at the root of a navigation stack, and the
@@ -48,6 +50,7 @@ pub fn gallery_app() -> impl View {
         Page::Moving => pages::moving().any(),
         Page::Services => pages::services().any(),
         Page::Background => pages::background().any(),
+        Page::Http => pages::http().any(),
         Page::Navigation(level) => pages::navigation(level).any(),
     })
 }

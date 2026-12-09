@@ -46,6 +46,14 @@ fn runtime() -> &'static Handle {
     })
 }
 
+/// Runs `f` on the calling thread with the I/O runtime as Tokio's current
+/// one, for setup that looks it up but does not await: building a
+/// `reqwest::Client` on the UI thread, for one.
+pub fn with_runtime<R>(f: impl FnOnce() -> R) -> R {
+    let _entered = runtime().enter();
+    f()
+}
+
 /// Runs `future` on the I/O thread. Await the result on the UI thread
 /// (in a `.task` or `spawn`); it resumes there with the output.
 ///

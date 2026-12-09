@@ -406,6 +406,9 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `morpho_io::background(future).await` | Runs a `Send` future on the I/O thread (Tokio) and resumes on the UI thread with its output; dropping it aborts the work |
 | `morpho_io::background_stream(stream)` | A stream's items, produced on the I/O thread, one by one on the UI thread: `while let Some(x) = items.next().await` |
 | `morpho_io::stream(\|tx\| async move { tx.send(x).await; })` | A stream written as a function, for `background_stream` |
+| `app(root).provide(Http::new())`, then `use_ctx::<Http>()` | An HTTP client (reqwest on the I/O thread), shared by every screen |
+| `http.get(url).query(..).bearer_auth(..).send().await?` | Sends a request from the I/O thread; also `post`, `put`, `patch`, `delete`, `.json(&body)` |
+| `response.error_for_status()?.json::<T>().await?` | The status checked, the body decoded on the UI thread (`T` need not be `Send`); also `text`, `bytes` |
 | `navigation_stack(root).destination(\|route\| view)` | A stack of screens under a Material or iOS bar. `.path(State<Vec<Route>>)` lets the app own the path. Covered screens stay built and keep their state; popped ones are torn down |
 | `use_navigator::<Route>()` | In a component's body: the nearest stack of that route type. `push`, `pop`, `pop_to_root`, `set_path`, `path`, `depth`. Copy it into tap handlers |
 | `view.navigation_title(text)` / `.toolbar([buttons])` / `.navigation_bar_hidden(bool)` | The bar of the screen this view is in: its title, its trailing actions, or no bar |
@@ -448,6 +451,7 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `morpho-desktop` | A winit window for previews and tests |
 | `morpho-ios` | M0 iOS scene and the main-queue wake hook |
 | `morpho-io` | The I/O thread: a Tokio runtime, `background` and `background_stream`. Only apps that use it carry Tokio |
+| `morpho-http` | An HTTP client on `morpho-io`: reqwest with rustls, certificates checked by the platform (Android's trust manager, Apple's Security framework) |
 | `xtask` | `cargo xtask android/ios build/run/release` |
 
 ### One frame

@@ -16,6 +16,7 @@ mod debug;
 mod fast;
 mod gradle;
 mod kotlin;
+mod verifier;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -91,6 +92,8 @@ pub struct App {
     package: String,
     /// The name under the launcher icon.
     label: String,
+    /// What its networking needs in the APK.
+    network: verifier::Network,
     gradle: Option<GradleProject>,
 }
 
@@ -113,6 +116,7 @@ impl App {
             lib_name,
             package,
             label,
+            network: verifier::Network::of(name)?,
             gradle,
         })
     }
@@ -144,7 +148,7 @@ pub fn build(opts: &Options) -> Result {
         }
         None => {
             fast::build_libs(&sdk, &app, &abis, opts.debug)?;
-            let host = fast::host_dex(&sdk)?;
+            let host = fast::host_dex(&sdk, &app)?;
             fast::package(&sdk, &app, &abis, &host)?
         }
     };
@@ -208,7 +212,7 @@ pub fn run(opts: &Options) -> Result {
     }
 
     fast::build_libs(&sdk, &app, &abis, opts.debug)?;
-    let host = fast::host_dex(&sdk)?;
+    let host = fast::host_dex(&sdk, &app)?;
     let fingerprint = fast::fingerprint(&app, &abis, &host)?;
     let marker = installed_marker(&app, &serial);
     wait_for_boot(&adb, &serial)?;

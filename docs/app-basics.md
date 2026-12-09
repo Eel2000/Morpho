@@ -316,6 +316,16 @@ let todos: Vec<Todo> = api.get("https://example.com/todos").send().await?.json()
 - Re-exports `reqwest` types where wrapping adds nothing: `Method`, `StatusCode`, `HeaderMap`.
 - **TLS roots: the platform's (§12, decision 4).** `rustls-platform-verifier` checks certificates against the system store, so user-installed and enterprise CAs work. On Android it needs a small Kotlin/Java part in the APK: the Gradle path adds it as a dependency; the fast path dexes it into the host like the Kotlin stdlib. A `webpki-roots` feature uses bundled Mozilla roots instead.
 
+**Built (M3b part 3):** as designed, on reqwest 0.13. How it came out:
+- **reqwest 0.13** uses `rustls-platform-verifier` itself. Its `rustls-no-provider` feature keeps that verifier and leaves the crypto provider to us: **ring**, installed once on first use. aws-lc-rs, reqwest's default, needs cmake to cross-compile for Android on Windows. rustls marks ring's provider deprecated for lacking post-quantum key exchange; the classic groups remain.
+- `Http::new()`, `Http::builder()` (timeouts, default headers, user agent), `get`/`post`/`put`/`patch`/`delete`/`request`, `Request::{header, headers, bearer_auth, query, json, body, timeout, send}`, `Response::{status, headers, url, error_for_status, bytes, text, json}`. Errors are one `Error` enum (`Request`, `Status`, `Json`) whose message includes the cause (DNS, TLS, refused). Default user agent `morpho-http/<version>`, timeout 30 s.
+- **JSON is decoded on the UI thread** from bytes read on the I/O thread, so app types need not be `Send`. Request bodies are serialised on the calling thread for the same reason.
+- **reqwest needs Tokio's runtime in places that do not await:** building the client (its timers) and calling `send`, which starts the timeout timer when called. The client is built inside `morpho_io::with_runtime` (new), and `send`, `bytes` and `text` are called inside the future that runs on the I/O thread.
+- **Android:** on first use `morpho-http` hands the verifier the JVM and the `Context` that `morpho-android` registered with `ndk-context` (`init_with_env`), so `morpho-android` does not depend on it. The Kotlin component is an `.aar` in rustls's Maven archive on GitHub, versioned like the `rustls-platform-verifier-android` crate:
+  - **fast path:** xtask reads the app's `cargo tree`, downloads the `.aar` once into `~/.morpho`, checks it against a SHA-256 pinned in `xtask/src/android/verifier.rs`, and dexes its `classes.jar` with the host. It leaves out the `.aar`'s network security config, which only lets the verifier fetch revocation lists over plain HTTP. It also adds INTERNET to the manifest when the app uses `morpho-http` or `reqwest`.
+  - **Gradle:** the app's `settings.gradle.kts` (the counter template) reads the version from `cargo tree` and adds the Maven repository; the `:morpho` module adds the dependency. The module's new `consumer-rules.pro` keeps `org.rustls.platformverifier` and `dev.morpho` through R8 (before, nothing kept the host's methods that only Rust calls, such as `MorphoIme.request` and `MorphoBack.setWanted`).
+- `webpki-roots` uses the `webpki-root-certs` crate (whole certificates, which reqwest needs) as the only roots.
+
 ## 10. `morpho-sqlite`
 
 ```rust
