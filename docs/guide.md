@@ -478,6 +478,7 @@ If nothing changed, no frame runs at all.
   - Inside a scroll, a press waits 100 ms (Android's tap timeout). A drag that starts first cancels it, and a quicker release shows it at once.
   - While a ripple runs, the app keeps asking for frames, and it stops once the ripple is gone.
 - **Text fields:** a tap on a field gives it focus and opens a keyboard session with a new number. The host bridge (Android `InputConnection`, iOS `UITextInput`) passes that number back with every call, so a late call meant for an earlier field is ignored. Keyboard calls become editor commands (`morpho_core::edit`), with positions converted from UTF-16. After each change the app tells the bridge either to update the selection (the keyboard's own edits) or to restart (the app or a filter changed the text), so suggestions and swipe typing are never reset by their own echo. The keyboard's height pads the root view, and the focused caret is scrolled into view.
+- After a tap runs its action, further taps are ignored until the next frame shows what it did, so a quick double tap cannot act twice on a screen that is already out of date (it would push the same screen twice).
 - Drags past the touch slop go to the innermost scroll container that can move along the drag. Velocity over the last 100 ms starts an exponential fling (time constant 0.325 s).
 
 ---
