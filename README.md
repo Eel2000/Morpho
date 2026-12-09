@@ -144,6 +144,7 @@ Every pull request is tracked in [docs/progress.md](docs/progress.md); the full 
 | [hosts.md](docs/hosts.md) | The Android, iOS and desktop hosts |
 | [debugging.md](docs/debugging.md) | Logs, LLDB, using existing crates on phones |
 | [preview.md](docs/preview.md) | Live previews in VS Code |
+| [platform-views.md](docs/platform-views.md) | Design (accepted): native views inside Morpho layouts, permissions and the camera plugin |
 
 ## Contributing
 

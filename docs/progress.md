@@ -186,6 +186,10 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 - **Docs:** [guide.md](guide.md) is the user guide: a Learning section (eleven steps from a first view to async work and custom layouts, every snippet compiled against the prelude), a reference of views, state and rules, and a walk through the frame pipeline, runtime, views and input. The README now describes what works, the crates' state, the examples and the roadmap status, and links the guide first. Keep both current when a feature lands.
 
+## Accepted designs, not started
+
+- **Platform views and the camera ([platform-views.md](platform-views.md)):** native views placed by Morpho's layout under a translucent Skia surface, touch fall-through, a plugin API (`host_call`), permissions, and `morpho-camera` (CameraX, AVFoundation). Accepted 2026-12-09 with the §13 decisions. Five phases, after M3b.
+
 ## Next (M2, text input)
 
 The rest of M2, each its own pull request into `staging`:
