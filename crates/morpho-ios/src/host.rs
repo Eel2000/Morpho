@@ -6,7 +6,7 @@ use crate::view::{MorphoSceneObserver, MorphoView, MorphoViewController};
 use crate::PROTOCOL_VERSION;
 use morpho_core::app::App;
 use morpho_core::layout::Insets;
-use morpho_core::view::View;
+use morpho_core::view::IntoRoot;
 use morpho_core::Size;
 use morpho_skia::{PixelFormat, Renderer};
 use objc2::rc::Retained;
@@ -82,15 +82,16 @@ fn invalidate() {
 ///
 /// # Safety
 /// `window_scene` must be a `UIWindowScene`; call on the main thread.
-pub unsafe fn start<V: View>(window_scene: *mut c_void, root: impl FnOnce() -> V) -> i32 {
+pub unsafe fn start<A: IntoRoot>(window_scene: *mut c_void, app: impl FnOnce() -> A) -> i32 {
     install_panic_hook();
     install_logging();
     let mtm = MainThreadMarker::new().expect("morpho_start must be called on the main thread");
     // SAFETY: the caller passes a UIWindowScene, alive during this call.
     let scene = unsafe { &*window_scene.cast::<UIWindowScene>() };
 
+    set_paths();
     let renderer = Renderer::new();
-    let mut ui = App::new(root(), renderer.text());
+    let mut ui = App::new(app().into_root(), renderer.text());
     ui.set_text_gestures(morpho_core::app::TextGestures::Ios);
     ui.on_frame_request(request_frame);
     crate::wake::install_wake_hook(request_frame);
@@ -117,6 +118,18 @@ pub unsafe fn start<V: View>(window_scene: *mut c_void, root: impl FnOnce() -> V
 pub(crate) fn screen_bounds(mtm: MainThreadMarker) -> CGRect {
     #[allow(deprecated)]
     UIScreen::mainScreen(mtm).bounds()
+}
+
+/// The app's folders (docs/app-basics.md §8). iOS gives every app its
+/// sandbox container as `HOME` (what `NSHomeDirectory` reads) and its own
+/// temp folder as `TMPDIR`.
+fn set_paths() {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    morpho_core::paths::set(morpho_core::paths::Dirs {
+        data: home.join("Library/Application Support"),
+        cache: home.join("Library/Caches"),
+        temp: std::env::temp_dir(),
+    });
 }
 
 pub(crate) fn set_view(view: Retained<MorphoView>) {

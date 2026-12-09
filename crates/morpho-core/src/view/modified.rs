@@ -1,7 +1,7 @@
 //! Modifiers on views: `.padding(16).background(Color::WHITE).corner_radius(12)`.
 
 use super::navigation::{BarAction, BarEdit, BarPref};
-use super::{AnyView, Button, Clickable, Cx, Dialog, Present, SheetFrame, View};
+use super::{AnyView, Button, Clickable, Cx, Dialog, Present, Provide, SheetFrame, View};
 use crate::layout::{Alignment, Insets, Modifier};
 use crate::runtime::State;
 use crate::tree::{NodeId, SegmentId};
@@ -148,6 +148,12 @@ macro_rules! modifier_methods {
                 on_dismiss: impl Fn() + 'static,
             ) -> Present<Self, W> {
                 Present::new(self, content, style, on_dismiss)
+            }
+            /// Makes `value` readable with [`crate::view::use_ctx`] in every
+            /// component built inside this view, hiding a value of the same
+            /// type provided further up (a fake database in a preview).
+            fn provide<T: Clone + 'static>(self, value: T) -> Provide<Self> {
+                Provide::new(self, value)
             }
             $(
                 $(#[$doc])*

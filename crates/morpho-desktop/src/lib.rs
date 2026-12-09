@@ -15,7 +15,7 @@ use std::{
 };
 
 use morpho_core::app::App;
-use morpho_core::view::View;
+use morpho_core::view::IntoRoot;
 use morpho_core::Size;
 use morpho_skia::{PixelFormat, Renderer};
 use winit::{
@@ -187,10 +187,11 @@ impl ApplicationHandler<Wake> for Host {
     }
 }
 
-/// Opens a window and runs the app until it is closed.
-pub fn run<V: View>(root: impl FnOnce() -> V) {
+/// Opens a window and runs the app until it is closed. `app` is a function
+/// returning the root view, or `app(root).provide(..)`.
+pub fn run(app: impl IntoRoot) {
     let renderer = Renderer::new();
-    let ui = App::new(root(), renderer.text());
+    let ui = App::new(app.into_root(), renderer.text());
     let mut host = Host {
         ui,
         renderer,

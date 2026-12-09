@@ -53,7 +53,8 @@ macro_rules! main {
             #[unsafe(no_mangle)]
             unsafe extern "C" fn morpho_start(window_scene: *mut ::std::ffi::c_void) -> i32 {
                 // SAFETY: forwarded from the caller's contract.
-                unsafe { $crate::host::start(window_scene, $root) }
+                // `$root` runs inside `start`, after the app's folders are set.
+                unsafe { $crate::host::start(window_scene, || $root) }
             }
         };
     };

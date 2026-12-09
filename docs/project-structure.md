@@ -30,6 +30,7 @@ my_app/
 | `main.rs` | `morpho_desktop::run(root)` | Nothing else |
 | `routes.rs` | The route enum (`#[derive(Clone, PartialEq)]`) and what belongs to a route: its title, its icon | One enum per navigation stack |
 | `theme.rs` | `const` colours, spacings, corner radii | No views |
+| `data/` | The services the app provides with `app(root).provide(..)` (a notes store, later a database or an HTTP client), one file each, and `data/mod.rs` re-exporting them | No views. Pages read them with `use_ctx::<T>()`. A service is a cheap `Clone` handle |
 | `pages/<name>.rs` | One screen: a `#[component] pub fn <name>(..) -> impl View` named after the file | Its state, its bar (`.navigation_title`, `.toolbar`) and what it presents (`.sheet`, `.alert`). Helpers only this screen uses stay private in its file |
 | `pages/mod.rs` | `mod <name>;` and `pub use <name>::<name>;` for each page | Nothing else |
 | `components/<name>.rs` | A view used by **two or more** pages: a `pub fn <name>(..) -> impl View` (or a `#[component]` when it has state) | No navigation: a component takes values and callbacks (it may read display data, such as a route's title) and never pushes or pops, so any page can use it |
@@ -40,7 +41,7 @@ my_app/
 
 - A helper starts in the page that needs it. When a second page needs it, it moves to `components/`.
 - A page that grows its own pieces can become a folder: `pages/settings/mod.rs` holds the page, and `pages/settings/<piece>.rs` the pieces only it uses.
-- Data and services (a database, an HTTP client, models) get their own modules beside `pages/` (`src/data/`, `src/models.rs`) once M3b brings them (docs/app-basics.md §7–§10).
+- Data and services (a database, an HTTP client, models) live in `src/data/`, beside `pages/`. `lib.rs` provides them: `pub fn gallery() -> impl IntoRoot { app(gallery_app).provide(data::Notes::file()) }`, and `main!(gallery())` (docs/app-basics.md §7).
 
 ## Names
 

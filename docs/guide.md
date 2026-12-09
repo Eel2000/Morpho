@@ -2,6 +2,8 @@
 
 This guide describes Morpho as it is built today. It has two parts. **Learning Morpho** is a step-by-step tutorial that builds a small app, from a first line of text to async work and custom layouts. **Reference** and **How it works** then cover each feature in detail, along with what happens inside the framework.
 
+New to Morpho? [Getting started](getting-started.md) installs the tools and runs an app on your phone first.
+
 The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hosts.md](hosts.md)) describe where Morpho is going. This guide sticks to what you can run now. [progress.md](progress.md) tracks the build pull request by pull request.
 
 **Contents**
@@ -397,6 +399,10 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `.sheet(..).interactive_dismiss(false)` | No drag, tap outside or back closes it; only the app does |
 | `view.sheet_item(item, \|item\| content)` | A sheet while `item: State<Option<T>>` is `Some`; closing it sets `None` |
 | `view.full_screen_cover(show, \|\| content)` | Covers the whole window, sliding up; back closes it |
+| `app(root).provide(value)` | The app with a service every screen can read; hand it to `main!` |
+| `view.provide(value)` | `value` visible to this view's subtree only, hiding an outer one of its type (a fake in a preview) |
+| `use_ctx::<T>()`, `try_use_ctx::<T>()` | In a body: the nearest provided `T` (panics naming `T` if none), or `Option<T>` |
+| `paths::data_dir()`, `cache_dir()`, `temp_dir()` | The app's folders: kept and backed up, clearable by the system, temporary |
 | `navigation_stack(root).destination(\|route\| view)` | A stack of screens under a Material or iOS bar. `.path(State<Vec<Route>>)` lets the app own the path. Covered screens stay built and keep their state; popped ones are torn down |
 | `use_navigator::<Route>()` | In a component's body: the nearest stack of that route type. `push`, `pop`, `pop_to_root`, `set_path`, `path`, `depth`. Copy it into tap handlers |
 | `view.navigation_title(text)` / `.toolbar([buttons])` / `.navigation_bar_hidden(bool)` | The bar of the screen this view is in: its title, its trailing actions, or no bar |
