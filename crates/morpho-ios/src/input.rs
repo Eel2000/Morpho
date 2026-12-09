@@ -64,12 +64,12 @@ define_class!(
     pub struct MorphoTextRange;
 
     impl MorphoTextRange {
-        #[unsafe(method(start))]
+        #[unsafe(method_id(start))]
         fn start(&self) -> Retained<UITextPosition> {
             Retained::into_super(self.ivars().start.clone())
         }
 
-        #[unsafe(method(end))]
+        #[unsafe(method_id(end))]
         fn end(&self) -> Retained<UITextPosition> {
             Retained::into_super(self.ivars().end.clone())
         }
@@ -220,11 +220,14 @@ define_class!(
     unsafe impl UITextInput for MorphoTextInputView {
         // Text.
 
-        #[unsafe(method(textInRange:))]
+        #[unsafe(method_id(textInRange:))]
         fn text_in_range(&self, range: &UITextRange) -> Option<Retained<NSString>> {
-            let snap = self.snapshot()?;
-            let (a, b) = offsets_of(range);
-            Some(NSString::from_str(&utf16_slice(&snap.text, a, b)))
+            // `?` does not work directly in a `define_class!` body.
+            (|| -> Option<Retained<NSString>> {
+                let snap = self.snapshot()?;
+                let (a, b) = offsets_of(range);
+                Some(NSString::from_str(&utf16_slice(&snap.text, a, b)))
+            })()
         }
 
         #[unsafe(method(replaceRange:withText:))]
@@ -241,11 +244,14 @@ define_class!(
 
         // Selection and marked text.
 
-        #[unsafe(method(selectedTextRange))]
+        #[unsafe(method_id(selectedTextRange))]
         fn selected_text_range(&self) -> Option<Retained<UITextRange>> {
-            let snap = self.snapshot()?;
-            let (a, b) = snap.selection;
-            Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
+            // `?` does not work directly in a `define_class!` body.
+            (|| -> Option<Retained<UITextRange>> {
+                let snap = self.snapshot()?;
+                let (a, b) = snap.selection;
+                Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
+            })()
         }
 
         #[unsafe(method(setSelectedTextRange:))]
@@ -260,13 +266,16 @@ define_class!(
             });
         }
 
-        #[unsafe(method(markedTextRange))]
+        #[unsafe(method_id(markedTextRange))]
         fn marked_text_range(&self) -> Option<Retained<UITextRange>> {
-            let (a, b) = self.snapshot()?.composing?;
-            Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
+            // `?` does not work directly in a `define_class!` body.
+            (|| -> Option<Retained<UITextRange>> {
+                let (a, b) = self.snapshot()?.composing?;
+                Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
+            })()
         }
 
-        #[unsafe(method(markedTextStyle))]
+        #[unsafe(method_id(markedTextStyle))]
         fn marked_text_style(&self) -> Option<Retained<objc2_foundation::NSDictionary>> {
             None
         }
@@ -295,30 +304,30 @@ define_class!(
 
         // Positions.
 
-        #[unsafe(method(beginningOfDocument))]
+        #[unsafe(method_id(beginningOfDocument))]
         fn beginning_of_document(&self) -> Retained<UITextPosition> {
             Retained::into_super(MorphoTextPosition::new(self.mtm(), 0))
         }
 
-        #[unsafe(method(endOfDocument))]
+        #[unsafe(method_id(endOfDocument))]
         fn end_of_document(&self) -> Retained<UITextPosition> {
             let len = self.len16();
             Retained::into_super(MorphoTextPosition::new(self.mtm(), len))
         }
 
-        #[unsafe(method(textRangeFromPosition:toPosition:))]
+        #[unsafe(method_id(textRangeFromPosition:toPosition:))]
         fn text_range(&self, from: &UITextPosition, to: &UITextPosition) -> Option<Retained<UITextRange>> {
             let len = self.len16();
             let (a, b) = (offset_of(from).min(len), offset_of(to).min(len));
             Some(Retained::into_super(MorphoTextRange::new(self.mtm(), a, b)))
         }
 
-        #[unsafe(method(positionFromPosition:offset:))]
+        #[unsafe(method_id(positionFromPosition:offset:))]
         fn position_offset(&self, position: &UITextPosition, offset: NSInteger) -> Option<Retained<UITextPosition>> {
             self.moved(offset_of(position) as isize + offset)
         }
 
-        #[unsafe(method(positionFromPosition:inDirection:offset:))]
+        #[unsafe(method_id(positionFromPosition:inDirection:offset:))]
         fn position_direction(
             &self,
             position: &UITextPosition,
@@ -344,14 +353,14 @@ define_class!(
             offset_of(to) as NSInteger - offset_of(from) as NSInteger
         }
 
-        #[unsafe(method(positionWithinRange:farthestInDirection:))]
+        #[unsafe(method_id(positionWithinRange:farthestInDirection:))]
         fn farthest(&self, range: &UITextRange, direction: UITextLayoutDirection) -> Option<Retained<UITextPosition>> {
             let (a, b) = offsets_of(range);
             let back = direction == UITextLayoutDirection::Left || direction == UITextLayoutDirection::Up;
             Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), if back { a } else { b })))
         }
 
-        #[unsafe(method(characterRangeByExtendingPosition:inDirection:))]
+        #[unsafe(method_id(characterRangeByExtendingPosition:inDirection:))]
         fn extend(&self, position: &UITextPosition, direction: UITextLayoutDirection) -> Option<Retained<UITextRange>> {
             let p = offset_of(position);
             let back = direction == UITextLayoutDirection::Left || direction == UITextLayoutDirection::Up;
@@ -394,38 +403,47 @@ define_class!(
             }
         }
 
-        #[unsafe(method(selectionRectsForRange:))]
+        #[unsafe(method_id(selectionRectsForRange:))]
         fn selection_rects(&self, _range: &UITextRange) -> Retained<NSArray<UITextSelectionRect>> {
             // Morpho draws the selection itself.
             NSArray::new()
         }
 
-        #[unsafe(method(closestPositionToPoint:))]
+        #[unsafe(method_id(closestPositionToPoint:))]
         fn closest_position(&self, point: CGPoint) -> Option<Retained<UITextPosition>> {
-            let p = self.window_point(point);
-            let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
-            Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), offset)))
+            // `?` does not work directly in a `define_class!` body.
+            (|| -> Option<Retained<UITextPosition>> {
+                let p = self.window_point(point);
+                let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
+                Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), offset)))
+            })()
         }
 
-        #[unsafe(method(closestPositionToPoint:withinRange:))]
+        #[unsafe(method_id(closestPositionToPoint:withinRange:))]
         fn closest_position_within(&self, point: CGPoint, range: &UITextRange) -> Option<Retained<UITextPosition>> {
-            let p = self.window_point(point);
-            let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
-            let (a, b) = offsets_of(range);
-            Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), offset.clamp(a, b))))
+            // `?` does not work directly in a `define_class!` body.
+            (|| -> Option<Retained<UITextPosition>> {
+                let p = self.window_point(point);
+                let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
+                let (a, b) = offsets_of(range);
+                Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), offset.clamp(a, b))))
+            })()
         }
 
-        #[unsafe(method(characterRangeAtPoint:))]
+        #[unsafe(method_id(characterRangeAtPoint:))]
         fn character_range_at(&self, point: CGPoint) -> Option<Retained<UITextRange>> {
-            let p = self.window_point(point);
-            let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
-            let end = (offset + 1).min(self.len16());
-            Some(Retained::into_super(MorphoTextRange::new(self.mtm(), offset, end)))
+            // `?` does not work directly in a `define_class!` body.
+            (|| -> Option<Retained<UITextRange>> {
+                let p = self.window_point(point);
+                let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
+                let end = (offset + 1).min(self.len16());
+                Some(Retained::into_super(MorphoTextRange::new(self.mtm(), offset, end)))
+            })()
         }
 
         // Delegate and tokenizer.
 
-        #[unsafe(method(inputDelegate))]
+        #[unsafe(method_id(inputDelegate))]
         fn input_delegate(&self) -> Option<Retained<ProtocolObject<dyn UITextInputDelegate>>> {
             self.ivars().delegate.borrow().as_ref().and_then(Weak::load)
         }
@@ -435,15 +453,16 @@ define_class!(
             *self.ivars().delegate.borrow_mut() = delegate.map(Weak::from);
         }
 
-        #[unsafe(method(tokenizer))]
+        #[unsafe(method_id(tokenizer))]
         fn tokenizer(&self) -> Retained<ProtocolObject<dyn UITextInputTokenizer>> {
             let tokenizer = self.ivars().tokenizer.get_or_init(|| {
-                let input: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
-                // SAFETY: the tokenizer keeps a weak reference to this view.
+                let responder: &objc2_ui_kit::UIResponder = self;
+                // SAFETY: the view conforms to UITextInput; the tokenizer
+                // keeps a weak reference to it.
                 unsafe {
                     UITextInputStringTokenizer::initWithTextInput(
                         UITextInputStringTokenizer::alloc(self.mtm()),
-                        input,
+                        responder,
                     )
                 }
             });
@@ -470,7 +489,8 @@ impl MorphoTextInputView {
         // SAFETY: `initWithFrame:` is UIView's designated initializer.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: cg(frame)] };
         // UIKit draws no caret or selection: Morpho does.
-        view.setTintColor(Some(&UIColor::clearColor()));
+        // SAFETY: setting a colour on a view we own, on the main thread.
+        unsafe { view.setTintColor(Some(&UIColor::clearColor())) };
         view.setBackgroundColor(Some(&UIColor::clearColor()));
         view.setUserInteractionEnabled(false);
         view
@@ -508,22 +528,16 @@ impl MorphoTextInputView {
     fn notify_text_change(&self) {
         if let Some(delegate) = self.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
             let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
-            // SAFETY: plain notifications to UIKit's input delegate.
-            unsafe {
-                delegate.textWillChange(Some(me));
-                delegate.textDidChange(Some(me));
-            }
+            delegate.textWillChange(Some(me));
+            delegate.textDidChange(Some(me));
         }
     }
 
     fn notify_selection_change(&self) {
         if let Some(delegate) = self.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
             let me: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
-            // SAFETY: plain notifications to UIKit's input delegate.
-            unsafe {
-                delegate.selectionWillChange(Some(me));
-                delegate.selectionDidChange(Some(me));
-            }
+            delegate.selectionWillChange(Some(me));
+            delegate.selectionDidChange(Some(me));
         }
     }
 }
