@@ -7,6 +7,12 @@ use crate::layout::{Insets, Modifier};
 use crate::tree::NodeId;
 use crate::{runtime, Color, DisplayList, DrawCmd, Rect};
 
+/// What back closes.
+enum Back {
+    Stack(std::rc::Rc<dyn crate::view::NavHost>),
+    Layer(LayerId),
+}
+
 impl App {
     /// Starts new layers' enter transitions, turns hidden ones around and
     /// removes those whose exit transition ended. Before layout.
@@ -211,7 +217,7 @@ impl App {
     /// only then, so leaving the app keeps the system's animation
     /// (docs/app-basics.md §5).
     pub fn wants_back(&self) -> bool {
-        self.ime.menu.open || self.back_layer().is_some()
+        self.ime.menu.open || self.back_target().is_some()
     }
 
     /// Closes the topmost thing back closes: the edit menu, else the
@@ -222,20 +228,29 @@ impl App {
             self.hide_menu();
             return true;
         }
-        let Some(id) = self.back_layer() else {
-            return false;
-        };
-        self.dismiss_layer(id);
+        match self.back_target() {
+            Some(Back::Stack(host)) => host.pop(),
+            Some(Back::Layer(id)) => self.dismiss_layer(id),
+            None => return false,
+        }
         self.repaint();
         true
     }
 
-    /// The topmost layer back would close. Layers under a modal one that
-    /// does not close on back are out of reach.
-    fn back_layer(&self) -> Option<LayerId> {
-        for layer in self.cx.layers.iter().rev().filter(|l| !l.leaving) {
+    /// What back closes, topmost first: in each layer (then the root view),
+    /// a navigation stack with a screen to pop, else the layer itself if it
+    /// closes on back. Below a modal layer nothing is in reach.
+    fn back_target(&self) -> Option<Back> {
+        for (root, layer) in self.input_roots() {
+            if let Some(host) = self.back_stack(root) {
+                return Some(Back::Stack(host));
+            }
+            let Some(id) = layer else {
+                continue;
+            };
+            let layer = self.cx.layers.iter().find(|l| l.id == id)?;
             if layer.style.dismiss_on_back {
-                return Some(layer.id);
+                return Some(Back::Layer(id));
             }
             if layer.style.modal {
                 return None;

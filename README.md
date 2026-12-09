@@ -8,7 +8,7 @@
 
 Morpho is a mobile-first, cross-platform UI framework for Rust. You write your interface once as plain Rust functions. Morpho draws it on Android and iOS with Skia, using Material on Android and Cupertino on iOS.
 
-> **Status: early, working core (milestones M1 and M2).** The reactive runtime, layout, the basic views, tappable views with the press ripple, scrolling, lists, async work and text fields with the platform keyboard run on Android phones and the iOS simulator. Navigation is next. It is not ready for production apps yet.
+> **Status: early, working core (milestones M1 and M2, M3 under way).** The reactive runtime, layout, the basic views, tappable views with the press ripple, scrolling, lists, async work and text fields with the platform keyboard run on Android phones and the iOS simulator. Navigation stacks, sheets, alerts and confirmation dialogs are new in M3, with Android's back button and the iOS edge swipe. HTTP and SQLite are next. It is not ready for production apps yet.
 >
 > **V1 is mobile only:** Android and iOS. The desktop window is a development preview, not a target.
 
@@ -53,11 +53,14 @@ fn counter() -> impl View {
 | State | `state`, `remember`, `derived`, `rx!`, `key(id, \|\| ..)`; state is freed with its component |
 | Components | `#[component]` functions whose body is skipped when their parameters are equal |
 | Async | `spawn`, `.task`, `.task_id`, `compute`, `sleep`, `StateSender` |
+| Navigation | `navigation_stack(root).destination(..)`, `use_navigator::<Route>()` (push, pop, pop to root, set the path), `.navigation_title`, `.toolbar`, `.navigation_bar_hidden`; a Material or iOS bar and transition, the iOS edge swipe to go back. Covered screens keep their state |
+| Presentation | `.sheet`, `.alert`, `.confirmation_dialog`, in the Material or Cupertino look |
+| Back | Android's back button and gesture (Android 16 included) pop screens and close sheets and dialogs before leaving the app; Escape in the desktop preview |
 | Input | Taps with the Material press ripple (buttons and `.clickable` views); drag and fling scrolling |
 | Text | Typing with the platform keyboard (composition, autocorrect, the action key), a blinking caret, double tap and long press to select, selection handles, a magnifier, Cut / Copy / Paste / Select all, arrow keys and hardware-keyboard shortcuts, keyboard avoidance |
 | Platforms | Android (tested on Samsung Galaxy A15 and Note20), iOS simulator (Rust host). The desktop window is a development preview |
 
-Next: navigation, HTTP and SQLite (M3, [docs/app-basics.md](docs/app-basics.md)), and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
+Next in M3 ([docs/app-basics.md](docs/app-basics.md)): dragging sheets and their detents, then `list`, services, files, HTTP and SQLite; and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
 
 ## Architecture
 
@@ -79,6 +82,7 @@ Next: navigation, HTTP and SQLite (M3, [docs/app-basics.md](docs/app-basics.md))
 | `cargo xtask android run`<br>`cargo xtask ios run` | The MAUI-style counter sample on a phone or simulator: image, text, a counting button, scrolling |
 | `cargo xtask android run --app clickable`<br>`cargo xtask ios run --app clickable` | `.clickable(..)` on settings rows and cards, with the Android press ripple |
 | `cargo xtask android run --app todo`<br>`cargo xtask ios run --app todo` | A todo list kept in memory (a `Vec` in one `State`) in a lazy stack: a New task form (title, description, category chips), mark done, delete, filter, clear done, add 1,000 |
+| `cargo xtask android run --app gallery`<br>`cargo xtask ios run --app gallery` | The gallery: every control Morpho has, one screen each in a navigation stack (text, buttons, `.clickable`, text fields, stacks, `flow` chips, an image, async work, a lazy strip of 1,000 tiles, sheets and dialogs, nested navigation). Each milestone adds its controls here. It is also the reference layout for a Morpho app ([docs/project-structure.md](docs/project-structure.md)). `cargo run -p gallery` opens it in the desktop preview |
 | `cargo run -p morpho-desktop --example tasks` | A `.task` clock, `compute` on another thread, a thread reporting progress |
 | `cargo run -p morpho-desktop --example lazy_list` | 10,000 rows in a lazy stack, built only while near the screen |
 | `cargo run -p morpho-desktop --example flow` | Wrapping chips with `flow`, each keeping its selection with `key` |
@@ -98,6 +102,27 @@ The todo sample ([examples/todo](examples/todo/src/lib.rs)) runs from the same s
 | Todo on an Android phone | Todo on the iOS simulator |
 |---|---|
 | <img src="docs/demo/images/android-todo-sample.png" width="240" alt="The todo sample on a Samsung Galaxy A15: Todos title, 2 left of 4, Clear done, Add task and Add 1,000 buttons, All Active Done filters, Buy milk and Call the bank done with Undo, Water the plants and Pay the rent open with Done"> | <img src="docs/demo/images/ios-todo-sample.png" width="240" alt="The todo sample on the iPhone 16 Pro simulator in the same state: Todos title, 2 left of 4, Buy milk and Call the bank done with Undo, Water the plants and Pay the rent open with Done"> |
+
+### The gallery
+
+[examples/gallery](examples/gallery/src/lib.rs) shows every control Morpho has, one screen each. The home screen lists the sections; tapping one pushes its screen, and back (the bar's arrow, Android's back button, or the iOS edge swipe) pops it.
+
+| Home | Chips in a flow | A sheet |
+|---|---|---|
+| <img src="docs/demo/images/android-gallery-home.png" width="240" alt="The gallery home screen on a Samsung Galaxy A15: a Gallery title and a list of sections, Text, Buttons, Text fields, Stacks, Chips in a flow, Image, Async, A lazy strip, Sheets and dialogs"> | <img src="docs/demo/images/android-gallery-chips.png" width="240" alt="The Chips in a flow screen: a back arrow and title in the bar, topic chips wrapped over several lines with three picked"> | <img src="docs/demo/images/android-gallery-sheet.png" width="240" alt="The Sheets and dialogs screen dimmed under a scrim, with a sheet at the bottom holding a star rating and Close and Done buttons"> |
+
+### How an app is laid out
+
+Every Morpho app follows the gallery's layout, described in [docs/project-structure.md](docs/project-structure.md):
+
+```
+src/
+├── lib.rs          the root view (a navigation_stack) and the entry points
+├── routes.rs       the screens the stack can push
+├── theme.rs        shared colours
+├── pages/          one file per screen
+└── components/     reusable views, one file each
+```
 
 ### Tappable views
 
@@ -173,7 +198,7 @@ The host is Rust: `morpho-ios` defines the view controller and a `CAMetalLayer`-
 | **M1i** iOS surfaces | The same on the iOS simulator | Rust host runs on the simulator; iPhone next |
 | **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS | Done on Android phones; iOS checked on the simulator |
 | **M2.5** Seam spike | Prove native controls can plug in without changing app code | Postponed |
-| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Design accepted; lazy lists, async tasks, sheets and alerts done |
+| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Lazy lists, async tasks, navigation stacks, sheets and alerts done; HTTP and SQLite next |
 | **M4** Polish | Material and Cupertino styling, CLI, experimental release | Material press ripple done; rest planned |
 
 Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
@@ -191,6 +216,7 @@ Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 | [docs/text-ime.md](docs/text-ime.md) | Text editing, keyboards and IME on Android and iOS |
 | [docs/controls.md](docs/controls.md) | The V1 control catalogue with Material and Cupertino looks |
 | [docs/app-basics.md](docs/app-basics.md) | M3 design: navigation, sheets and dialogs, back, `list`, services, SQLite and HTTP |
+| [docs/project-structure.md](docs/project-structure.md) | How a Morpho app's files are laid out: pages, components, routes, theme, assets |
 | [docs/preview.md](docs/preview.md) | Live previews docked in VS Code |
 
 ## Contributing

@@ -40,8 +40,9 @@ pub mod prelude {
     pub use crate::text::{TextAlign, TextStyle};
     pub use crate::tree::{Axis, Flow, LayoutChildren, LayoutPolicy};
     pub use crate::view::{
-        button, component, flow, for_each, hstack, image, layout, lazy_hstack, lazy_vstack, scroll,
-        secure_field, spacer, text, text_field, vstack, zstack, Role, TaskExt, View, ViewExt,
+        button, component, flow, for_each, hstack, image, layout, lazy_hstack, lazy_vstack,
+        navigation_stack, scroll, secure_field, spacer, text, text_field, use_navigator, vstack,
+        zstack, Navigator, Role, TaskExt, View, ViewExt,
     };
     pub use crate::{Color, Size};
 }

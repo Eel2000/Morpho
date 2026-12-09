@@ -317,6 +317,14 @@ struct Node {
     /// painting and hit testing; layout ignores it. Presented layers slide
     /// with it.
     translation: (f32, f32),
+    /// Not painted and takes no input, with its subtree; still laid out.
+    /// A screen covered by another in a navigation stack.
+    hidden: bool,
+    /// Painted but takes no input, with its subtree (screens while they
+    /// move).
+    inert: bool,
+    /// Painted at this opacity, with its subtree, as one group.
+    opacity: f32,
     /// This node's own size could change.
     dirty: bool,
     /// A descendant is dirty, so the measure body must run again.
@@ -394,6 +402,9 @@ impl Tree {
             scroll: 0.0,
             max_scroll: 0.0,
             translation: (0.0, 0.0),
+            hidden: false,
+            inert: false,
+            opacity: 1.0,
             dirty: true,
             child_dirty: false,
             measured_pass: 0,
@@ -753,6 +764,35 @@ impl Tree {
     /// follow; constraints and sizes do not change.
     pub fn set_translation(&mut self, id: NodeId, translation: (f32, f32)) {
         self.node_mut(id).translation = translation;
+    }
+
+    /// Hides a node and its subtree: not painted, no input. Layout still
+    /// runs, so showing it again needs no relayout.
+    pub fn set_hidden(&mut self, id: NodeId, hidden: bool) {
+        self.node_mut(id).hidden = hidden;
+    }
+
+    /// Stops a node and its subtree from taking input; it is still painted.
+    pub fn set_inert(&mut self, id: NodeId, inert: bool) {
+        self.node_mut(id).inert = inert;
+    }
+
+    /// Paints a node and its subtree at `opacity` (0 to 1), as one group.
+    pub fn set_opacity(&mut self, id: NodeId, opacity: f32) {
+        self.node_mut(id).opacity = opacity.clamp(0.0, 1.0);
+    }
+
+    /// False if the node or one of its ancestors is hidden.
+    pub fn is_shown(&self, id: NodeId) -> bool {
+        let mut at = Some(id);
+        while let Some(n) = at {
+            let node = self.node(n);
+            if node.hidden {
+                return false;
+            }
+            at = node.parent;
+        }
+        true
     }
 
     /// Where a node sits inside its parent's content origin: its layout

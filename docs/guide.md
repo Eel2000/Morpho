@@ -393,6 +393,9 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `view.sheet(show, \|\| content)` | A bottom sheet while `show: State<bool>` is true. A tap above it or back closes it |
 | `view.alert(show, title, [buttons])` | A dialog; `.message(..)` adds text. `button(..).role(Role::Cancel)` runs on back; `Role::Destructive` is red |
 | `view.confirmation_dialog(show, title, [buttons])` | A Material bottom sheet of actions or an iOS action sheet. A tap outside or back runs `Cancel` |
+| `navigation_stack(root).destination(\|route\| view)` | A stack of screens under a Material or iOS bar. `.path(State<Vec<Route>>)` lets the app own the path. Covered screens stay built and keep their state; popped ones are torn down |
+| `use_navigator::<Route>()` | In a component's body: the nearest stack of that route type. `push`, `pop`, `pop_to_root`, `set_path`, `path`, `depth`. Copy it into tap handlers |
+| `view.navigation_title(text)` / `.toolbar([buttons])` / `.navigation_bar_hidden(bool)` | The bar of the screen this view is in: its title, its trailing actions, or no bar |
 
 ### State and runtime
 
@@ -478,7 +481,7 @@ If nothing changed, no frame runs at all.
 ## Limits today
 
 - Rendering is CPU Skia. Metal and GL backends come later, and size and memory budgets are not measured yet.
-- The iOS keyboard bridge is checked on the simulator only, not on an iPhone, and the iOS magnifier is not yet run there. There is no navigation yet and no theming (dark mode keeps a light app); sheets cannot be dragged yet.
+- The iOS keyboard bridge is checked on the simulator only, not on an iPhone, and the iOS magnifier is not yet run there. There is no theming yet (dark mode keeps a light app); sheets cannot be dragged yet, and the navigation bar has no large titles or icons.
 - The press ripple is Material's on both platforms; the iOS highlight comes with Cupertino styling (M4). `.clickable` has no long press yet (text fields do).
 - V1 is mobile only: the desktop window is a development preview.
 - The iOS host runs on the simulator only so far (an iPhone needs a signing identity), with no App Store build yet.
