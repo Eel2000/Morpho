@@ -1,6 +1,6 @@
 # Platform views and the camera: design
 
-**Status: proposal.** Nothing here is built yet. This document is to be read and accepted before any code is written.
+**Status: accepted (2026-12-09).** Nothing here is built yet. The decisions in §13 are settled.
 
 Morpho draws every control with Skia into a single surface. Some features can't be drawn that way, because the platform owns the pixels: a live camera preview, a map, a web page, video. This document designs a **platform view**: a native view (an Android `View` or an iOS `UIView`) that sits inside Morpho's layout, follows it, and stays below Morpho's own drawing. The camera is the first plugin built on it.
 
@@ -229,7 +229,7 @@ pub fn open_settings();                                    // the app's page in 
 
 - **Android:** `requestPermissions` from `MorphoActivity`, and `onRequestPermissionsResult` sends the answer to Rust. `DeniedForever` means the user denied it and `shouldShowRequestPermissionRationale` is false.
 - **iOS:** each permission's own API (`AVCaptureDevice.requestAccess` for the camera). `Restricted` comes from parental controls.
-- **Declarations:** the app lists what it uses in its manifest file (for example `morpho.toml`: `permissions = ["camera"]`, with an iOS reason text). xtask writes `<uses-permission>` into the Android manifest and the `NS*UsageDescription` keys into `Info.plist`. On iOS, a missing reason makes the system kill the app, so the build fails if one is missing.
+- **Declarations:** the app lists what it uses in its `Cargo.toml`, under `[package.metadata.morpho]`: `permissions = ["camera"]`, with an iOS reason text such as `camera_reason = ".."`. xtask writes `<uses-permission>` into the Android manifest and the `NS*UsageDescription` keys into `Info.plist`. On iOS, a missing reason makes the system kill the app, so the build fails if one is missing.
 - Desktop and the test host answer `Granted`. A test can set any answer.
 
 ## 10. The camera plugin
@@ -290,10 +290,12 @@ Each phase is its own branch and pull request into `staging`, with tests, a gall
 
 Phases 1 to 3 are M2.5 in practice: they prove the native seam with a real use instead of throwaway handlers.
 
-## 13. Open questions
+## 13. Decisions
 
-1. **CameraX is a Maven dependency.** The xtask fast path builds without Gradle. Options: (a) plugins with Maven dependencies always build through Gradle; (b) xtask downloads and caches the listed jars/AARs once, like it does for kotlinc. (b) keeps the fast loop, but it is a download and needs your approval. **Recommendation: (b).**
-2. **One-frame lag on Android.** Accept it in V1 (recommended), or sync the surface post with the UI thread from the start.
-3. **Where plugins live.** In this repository (`crates/morpho-camera`) until the API settles (recommended), or as separate repositories from the start.
-4. **Manifest file.** Is `morpho.toml` the right home for permissions, or `[package.metadata.morpho]` in the app's `Cargo.toml`? The latter needs no new file (recommended).
-5. **Scrims over platform views.** Hiding the view under a modal layer is simple but visible. The alternative is a native dimming view placed by the host above the platform view. Start with hiding (recommended), and revisit if it looks wrong.
+These were open questions; all were settled on 2026-12-09 as recommended.
+
+1. **CameraX and other Maven dependencies:** xtask downloads the jars/AARs a plugin lists once and caches them, as it does for kotlinc, so the fast build path keeps working without Gradle. The download is part of phase 5.
+2. **One-frame lag on Android:** accepted for V1. If it shows on a phone, the surface post will wait for the UI thread to apply that frame's ops.
+3. **Where plugins live:** in this repository (`crates/morpho-camera`) until the API settles.
+4. **Where permissions are declared:** `[package.metadata.morpho]` in the app's `Cargo.toml`; no new file.
+5. **Scrims over platform views:** the platform view is hidden while a modal layer is over it. Revisit if it looks wrong on a phone.
