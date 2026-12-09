@@ -404,9 +404,11 @@ pub fn recompose() -> usize {
 /// scope's new view there, so a child that its parent removed is dropped
 /// before its turn and never runs.
 pub(crate) fn recompose_with(mut apply: impl FnMut()) -> usize {
-    // Ordinary scopes invalid now. `derived` values made invalid during the
-    // pass run too, a bounded number of times in case two feed each other.
-    let waiting: std::collections::HashSet<ScopeId> =
+    // Ordinary scopes invalid now, and those a `derived` value invalidates
+    // during the pass (its readers see the new value in this frame). A
+    // `derived` may run again in the pass, a bounded number of times in case
+    // two feed each other.
+    let mut waiting: std::collections::HashSet<ScopeId> =
         with_inner(|rt| rt.dirty.iter().map(|&(_, id)| id).collect());
     let mut runs: std::collections::HashMap<ScopeId, u32> = Default::default();
     let mut ran = 0;
@@ -427,7 +429,11 @@ pub(crate) fn recompose_with(mut apply: impl FnMut()) -> usize {
         });
         let Some((id, body)) = next else { return ran };
         *runs.entry(id).or_default() += 1;
+        let before = with_inner(|rt| rt.scopes[id].eager.then(|| rt.dirty.clone()));
         run_scope(id, &body);
+        if let Some(before) = before {
+            with_inner(|rt| waiting.extend(rt.dirty.difference(&before).map(|&(_, i)| i)));
+        }
         ran += 1;
         apply();
     }
