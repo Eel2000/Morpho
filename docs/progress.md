@@ -18,6 +18,8 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Back needed a third press to leave the gallery (fixed):** two copies of `MorphoActivity` were stacked in one task when the app was started by xtask (`am start -n`, no launcher intent) and then from its icon, so back showed home twice. `MorphoActivity` is now `singleTop` in both manifests (fast path and the Gradle template) and xtask starts it with the launcher's intent. On the Galaxy Note20: one activity after an xtask start, a launcher start and a bare `am start`; a page, back, back leaves the app. Two xtask tests keep both manifests on `singleTop` and the start on the launcher's intent.
+
 - **HTTP, M3b part 3 ([app-basics.md](app-basics.md) §9.2):**
   - A new crate, `morpho-http`: reqwest 0.13 with rustls (ring) on the `morpho-io` thread. `Http::new()`, requests with headers, query, bearer auth and JSON bodies, `error_for_status`, and `text`/`bytes`/`json` bodies; JSON is decoded on the UI thread, so app types need not be `Send`.
   - **Certificates are checked by the platform** (`rustls-platform-verifier`). On Android, `morpho-http` starts the verifier from `ndk-context`; xtask downloads its Kotlin component once (a 10 KB `.aar` from rustls's Maven archive, pinned by SHA-256) and dexes it with the host, and adds INTERNET to the manifest. Gradle apps get it from the same Maven repository (the counter's `settings.gradle.kts`).

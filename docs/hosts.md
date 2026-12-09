@@ -135,6 +135,8 @@ fn app() -> App {
 
 **Configuration changes** (rotation, screen size, dark mode, font scale, locale, keyboard, density) are declared in `android:configChanges`, so Android does **not** destroy and recreate the activity. The Rust state survives rotation and dark-mode switches; the host just sends `Display` / `Appearance` events.
 
+**One activity per task:** `MorphoActivity` is `launchMode="singleTop"`, and `cargo xtask android run` starts it with the launcher's intent (MAIN, LAUNCHER). Before, a start whose intent did not match the launcher's (xtask's bare `am start -n`, then the app's icon) stacked a second `MorphoActivity` in the task: back then popped to home, closed the top copy onto the other one's home, and only a third press left the app.
+
 ### iOS
 
 1. The template contains a minimal Swift `AppDelegate` and `SceneDelegate`, so apps can add SDKs (Firebase, payments) in Swift as they normally would.

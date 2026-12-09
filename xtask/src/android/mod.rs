@@ -324,7 +324,7 @@ impl Device<'_> {
     /// Stops the app if it runs, then launches it.
     fn start(&self) -> Result {
         let component = format!("{}/{ACTIVITY}", self.package);
-        exec(self.shell().args(["am", "start", "-S", "-n", &component]))?;
+        exec(self.shell().args(start_args(&component)))?;
         eprintln!("Running on {}", self.serial);
         Ok(())
     }
@@ -620,5 +620,45 @@ mod tests {
         let opts = Options::parse(&["--debug", "--serial", "emulator-5554", "--detach"]).unwrap();
         assert!(opts.debug && opts.detach && !opts.full);
         assert_eq!(opts.serial.as_deref(), Some("emulator-5554"));
+    }
+}
+
+/// `am start` for the app, with the launcher's intent (MAIN, LAUNCHER), so
+/// opening the app from its icon later finds this task's activity instead
+/// of stacking a second one.
+fn start_args(component: &str) -> [&str; 9] {
+    [
+        "am",
+        "start",
+        "-S",
+        "-a",
+        "android.intent.action.MAIN",
+        "-c",
+        "android.intent.category.LAUNCHER",
+        "-n",
+        component,
+    ]
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+
+    #[test]
+    fn the_app_starts_with_the_launchers_intent() {
+        let args = start_args("dev.morpho.gallery/dev.morpho.MorphoActivity");
+        assert!(args.windows(2).any(|w| w == ["-a", "android.intent.action.MAIN"]));
+        assert!(args.windows(2).any(|w| w == ["-c", "android.intent.category.LAUNCHER"]));
+    }
+
+    /// Two copies of the activity in one task make back show home twice.
+    #[test]
+    fn both_manifests_keep_one_activity() {
+        let fast = include_str!("../../templates/AndroidManifest.xml");
+        let gradle =
+            include_str!("../../../examples/counter/android/app/src/main/AndroidManifest.xml");
+        for manifest in [fast, gradle] {
+            assert!(manifest.contains(r#"android:launchMode="singleTop""#));
+        }
     }
 }
