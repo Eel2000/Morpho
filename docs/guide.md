@@ -393,6 +393,10 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `view.sheet(show, \|\| content)` | A bottom sheet while `show: State<bool>` is true. A tap above it or back closes it |
 | `view.alert(show, title, [buttons])` | A dialog; `.message(..)` adds text. `button(..).role(Role::Cancel)` runs on back; `Role::Destructive` is red |
 | `view.confirmation_dialog(show, title, [buttons])` | A Material bottom sheet of actions or an iOS action sheet. A tap outside or back runs `Cancel` |
+| `.sheet(..).detents([Detent::Medium, Detent::Large])` | The heights a sheet rests at (also `Fraction(f)`, `Height(h)`); it opens at the lowest. Drag between them, or down past the lowest to close |
+| `.sheet(..).interactive_dismiss(false)` | No drag, tap outside or back closes it; only the app does |
+| `view.sheet_item(item, \|item\| content)` | A sheet while `item: State<Option<T>>` is `Some`; closing it sets `None` |
+| `view.full_screen_cover(show, \|\| content)` | Covers the whole window, sliding up; back closes it |
 | `navigation_stack(root).destination(\|route\| view)` | A stack of screens under a Material or iOS bar. `.path(State<Vec<Route>>)` lets the app own the path. Covered screens stay built and keep their state; popped ones are torn down |
 | `use_navigator::<Route>()` | In a component's body: the nearest stack of that route type. `push`, `pop`, `pop_to_root`, `set_path`, `path`, `depth`. Copy it into tap handlers |
 | `view.navigation_title(text)` / `.toolbar([buttons])` / `.navigation_bar_hidden(bool)` | The bar of the screen this view is in: its title, its trailing actions, or no bar |
@@ -474,6 +478,7 @@ If nothing changed, no frame runs at all.
   - Inside a scroll, a press waits 100 ms (Android's tap timeout). A drag that starts first cancels it, and a quicker release shows it at once.
   - While a ripple runs, the app keeps asking for frames, and it stops once the ripple is gone.
 - **Text fields:** a tap on a field gives it focus and opens a keyboard session with a new number. The host bridge (Android `InputConnection`, iOS `UITextInput`) passes that number back with every call, so a late call meant for an earlier field is ignored. Keyboard calls become editor commands (`morpho_core::edit`), with positions converted from UTF-16. After each change the app tells the bridge either to update the selection (the keyboard's own edits) or to restart (the app or a filter changed the text), so suggestions and swipe typing are never reset by their own echo. The keyboard's height pads the root view, and the focused caret is scrolled into view.
+- After a tap runs its action, further taps are ignored until the next frame shows what it did, so a quick double tap cannot act twice on a screen that is already out of date (it would push the same screen twice).
 - Drags past the touch slop go to the innermost scroll container that can move along the drag. Velocity over the last 100 ms starts an exponential fling (time constant 0.325 s).
 
 ---
@@ -481,7 +486,7 @@ If nothing changed, no frame runs at all.
 ## Limits today
 
 - Rendering is CPU Skia. Metal and GL backends come later, and size and memory budgets are not measured yet.
-- The iOS keyboard bridge is checked on the simulator only, not on an iPhone, and the iOS magnifier is not yet run there. There is no theming yet (dark mode keeps a light app); sheets cannot be dragged yet, and the navigation bar has no large titles or icons.
+- The iOS keyboard bridge is checked on the simulator only, not on an iPhone, and the iOS magnifier is not yet run there. There is no theming yet (dark mode keeps a light app); the navigation bar has no large titles, and a scroll inside a sheet does not hand a drag over to the sheet midway.
 - The press ripple is Material's on both platforms; the iOS highlight comes with Cupertino styling (M4). `.clickable` has no long press yet (text fields do).
 - V1 is mobile only: the desktop window is a development preview.
 - The iOS host runs on the simulator only so far (an iPhone needs a signing identity), with no App Store build yet.

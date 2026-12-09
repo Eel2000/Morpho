@@ -8,7 +8,7 @@
 
 Morpho is a mobile-first, cross-platform UI framework for Rust. You write your interface once as plain Rust functions. Morpho draws it on Android and iOS with Skia, using Material on Android and Cupertino on iOS.
 
-> **Status: early, working core (milestones M1 and M2, M3 under way).** The reactive runtime, layout, the basic views, tappable views with the press ripple, scrolling, lists, async work and text fields with the platform keyboard run on Android phones and the iOS simulator. Navigation stacks, sheets, alerts and confirmation dialogs are new in M3, with Android's back button and the iOS edge swipe. HTTP and SQLite are next. It is not ready for production apps yet.
+> **Status: early, working core (milestones M1 and M2, M3 under way).** The reactive runtime, layout, the basic views, tappable views with the press ripple, scrolling, lists, async work and text fields with the platform keyboard run on Android phones and the iOS simulator. Navigation stacks, sheets you can drag between detents, full-screen covers, alerts and confirmation dialogs are new in M3, with Android's back button and the iOS edge swipe. HTTP and SQLite are next. It is not ready for production apps yet.
 >
 > **V1 is mobile only:** Android and iOS. The desktop window is a development preview, not a target.
 
@@ -54,13 +54,13 @@ fn counter() -> impl View {
 | Components | `#[component]` functions whose body is skipped when their parameters are equal |
 | Async | `spawn`, `.task`, `.task_id`, `compute`, `sleep`, `StateSender` |
 | Navigation | `navigation_stack(root).destination(..)`, `use_navigator::<Route>()` (push, pop, pop to root, set the path), `.navigation_title`, `.toolbar`, `.navigation_bar_hidden`; a Material or iOS bar and transition, the iOS edge swipe to go back. Covered screens keep their state |
-| Presentation | `.sheet`, `.alert`, `.confirmation_dialog`, in the Material or Cupertino look |
+| Presentation | `.sheet` with detents and drag to close, `.sheet_item`, `.full_screen_cover`, `.alert`, `.confirmation_dialog`, in the Material or Cupertino look |
 | Back | Android's back button and gesture (Android 16 included) pop screens and close sheets and dialogs before leaving the app; Escape in the desktop preview |
 | Input | Taps with the Material press ripple (buttons and `.clickable` views); drag and fling scrolling |
 | Text | Typing with the platform keyboard (composition, autocorrect, the action key), a blinking caret, double tap and long press to select, selection handles, a magnifier, Cut / Copy / Paste / Select all, arrow keys and hardware-keyboard shortcuts, keyboard avoidance |
 | Platforms | Android (tested on Samsung Galaxy A15 and Note20), iOS simulator (Rust host). The desktop window is a development preview |
 
-Next in M3 ([docs/app-basics.md](docs/app-basics.md)): dragging sheets and their detents, then `list`, services, files, HTTP and SQLite; and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
+Next in M3 ([docs/app-basics.md](docs/app-basics.md)): services, files, background I/O, HTTP and SQLite (M3b), then `list` (M3c); and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
 
 ## Architecture
 
@@ -82,7 +82,7 @@ Next in M3 ([docs/app-basics.md](docs/app-basics.md)): dragging sheets and their
 | `cargo xtask android run`<br>`cargo xtask ios run` | The MAUI-style counter sample on a phone or simulator: image, text, a counting button, scrolling |
 | `cargo xtask android run --app clickable`<br>`cargo xtask ios run --app clickable` | `.clickable(..)` on settings rows and cards, with the Android press ripple |
 | `cargo xtask android run --app todo`<br>`cargo xtask ios run --app todo` | A todo list kept in memory (a `Vec` in one `State`) in a lazy stack: a New task form (title, description, category chips), mark done, delete, filter, clear done, add 1,000 |
-| `cargo xtask android run --app gallery`<br>`cargo xtask ios run --app gallery` | The gallery: every control Morpho has, one screen each in a navigation stack (text, buttons, `.clickable`, text fields, stacks, `flow` chips, an image, async work, a lazy strip of 1,000 tiles, sheets and dialogs, nested navigation). Each milestone adds its controls here. It is also the reference layout for a Morpho app ([docs/project-structure.md](docs/project-structure.md)). `cargo run -p gallery` opens it in the desktop preview |
+| `cargo xtask android run --app gallery`<br>`cargo xtask ios run --app gallery` | The gallery: every control Morpho has, one screen each in a navigation stack (text, buttons, `.clickable`, text fields, stacks, `flow` chips, an image, async work, a lazy strip of 1,000 tiles, sheets and dialogs, sheets that move, nested navigation). Each milestone adds its controls here. It is also the reference layout for a Morpho app ([docs/project-structure.md](docs/project-structure.md)). `cargo run -p gallery` opens it in the desktop preview |
 | `cargo run -p morpho-desktop --example tasks` | A `.task` clock, `compute` on another thread, a thread reporting progress |
 | `cargo run -p morpho-desktop --example lazy_list` | 10,000 rows in a lazy stack, built only while near the screen |
 | `cargo run -p morpho-desktop --example flow` | Wrapping chips with `flow`, each keeping its selection with `key` |
@@ -198,7 +198,7 @@ The host is Rust: `morpho-ios` defines the view controller and a `CAMetalLayer`-
 | **M1i** iOS surfaces | The same on the iOS simulator | Rust host runs on the simulator; iPhone next |
 | **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS | Done on Android phones; iOS checked on the simulator |
 | **M2.5** Seam spike | Prove native controls can plug in without changing app code | Postponed |
-| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Lazy lists, async tasks, navigation stacks, sheets and alerts done; HTTP and SQLite next |
+| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | M3a done: navigation stacks, sheets with detents, alerts, back. HTTP and SQLite (M3b) next |
 | **M4** Polish | Material and Cupertino styling, CLI, experimental release | Material press ripple done; rest planned |
 
 Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).

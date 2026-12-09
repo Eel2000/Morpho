@@ -15,7 +15,7 @@ use skia_safe::textlayout::{
 use skia_safe::{
     surfaces, AlphaType, BlurStyle, Canvas, Color as SkColor, ColorType, CubicResampler, Data,
     FilterMode, FontMgr, FontStyle, IRect, Image as SkImage, ImageInfo, MaskFilter, MipmapMode,
-    Paint, PaintStyle, RRect, Rect as SkRect, SamplingOptions,
+    Paint, PaintStyle, PathBuilder, RRect, Rect as SkRect, SamplingOptions,
 };
 
 fn sk_color(c: Color) -> SkColor {
@@ -377,6 +377,33 @@ impl Renderer {
                             &paint,
                         );
                     }
+                }
+                DrawCmd::StrokePath {
+                    paths,
+                    width,
+                    color,
+                    round,
+                } => {
+                    let mut builder = PathBuilder::new();
+                    for points in paths {
+                        if let Some((first, rest)) = points.split_first() {
+                            builder.move_to(*first);
+                            for &p in rest {
+                                builder.line_to(p);
+                            }
+                        }
+                    }
+                    let (cap, join) = if *round {
+                        (skia_safe::paint::Cap::Round, skia_safe::paint::Join::Round)
+                    } else {
+                        (skia_safe::paint::Cap::Butt, skia_safe::paint::Join::Miter)
+                    };
+                    paint.set_style(PaintStyle::Stroke);
+                    paint.set_stroke_width(*width);
+                    paint.set_stroke_cap(cap);
+                    paint.set_stroke_join(join);
+                    paint.set_color(sk_color(*color));
+                    canvas.draw_path(&builder.detach(), &paint);
                 }
                 DrawCmd::FillCircle {
                     x,

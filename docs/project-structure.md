@@ -32,7 +32,7 @@ my_app/
 | `theme.rs` | `const` colours, spacings, corner radii | No views |
 | `pages/<name>.rs` | One screen: a `#[component] pub fn <name>(..) -> impl View` named after the file | Its state, its bar (`.navigation_title`, `.toolbar`) and what it presents (`.sheet`, `.alert`). Helpers only this screen uses stay private in its file |
 | `pages/mod.rs` | `mod <name>;` and `pub use <name>::<name>;` for each page | Nothing else |
-| `components/<name>.rs` | A view used by **two or more** pages: a `pub fn <name>(..) -> impl View` (or a `#[component]` when it has state) | No routes or navigation: a component takes values and callbacks, so any page can use it |
+| `components/<name>.rs` | A view used by **two or more** pages: a `pub fn <name>(..) -> impl View` (or a `#[component]` when it has state) | No navigation: a component takes values and callbacks (it may read display data, such as a route's title) and never pushes or pops, so any page can use it |
 | `components/mod.rs` | `mod` and `pub use` for each component | Nothing else |
 | `assets/` | Files loaded with `include_bytes!("../../assets/..")` | |
 

@@ -157,6 +157,7 @@ fn a_non_modal_layer_lets_input_through_beside_its_content() {
     let over = text_rect(&f.app.frame(), "Over").unwrap();
     tap(&mut f.app, under);
     assert_eq!(f.under.get(), 1);
+    f.app.frame();
     tap(&mut f.app, over);
     assert_eq!(f.over.get(), 1);
     assert!(f.show.get(), "only modal layers dismiss on the scrim");
@@ -178,15 +179,16 @@ fn back_closes_the_top_layer_then_reports_nothing_left() {
 }
 
 #[test]
-fn a_layer_that_ignores_back_is_left_alone() {
+fn a_modal_layer_that_ignores_back_takes_it_and_stays() {
     let mut f = fixture(LayerStyle {
         dismiss_on_back: false,
         ..dialog()
     });
     f.show.set(true);
     f.app.frame();
-    assert!(!f.app.wants_back());
-    assert!(!f.app.back());
+    // Taken, so the system does not leave the app under it, but ignored.
+    assert!(f.app.wants_back());
+    assert!(f.app.back());
     assert!(f.show.get());
 }
 

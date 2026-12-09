@@ -37,6 +37,7 @@ pub fn gallery_app() -> impl View {
         Page::Async => pages::tasks().any(),
         Page::Strip => pages::strip().any(),
         Page::Presented => pages::presented().any(),
+        Page::Moving => pages::moving().any(),
         Page::Navigation(level) => pages::navigation(level).any(),
     })
 }

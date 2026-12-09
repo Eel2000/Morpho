@@ -11,6 +11,10 @@ use crate::{runtime, Color, DisplayList, DrawCmd, Rect};
 enum Back {
     Stack(std::rc::Rc<dyn crate::view::NavHost>),
     Layer(LayerId),
+    /// A modal layer that ignores back (an alert with no `Cancel`, a sheet
+    /// with `interactive_dismiss(false)`): back does nothing, and must not
+    /// reach the system, which would leave the app.
+    Blocked,
 }
 
 impl App {
@@ -231,6 +235,7 @@ impl App {
         match self.back_target() {
             Some(Back::Stack(host)) => host.pop(),
             Some(Back::Layer(id)) => self.dismiss_layer(id),
+            Some(Back::Blocked) => return true,
             None => return false,
         }
         self.repaint();
@@ -239,7 +244,8 @@ impl App {
 
     /// What back closes, topmost first: in each layer (then the root view),
     /// a navigation stack with a screen to pop, else the layer itself if it
-    /// closes on back. Below a modal layer nothing is in reach.
+    /// closes on back. A modal layer that does not takes back and does
+    /// nothing with it: below it nothing is in reach.
     fn back_target(&self) -> Option<Back> {
         for (root, layer) in self.input_roots() {
             if let Some(host) = self.back_stack(root) {
@@ -253,7 +259,7 @@ impl App {
                 return Some(Back::Layer(id));
             }
             if layer.style.modal {
-                return None;
+                return Some(Back::Blocked);
             }
         }
         None

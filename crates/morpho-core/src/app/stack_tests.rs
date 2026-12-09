@@ -9,15 +9,28 @@ use crate::prelude::*;
 use crate::text::FixedWidthText;
 use crate::{DisplayList, DrawCmd, Rect};
 
+/// What is drawn, by text; a line icon (the back arrow or chevron) is
+/// named `BACK`, with the box around its strokes.
 fn texts(list: &DisplayList) -> Vec<(String, Rect)> {
     list.commands()
         .iter()
         .filter_map(|cmd| match cmd {
             DrawCmd::Text { text, rect, .. } if !text.is_empty() => Some((text.clone(), *rect)),
+            DrawCmd::StrokePath { paths, .. } => {
+                let points = paths.iter().flatten();
+                let (mut x0, mut y0) = (f32::MAX, f32::MAX);
+                let (mut x1, mut y1) = (f32::MIN, f32::MIN);
+                for &(x, y) in points {
+                    (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+                }
+                Some((BACK.to_string(), Rect::new(x0, y0, x1 - x0, y1 - y0)))
+            }
             _ => None,
         })
         .collect()
 }
+
+const BACK: &str = "BACK";
 
 fn find(list: &DisplayList, wanted: &str) -> Rect {
     texts(list)
@@ -147,7 +160,7 @@ fn the_root_screen_has_its_title_and_no_back_button() {
     let list = f.settle();
     assert!(drawn(&list, "Inbox"), "{:?}", names(&list));
     assert!(drawn(&list, "Home 0"));
-    assert!(!drawn(&list, "←"));
+    assert!(!drawn(&list, BACK));
     // The title is under the bar's top, the screen under the bar.
     assert!(find(&list, "Home 0").y >= 64.0);
     assert!(!f.app.wants_back());
@@ -161,12 +174,28 @@ fn pushing_shows_the_screen_under_a_bar_with_a_back_arrow() {
     assert_eq!(f.path.get(), vec![Route::Detail(7)]);
     assert!(drawn(&list, "Item 7"));
     assert!(drawn(&list, "Detail 7"));
-    assert!(drawn(&list, "←"));
+    assert!(drawn(&list, BACK));
     assert!(drawn(&list, "Save"));
     // The root screen is covered: hidden, not torn down.
     assert!(!drawn(&list, "Home 0"));
     assert!(!drawn(&list, "Inbox"));
     assert!(f.app.wants_back());
+}
+
+#[test]
+fn a_quick_double_tap_on_a_row_pushes_one_screen() {
+    let mut f = Fixture::new(Look::Material);
+    let open = find(&f.settle(), "Open 7");
+    // Both taps land before a frame starts the push (a slow frame).
+    tap(&mut f.app, open);
+    tap(&mut f.app, open);
+    f.settle();
+    assert_eq!(f.path.get(), vec![Route::Detail(7)]);
+    // One back is home again.
+    assert!(f.app.back());
+    f.settle();
+    assert!(f.path.get().is_empty());
+    assert!(!f.app.wants_back());
 }
 
 #[test]
@@ -182,9 +211,9 @@ fn the_back_arrow_pops_and_covered_screens_keep_their_state() {
     let list = f.settle();
     assert!(drawn(&list, "Settings page"));
     assert!(!drawn(&list, "count 1"));
-    f.tap("←");
+    f.tap(BACK);
     assert!(drawn(&f.settle(), "count 1"));
-    f.tap("←");
+    f.tap(BACK);
     let list = f.settle();
     assert!(drawn(&list, "Home 2"), "{:?}", names(&list));
     assert!(f.path.get().is_empty());
@@ -286,7 +315,13 @@ fn ios_pushes_from_the_right_edge_with_the_previous_title_on_back() {
     assert!(mid.x > 100.0, "still coming in from the right: {mid:?}");
     let list = f.settle();
     assert!(find(&list, "Detail 7").x < 50.0);
-    assert!(drawn(&list, "‹ Inbox"), "{:?}", names(&list));
+    // The chevron, then the previous screen's title.
+    let (chevron, label) = (find(&list, BACK), find(&list, "Inbox"));
+    assert!(
+        chevron.x < 20.0 && chevron.x + chevron.width < label.x,
+        "{chevron:?} {label:?}"
+    );
+    assert!((chevron.y + chevron.height / 2.0 - (label.y + label.height / 2.0)).abs() < 2.0);
     // The title is centred.
     let title = find(&list, "Item 7");
     assert!(title.width > 100.0, "spans the bar to centre its text");

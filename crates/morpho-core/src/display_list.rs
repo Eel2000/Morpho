@@ -34,6 +34,15 @@ pub enum DrawCmd {
         image: ImageData,
         rect: Rect,
     },
+    /// Open polylines stroked `width` wide: line icons such as the
+    /// navigation bar's back arrow. `round`: round caps and joins, else
+    /// square ends and mitred corners.
+    StrokePath {
+        paths: Vec<Vec<(f32, f32)>>,
+        width: f32,
+        color: Color,
+        round: bool,
+    },
     /// A filled circle centred on (`x`, `y`): the press ripple.
     FillCircle {
         x: f32,
@@ -116,6 +125,8 @@ impl DisplayList {
                 }
                 // A ripple is round and moving: nothing to line up.
                 DrawCmd::Clear(_) | DrawCmd::FillCircle { .. } | DrawCmd::PopClip => {}
+                // Antialiased lines: snapping would bend the strokes.
+                DrawCmd::StrokePath { .. } => {}
                 // A moving group: its contents are snapped already.
                 DrawCmd::PushLayer { .. } | DrawCmd::PopLayer => {}
             }

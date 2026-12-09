@@ -13,13 +13,14 @@ pub enum Page {
     Async,
     Strip,
     Presented,
+    Moving,
     /// A screen of the navigation demo, this many levels deep.
     Navigation(u32),
 }
 
 impl Page {
     /// The sections, in the order the home screen lists them.
-    pub const SECTIONS: [Page; 10] = [
+    pub const SECTIONS: [Page; 11] = [
         Page::Text,
         Page::Buttons,
         Page::Fields,
@@ -29,6 +30,7 @@ impl Page {
         Page::Async,
         Page::Strip,
         Page::Presented,
+        Page::Moving,
         Page::Navigation(1),
     ];
 
@@ -44,6 +46,7 @@ impl Page {
             Page::Async => "Async",
             Page::Strip => "A lazy strip",
             Page::Presented => "Sheets and dialogs",
+            Page::Moving => "Sheets that move",
             Page::Navigation(_) => "Navigation",
         }
     }
@@ -61,6 +64,7 @@ impl Page {
             Page::Async => "A .task that ticks, and a thread that reports progress",
             Page::Strip => "1,000 tiles side by side; only those near the screen are built",
             Page::Presented => "A sheet, an alert and a confirmation dialog over the screen",
+            Page::Moving => "Detents, drag to close, a sheet per item and a full-screen cover",
             Page::Navigation(_) => {
                 "Push, pop, pop to root, bar actions, back and the iOS edge swipe"
             }

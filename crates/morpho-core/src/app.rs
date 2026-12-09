@@ -104,6 +104,13 @@ pub struct App {
     scrim_press: Option<LayerId>,
     /// A touch at the left edge that may pop a navigation stack (iOS).
     edge: Option<stacks::EdgeSwipe>,
+    /// A finger moving a sheet.
+    sheet_drag: Option<sheets::SheetDrag>,
+    /// A tap ran its action and no frame has shown the result yet. Taps
+    /// until then are ignored: they would act on a screen that is out of
+    /// date (a second tap on a row that already pushed a screen would push
+    /// it again). Fingers are never that fast unless a frame is slow.
+    tapped: bool,
 }
 
 impl App {
@@ -147,6 +154,8 @@ impl App {
             ime: ime::Ime::default(),
             scrim_press: None,
             edge: None,
+            sheet_drag: None,
+            tapped: false,
         }
     }
 
@@ -230,6 +239,8 @@ impl App {
         self.sync_layers();
         // Pages that finished leaving go before layout.
         let navs_moving = self.step_navs();
+        // Sheets take their detent's height before layout.
+        let sheets_moving = self.step_sheets();
         self.place_in_safe_area();
         // Before layout, so lazy stacks build what the fling uncovers.
         self.step_fling();
@@ -257,11 +268,14 @@ impl App {
         self.paint_menu(&mut list);
         list.snap_to_pixels(self.scale);
         self.sync_ime();
+        // This frame shows what the last tap did: taps count again.
+        self.tapped = false;
         if self.fling.is_some()
             || self.pending_press.is_some()
             || !self.ripples.is_empty()
             || self.layers_moving()
             || navs_moving
+            || sheets_moving
         {
             runtime::request_frame();
         }
@@ -446,9 +460,11 @@ impl App {
         // reopen it.
         self.ime.menu.was_open = self.ime.menu.open;
         self.hide_menu();
+        // A missed release: the sheet it held settles.
+        self.sheet_drag_cancel();
         self.scrim_press = self.scrim_at(x, y);
         let stopped_fling = self.fling.take().is_some();
-        self.pressed = if stopped_fling {
+        self.pressed = if stopped_fling || self.tapped {
             None
         } else {
             self.tappable_at(x, y)
@@ -491,6 +507,9 @@ impl App {
             return;
         }
         if self.edge_swipe_move(x, y) {
+            return;
+        }
+        if self.sheet_drag_move(x, y) {
             return;
         }
         let now = (self.clock)();
@@ -560,6 +579,10 @@ impl App {
         if self.edge_swipe_up(x) {
             return;
         }
+        if self.sheet_drag_up() {
+            self.scrim_press = None;
+            return;
+        }
         if let Some(id) = self.scrim_press.take() {
             // A tap on a modal layer's scrim, not a drag across it.
             let slid = self.pointer.as_ref().is_some_and(|p| p.slid);
@@ -609,6 +632,8 @@ impl App {
         }
         if let Some(handler) = self.cx.tap_handler(pressed).cloned() {
             (handler.borrow_mut())();
+            self.tapped = true;
+            self.repaint();
         }
     }
 
@@ -616,6 +641,7 @@ impl App {
     /// it is.
     pub fn pointer_cancel(&mut self) {
         self.edge_swipe_cancel();
+        self.sheet_drag_cancel();
         self.ime.touch = None;
         self.scrim_press = None;
         if self.ime.menu.pressed.take().is_some() {
@@ -717,6 +743,7 @@ mod magnifier;
 mod menu;
 mod navigate;
 mod select;
+mod sheets;
 mod stacks;
 
 pub use select::TextGestures;
@@ -724,6 +751,8 @@ pub use select::TextGestures;
 mod dialog_tests;
 #[cfg(test)]
 mod layer_tests;
+#[cfg(test)]
+mod sheet_tests;
 #[cfg(test)]
 mod stack_tests;
 #[cfg(test)]
