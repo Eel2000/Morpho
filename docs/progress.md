@@ -18,6 +18,13 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Background work, M3b part 2 ([app-basics.md](app-basics.md) §9.1):**
+  - A new crate, `morpho-io`: one I/O thread (`morpho-io`) with a single-threaded Tokio runtime, started on first use. `morpho-core` has no Tokio.
+  - `background(future)` runs a `Send` future there and resumes on the UI thread with its output; a panic resumes there too; dropping it aborts the work.
+  - `background_stream(stream)` brings a stream's items to the UI thread one by one (64 items of buffer); dropping it stops the stream. `stream(|tx| ..)` writes a stream as a function. Tokio is re-exported.
+  - **Gallery:** a "Background work" page: a 1.5 s job awaited from the I/O thread, and a 50-tick stream with a progress bar, Start and Stop. `heading` moved to `components/` now that two pages use it.
+  - **Tested:** 7 tests in `morpho-io` (10 runs in a row, all green), two of them through an `App` and a `.task`. On the Galaxy Note20: the job reports the `morpho-io` thread, the stream fills the bar, Stop freezes it (tick 9 stayed 9), and leaving the screen and coming back starts fresh, with no panic in Logcat. iOS is built by CI only.
+
 - **Services and files, M3b part 1 ([app-basics.md](app-basics.md) §7, §8):**
   - `app(root).provide(..)`, `view.provide(..)`, `use_ctx::<T>()` and `try_use_ctx::<T>()`. The hosts take a bare root as before or an `AppBuilder`.
   - `paths::data_dir()`, `cache_dir()` and `temp_dir()`: Android reads them from the `Context` over JNI (no Kotlin change), iOS from `HOME` and `TMPDIR`, desktop from the per-user folders named after the executable.
@@ -189,7 +196,7 @@ The rest of M2, each its own pull request into `staging`:
 4. **M2e, Android, still to check:** Gboard, a real Bluetooth keyboard (the shortcuts were checked with `adb shell input` key events), and the toolbar after a scroll.
 5. **Found in the part 4 check:** with the simulator's hardware keyboard, a touch after a long press that left the caret inside a word ("wo|rld") made the keyboard commit "wo" and add a space; the on-screen keyboard did not, so check it on an iPhone with a keyboard attached.
 
-M2's features are all in; the items above are checks. Next: **M3, app basics**, designed in [app-basics.md](app-basics.md) (accepted 2026-12-09 with all eight recommendations: M2.5 postponed, `use_navigator` handles, Tokio in `morpho-io`, `rustls-platform-verifier`, swipe actions on both platforms, live queries right after M3c, date and time pickers in M4, covered screens kept built). Four slices: M3a screens (layers, transitions, `navigation_stack`, sheets and dialogs, back), M3b data, M3c `list` and the dsl.md todo example on both phones, M3d the remaining controls. Layers, sheets, alerts and Android back are in `staging` (#41, #42); `navigation_stack` and Android 16 back (#43) and sheets that move (#44) are in `staging`: **M3a is done.** Next: M3b (services, files, background I/O, HTTP, SQLite), each phase adding its screens to the gallery. Services and files are in `staging` (#46); next in M3b: `morpho-io` with `background(..)`, then `morpho-http`, then `morpho-sqlite`. Still to check for navigation: the iOS bar, transitions and edge swipe on the simulator.
+M2's features are all in; the items above are checks. Next: **M3, app basics**, designed in [app-basics.md](app-basics.md) (accepted 2026-12-09 with all eight recommendations: M2.5 postponed, `use_navigator` handles, Tokio in `morpho-io`, `rustls-platform-verifier`, swipe actions on both platforms, live queries right after M3c, date and time pickers in M4, covered screens kept built). Four slices: M3a screens (layers, transitions, `navigation_stack`, sheets and dialogs, back), M3b data, M3c `list` and the dsl.md todo example on both phones, M3d the remaining controls. Layers, sheets, alerts and Android back are in `staging` (#41, #42); `navigation_stack` and Android 16 back (#43) and sheets that move (#44) are in `staging`: **M3a is done.** Next: M3b (services, files, background I/O, HTTP, SQLite), each phase adding its screens to the gallery. Services and files are in `staging` (#46); background work (`morpho-io`) is in review; next in M3b: `morpho-http`, then `morpho-sqlite`. Still to check for navigation: the iOS bar, transitions and edge swipe on the simulator.
 
 ## Next (M1 leftovers)
 

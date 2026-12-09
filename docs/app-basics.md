@@ -298,6 +298,13 @@ let user = background(api_call()).await;   // the future runs on the I/O thread;
 - `background_stream(s)` delivers a stream's items on the UI thread.
 - Tokio does not go into `morpho-core`. A new crate, **`morpho-io`**, holds the runtime and `background`; `morpho-http` and `morpho-sqlite` depend on it. Apps without networking or a database carry no Tokio (§12, decision 3).
 
+**Built (M3b part 2):** `morpho-io` with `background`, `background_stream` and two additions. How it came out:
+- The runtime is built on the first call and moved to a thread named `morpho-io` (`THREAD_NAME`), which runs it forever. Tokio features: `rt`, `time`, `sync`, `net`, `io-util`; `morpho-http` will use `net`.
+- `Background<T>` wraps Tokio's `JoinHandle`. The UI executor's wakers are already thread-safe, so the I/O thread wakes the task directly and the host schedules a frame, with nothing new in `morpho-core`. A panic in the future resumes where the result is awaited. `Drop` aborts.
+- `BackgroundStream<T>`: a forwarding task on the I/O thread and a channel of 64 items, so a fast stream pauses when the UI falls behind. `next().await`, or `futures_core::Stream`. `Drop` aborts the forwarder, which drops the stream.
+- **Added:** `stream(|tx| async move { .. })`, a stream written as a function, since Tokio has no stream type of its own without `tokio-stream`; `tx.send(item).await` returns `false` once nobody reads. And `pub use tokio`, so code for the I/O thread (`tokio::time::sleep`) needs no Tokio dependency of the app's own.
+- Core's `sleep` and `compute` still use a thread per call; moving them onto this runtime would put Tokio into `morpho-core`.
+
 ### 9.2 `morpho-http`
 
 ```rust

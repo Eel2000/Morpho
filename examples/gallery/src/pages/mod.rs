@@ -1,6 +1,7 @@
 //! The gallery's screens, one file each: the home screen and a screen per
 //! section. Each is a `#[component]` named after its file.
 
+mod background;
 mod buttons;
 mod chips;
 mod fields;
@@ -15,6 +16,7 @@ mod strip;
 mod tasks;
 mod text;
 
+pub use background::background;
 pub use buttons::buttons;
 pub use chips::chips;
 pub use fields::fields;
