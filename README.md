@@ -57,7 +57,7 @@ fn counter() -> impl View {
 | Text | Typing with the platform keyboard (composition, autocorrect, the action key), a blinking caret, double tap and long press to select, selection handles, a magnifier, Cut / Copy / Paste / Select all, arrow keys and hardware-keyboard shortcuts, keyboard avoidance |
 | Platforms | Android (tested on Samsung Galaxy A15 and Note20), iOS simulator (Rust host). The desktop window is a development preview |
 
-Next: navigation, sheets, HTTP and SQLite (M3, design first), and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
+Next: navigation, HTTP and SQLite (M3, [docs/app-basics.md](docs/app-basics.md)), and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
 
 ## Architecture
 
@@ -173,7 +173,7 @@ The host is Rust: `morpho-ios` defines the view controller and a `CAMetalLayer`-
 | **M1i** iOS surfaces | The same on the iOS simulator | Rust host runs on the simulator; iPhone next |
 | **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS | Done on Android phones; iOS checked on the simulator |
 | **M2.5** Seam spike | Prove native controls can plug in without changing app code | Postponed |
-| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Design accepted; lazy lists and async tasks done |
+| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Design accepted; lazy lists, async tasks, sheets and alerts done |
 | **M4** Polish | Material and Cupertino styling, CLI, experimental release | Material press ripple done; rest planned |
 
 Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).

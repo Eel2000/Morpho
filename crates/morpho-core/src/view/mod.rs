@@ -6,8 +6,10 @@
 //! *rebuilt* against the previous one: both have the same concrete type, so
 //! each property is compared and only changes reach the tree.
 
+mod any;
 mod clickable;
 mod component;
+mod dialog;
 mod for_each;
 mod keyed;
 mod layout;
@@ -27,16 +29,18 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+pub use any::{AnyView, AnyViewState};
 pub use clickable::{Clickable, ClickableState};
 #[doc(hidden)]
 pub use component::private as __private;
 pub use component::{component, component_with, not_skippable, Component, Handler, Props};
+pub use dialog::Dialog;
 pub use for_each::{for_each, ForEach, Row};
 pub use keyed::Keyed;
 pub use layout::{flow, layout, CustomLayout};
 pub(crate) use lazy::LazyHost;
 pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
-pub use leaf::{button, image, spacer, text, Button, Image, Spacer, Text};
+pub use leaf::{button, image, spacer, text, Button, Image, Role, Spacer, Text};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
 pub use option::OptionState;

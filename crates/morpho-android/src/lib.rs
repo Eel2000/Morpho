@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 4;
+pub const PROTOCOL_VERSION: i32 = 5;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -169,14 +169,22 @@ macro_rules! main {
                 // SAFETY: called by the JVM with a live env and a String or null.
                 unsafe { $crate::ime_edit(env, session, op, text, a, b) }
             }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeBack(
+                _env: *mut JNIEnv,
+                _class: jclass,
+            ) -> jboolean {
+                $crate::back() as jboolean
+            }
         };
     };
 }
 
 #[cfg(target_os = "android")]
 pub use host::{
-    create, density, destroy, ime_config, ime_edit, ime_state, ime_text, insets, keyboard_inset,
-    lifecycle, surface_changed, surface_destroyed, touch,
+    back, create, density, destroy, ime_config, ime_edit, ime_state, ime_text, insets,
+    keyboard_inset, lifecycle, surface_changed, surface_destroyed, touch,
 };
 #[cfg(target_os = "android")]
 #[doc(hidden)]
@@ -485,6 +493,18 @@ mod host {
         if state == RESUMED {
             invalidate();
         }
+    }
+
+    /// `nativeBack`: the back button or gesture. Closes what Morpho has open
+    /// (a sheet, a dialog, the edit menu) and returns true, or returns false
+    /// so the activity lets the system handle it.
+    pub fn back() -> bool {
+        let mut handled = false;
+        with_host(|host| handled = host.ui.back());
+        if handled {
+            invalidate();
+        }
+        handled
     }
 
     /// `nativeDestroy`: the activity is gone; drop the app. A frame callback

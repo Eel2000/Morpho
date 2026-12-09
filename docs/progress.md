@@ -12,11 +12,26 @@ Feature PRs now target `staging`, which goes to `main` later.
 
 Into `staging`: #23 mobile dev loop, #24 phone-check notes, #25 todo sample, #26 `.clickable` with the press ripple, #27 nested relayout boundaries, #28 lifetimes (squash-merged).
 
-Then #30 the text editor model (M2a), #31 text fields with both keyboard bridges and the todo form (M2b to M2d), #32 the iOS bridge's first Mac build, #33 caret blink and double tap (M2e part 1), #34 selection handles (M2e part 2), #35 the edit menu (M2e part 3), #36 keyboard navigation and shortcuts (M2e part 4) and #37 drags that no longer close the keyboard, squash-merged into `staging` in that order (each stacked branch had `staging` merged into it first, keeping the branch's content). Then #38 docs and #39 the text magnifier (M2e part 5). Then #40 the M3 design ([app-basics.md](app-basics.md)), accepted on 2026-12-09. Open: #41 presented layers and transitions (M3a part 1). `staging` is ahead of `main` by #23 to #28 and #30 to #40.
+Then #30 the text editor model (M2a), #31 text fields with both keyboard bridges and the todo form (M2b to M2d), #32 the iOS bridge's first Mac build, #33 caret blink and double tap (M2e part 1), #34 selection handles (M2e part 2), #35 the edit menu (M2e part 3), #36 keyboard navigation and shortcuts (M2e part 4) and #37 drags that no longer close the keyboard, squash-merged into `staging` in that order (each stacked branch had `staging` merged into it first, keeping the branch's content). Then #38 docs and #39 the text magnifier (M2e part 5). Then #40 the M3 design ([app-basics.md](app-basics.md)), accepted on 2026-12-09. Open: #41 presented layers and transitions (M3a part 1), and #42 sheets, alerts and Android back (M3a part 2), stacked on #41. `staging` is ahead of `main` by #23 to #28 and #30 to #40.
 
 v1 is mobile only (Android and iOS); the desktop window stays a development preview.
 
 ## Done
+
+- **Sheets, alerts and confirmation dialogs, M3a part 2 ([app-basics.md](app-basics.md) §4, §5):**
+  - `view.sheet(show, || content)`: a Material modal bottom sheet (28 dp corners, drag handle, 32 % scrim) or an iOS sheet. It slides up, closes on a tap above it or back, sits above the keyboard, and its surface reaches under the navigation bar.
+  - `view.alert(show, title, [buttons])` with `.message(..)`, and `view.confirmation_dialog(..)` (a Material bottom sheet of actions, an iOS action sheet). Each follows its platform's button order. `Button::role(Role::Cancel | Destructive)`: back and outside taps run `Cancel`; destructive buttons are red.
+  - `env::look()` / `set_look` (Material or Cupertino, from the build target), and `view.any()` / `AnyView`.
+  - **Android back:** `MorphoActivity.onBackPressed()` asks `nativeBack()` (JNI protocol 5) and falls through to the system when nothing closed. The desktop preview's Escape does the same.
+  - **Todo sample:** the form is now in a sheet ("Add" closes it), "Clear done" asks first with an alert, and "Add many" offers 100 or 1,000 tasks in a confirmation dialog.
+  - **Tested:** 12 core tests. On the Note20:
+    - the sheet opens over the scrim and rises above the keyboard;
+    - back closes the keyboard, then the sheet, then leaves the app;
+    - a task added from the sheet appears;
+    - the alert ignores scrim taps, back cancels it, and "Clear" removes the done task;
+    - the confirmation sheet closes on an outside tap, and "Add 100" adds 100 tasks.
+    - No panics. The check found the Material button order wrong (`Cancel` must be left of the action); it was fixed and re-checked. Screenshots: [android-sheet.png](demo/images/android-sheet.png), [android-alert.png](demo/images/android-alert.png).
+  - **Not done:** sheet detents and dragging, `sheet_item`, `full_screen_cover`; the iOS look is unit-tested only (no simulator run yet).
 
 - **Presented layers and transitions, M3a part 1 ([app-basics.md](app-basics.md) §2):** the plumbing sheets, dialogs and navigation will stand on; no new control yet.
   - `view.present(content, style, on_dismiss)` puts `content` on a layer above the app while it is `Some`. A `LayerStyle` sets the alignment, modal or not, a scrim, dismissal by scrim tap or back, and a hidden appearance (offset, scale, opacity) with enter and exit timings. Material and iOS curves are in `Curve`.
@@ -145,7 +160,7 @@ The rest of M2, each its own pull request into `staging`:
 4. **M2e, Android, still to check:** Gboard, a real Bluetooth keyboard (the shortcuts were checked with `adb shell input` key events), and the toolbar after a scroll.
 5. **Found in the part 4 check:** with the simulator's hardware keyboard, a touch after a long press that left the caret inside a word ("wo|rld") made the keyboard commit "wo" and add a space; the on-screen keyboard did not, so check it on an iPhone with a keyboard attached.
 
-M2's features are all in; the items above are checks. Next: **M3, app basics**, designed in [app-basics.md](app-basics.md) (accepted 2026-12-09 with all eight recommendations: M2.5 postponed, `use_navigator` handles, Tokio in `morpho-io`, `rustls-platform-verifier`, swipe actions on both platforms, live queries right after M3c, date and time pickers in M4, covered screens kept built). Four slices: M3a screens (layers, transitions, `navigation_stack`, sheets and dialogs, back), M3b data, M3c `list` and the dsl.md todo example on both phones, M3d the remaining controls. Layers and transitions are in review (#41). Next PR: `sheet` and `alert` / `confirmation_dialog` on them, with Android's back wired to `App::back` (JNI protocol 5), and the todo sample gets a sheet for its form so a phone can check it.
+M2's features are all in; the items above are checks. Next: **M3, app basics**, designed in [app-basics.md](app-basics.md) (accepted 2026-12-09 with all eight recommendations: M2.5 postponed, `use_navigator` handles, Tokio in `morpho-io`, `rustls-platform-verifier`, swipe actions on both platforms, live queries right after M3c, date and time pickers in M4, covered screens kept built). Four slices: M3a screens (layers, transitions, `navigation_stack`, sheets and dialogs, back), M3b data, M3c `list` and the dsl.md todo example on both phones, M3d the remaining controls. Layers and transitions (#41) and sheets, alerts and Android back (#42) are in review. Next: `navigation_stack` (§3) with its bar, push and pop transitions and the iOS edge swipe, then dragging sheets with detents.
 
 ## Next (M1 leftovers)
 

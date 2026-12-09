@@ -48,6 +48,11 @@ impl<V, W> Present<V, W> {
         }
     }
 
+    /// The content, while it is shown, for builders that adjust it.
+    pub(super) fn content_mut(&mut self) -> Option<&mut W> {
+        self.content.as_mut()
+    }
+
     fn handler(&self) -> Box<dyn FnMut()> {
         let on_dismiss = Rc::clone(&self.on_dismiss);
         Box::new(move || on_dismiss())

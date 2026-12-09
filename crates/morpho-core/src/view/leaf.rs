@@ -264,6 +264,7 @@ impl View for Text {
 /// button proportions). Native-looking styles come with M4.
 pub struct Button {
     label: String,
+    role: Role,
     color: Color,
     label_color: Color,
     radius: f32,
@@ -277,6 +278,7 @@ pub struct Button {
 pub fn button(label: impl Into<String>, on_tap: impl FnMut() + 'static) -> Button {
     Button {
         label: label.into(),
+        role: Role::Normal,
         color: Color::PRIMARY,
         label_color: Color::WHITE,
         radius: 20.0,
@@ -329,6 +331,22 @@ impl Button {
         ]
     }
 
+    /// What the button does, for alerts and confirmation dialogs: a
+    /// destructive action is drawn in red, and the `Cancel` one is placed
+    /// apart and runs when the dialog is dismissed. No effect on a button
+    /// shown on its own.
+    pub fn role(mut self, role: Role) -> Self {
+        self.role = role;
+        self
+    }
+
+    /// The label, role and callback, for a dialog that draws its own
+    /// buttons.
+    pub(crate) fn into_action(self) -> (String, Role, Box<dyn FnMut()>) {
+        let on_tap = self.take_callback();
+        (self.label, self.role, on_tap)
+    }
+
     fn take_callback(&self) -> Box<dyn FnMut()> {
         self.on_tap
             .borrow_mut()
@@ -370,6 +388,17 @@ impl View for Button {
     fn node(id: &NodeId) -> NodeId {
         *id
     }
+}
+
+/// What a button in a dialog does ([`Button::role`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Role {
+    #[default]
+    Normal,
+    /// Closes the dialog without doing anything. Back runs it.
+    Cancel,
+    /// Deletes or discards something: drawn in red.
+    Destructive,
 }
 
 /// Empty space that takes a share of the leftover room in a stack

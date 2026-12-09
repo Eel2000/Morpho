@@ -389,6 +389,10 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `flow(children)` | `.spacing`, `.line_spacing`, `.alignment` |
 | `layout(children, policy)` | Any `LayoutPolicy + Clone + PartialEq` |
 | `Option<V>` | `cond.then(\|\| view)` shows or hides a branch |
+| `view.any()` | Erases the view's type, so `match` arms can return different views |
+| `view.sheet(show, \|\| content)` | A bottom sheet while `show: State<bool>` is true. A tap above it or back closes it |
+| `view.alert(show, title, [buttons])` | A dialog; `.message(..)` adds text. `button(..).role(Role::Cancel)` runs on back; `Role::Destructive` is red |
+| `view.confirmation_dialog(show, title, [buttons])` | A Material bottom sheet of actions or an iOS action sheet. A tap outside or back runs `Cancel` |
 
 ### State and runtime
 
@@ -474,7 +478,7 @@ If nothing changed, no frame runs at all.
 ## Limits today
 
 - Rendering is CPU Skia. Metal and GL backends come later, and size and memory budgets are not measured yet.
-- The iOS keyboard bridge is checked on the simulator only, not on an iPhone, and the iOS magnifier is not yet run there. There is no navigation and no theming (dark mode keeps a light app).
+- The iOS keyboard bridge is checked on the simulator only, not on an iPhone, and the iOS magnifier is not yet run there. There is no navigation yet and no theming (dark mode keeps a light app); sheets cannot be dragged yet.
 - The press ripple is Material's on both platforms; the iOS highlight comes with Cupertino styling (M4). `.clickable` has no long press yet (text fields do).
 - V1 is mobile only: the desktop window is a development preview.
 - The iOS host runs on the simulator only so far (an iPhone needs a signing identity), with no App Store build yet.

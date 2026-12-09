@@ -706,6 +706,8 @@ mod select;
 
 pub use select::TextGestures;
 #[cfg(test)]
+mod dialog_tests;
+#[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
 mod tests;
