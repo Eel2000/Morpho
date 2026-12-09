@@ -1,6 +1,6 @@
 use morpho_core::prelude::*;
 
-use crate::components::section_row;
+use crate::components::nav_row;
 use crate::routes::Page;
 use crate::theme::MUTED;
 
@@ -14,7 +14,7 @@ pub fn home() -> impl View {
     };
     let rows: Vec<_> = Page::SECTIONS
         .iter()
-        .map(|&page| section_row(page, move || nav.push(page)))
+        .map(|&page| nav_row(page.title(), page.note(), move || nav.push(page)))
         .collect();
     scroll(
         vstack((

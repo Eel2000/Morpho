@@ -4,7 +4,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::{text, vstack, zstack, AnyView, Button, Cx, Present, Role, Text, View, ViewExt};
+use super::{
+    text, vstack, zstack, AnyView, Button, Cx, Present, Role, SheetFrame, Text, View, ViewExt,
+};
 use crate::env::{look, safe_area, Look};
 use crate::layer::{Appearance, Curve, LayerStyle, Timing};
 use crate::layout::{Align, Alignment, Insets, Modifier};
@@ -78,8 +80,8 @@ fn sheet_style(look: Look) -> LayerStyle {
 /// The sheet around `content`: the surface with rounded top corners and
 /// the drag handle. It sits inside the safe area (above the navigation bar
 /// and the keyboard); a filler carries its colour down under the navigation
-/// bar and squares off the bottom corners.
-fn sheet_chrome(content: impl View, look: Look) -> impl View {
+/// bar and squares off the bottom corners. The finger can drag it.
+fn sheet_chrome<W: View>(content: W, look: Look) -> SheetFrame<W> {
     let (surface, radius, handle) = match look {
         Look::Material => (
             material::SHEET,
@@ -99,34 +101,75 @@ fn sheet_chrome(content: impl View, look: Look) -> impl View {
         ),
     };
     let below = safe_area().bottom;
-    zstack((
-        block(surface)
-            .fill_max_width()
-            .height(radius + below)
-            .offset(0.0, below)
-            .align(Alignment::BOTTOM_CENTER),
-        vstack((handle, content))
-            .alignment(Align::Center)
-            .fill_max_width()
-            .background(surface)
-            .corner_radius(radius),
-    ))
-    .modifier(Modifier::SizeIn {
-        min_w: None,
-        max_w: Some(640.0),
-        min_h: None,
-        max_h: None,
-    })
+    let filler = block(surface)
+        .fill_max_width()
+        .height(radius + below)
+        .offset(0.0, below)
+        .align(Alignment::BOTTOM_CENTER);
+    SheetFrame::new(content, handle.any(), filler.any(), surface, radius)
 }
 
 pub(super) fn sheet<V: View, W: View>(
     view: V,
     show: State<bool>,
     content: impl FnOnce() -> W,
-) -> Present<V, impl View> {
+) -> Present<V, SheetFrame<W>> {
     let look = look();
     let content = show.get().then(|| sheet_chrome(content(), look));
     Present::new(view, content, sheet_style(look), move || show.set(false))
+}
+
+pub(super) fn sheet_item<V: View, T: Clone + 'static, W: View>(
+    view: V,
+    item: State<Option<T>>,
+    content: impl FnOnce(T) -> W,
+) -> Present<V, SheetFrame<W>> {
+    let look = look();
+    let content = item.get().map(|item| sheet_chrome(content(item), look));
+    Present::new(view, content, sheet_style(look), move || item.set(None))
+}
+
+/// A cover slides up over the whole window, with no scrim; back closes it.
+fn cover_style(look: Look) -> LayerStyle {
+    LayerStyle {
+        alignment: Alignment::TOP_START,
+        scrim: None,
+        dismiss_on_scrim_tap: false,
+        ..sheet_style(look)
+    }
+}
+
+pub(super) fn full_screen_cover<V: View, W: View>(
+    view: V,
+    show: State<bool>,
+    content: impl FnOnce() -> W,
+) -> Present<V, impl View> {
+    let look = look();
+    let content = show.get().then(|| {
+        // The surface reaches under the status and navigation bars; the
+        // content stays inside the safe area.
+        let insets = safe_area();
+        let surface = match look {
+            Look::Material => Color::WHITE,
+            Look::Cupertino => cupertino::SHEET,
+        };
+        zstack((
+            block(surface)
+                .fill_max_width()
+                .height(insets.top)
+                .offset(0.0, -insets.top)
+                .align(Alignment::TOP_CENTER),
+            block(surface)
+                .fill_max_width()
+                .height(insets.bottom)
+                .offset(0.0, insets.bottom)
+                .align(Alignment::BOTTOM_CENTER),
+            content().fill_max_size(),
+        ))
+        .fill_max_size()
+        .background(surface)
+    });
+    Present::new(view, content, cover_style(look), move || show.set(false))
 }
 
 /// One button of a dialog.

@@ -33,8 +33,8 @@ use std::rc::{Rc, Weak};
 use super::component::{queue, Pending};
 use super::ctx::{self, Ctx};
 use super::{
-    component, hstack, spacer, text, vstack, zstack, AnyView, AnyViewState, Button, Cx, Role,
-    TapHandler, Text, View, ViewExt,
+    component, hstack, icon, spacer, text, vstack, zstack, AnyView, AnyViewState, Button, Cx,
+    Glyph, Role, TapHandler, Text, View, ViewExt,
 };
 use crate::env::{look, safe_area, Look};
 use crate::layer::{Curve, Timing, Transition};
@@ -315,9 +315,8 @@ fn tap(run: &TapHandler) -> impl FnMut() + 'static {
 fn material_bar(bar: BarInfo, back: Option<Rc<dyn Fn()>>, top: f32) -> AnyView {
     let has_back = back.is_some();
     let back = back.map(|b| {
-        text("←")
-            .font_size(24.0)
-            .color(material::ON_SURFACE)
+        // Material's `arrow_back`: a 24 dp icon in a 48 dp touch target.
+        icon(Glyph::ARROW_BACK.color(material::ON_SURFACE), 24.0)
             .padding(12.0)
             .corner_radius(24.0)
             .clickable(move || b())
@@ -371,11 +370,15 @@ fn cupertino_bar(
             Some(t) if !t.is_empty() && t.chars().count() <= cupertino::BACK_LABEL_MAX => t,
             _ => "Back".to_string(),
         };
-        text(format!("‹ {label}"))
-            .font_size(17.0)
-            .color(cupertino::BLUE)
-            .padding_insets(Insets::symmetric(8.0, 10.0))
-            .clickable(move || b())
+        // UIKit's back button: the chevron, then the previous title.
+        hstack((
+            icon(Glyph::CHEVRON_BACK.color(cupertino::BLUE), 12.0),
+            text(label).font_size(17.0).color(cupertino::BLUE),
+        ))
+        .spacing(6.0)
+        .alignment(Align::Center)
+        .padding_insets(Insets::new(8.0, 10.0, 8.0, 10.0))
+        .clickable(move || b())
     });
     let actions: Vec<AnyView> = bar
         .actions

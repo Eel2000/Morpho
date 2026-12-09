@@ -53,6 +53,11 @@ impl<V, W> Present<V, W> {
         self.content.as_mut()
     }
 
+    /// The layer's style, for builders that adjust it.
+    pub(super) fn style_mut(&mut self) -> &mut LayerStyle {
+        &mut self.style
+    }
+
     fn handler(&self) -> Box<dyn FnMut()> {
         let on_dismiss = Rc::clone(&self.on_dismiss);
         Box::new(move || on_dismiss())

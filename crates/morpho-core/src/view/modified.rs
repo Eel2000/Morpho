@@ -1,7 +1,7 @@
 //! Modifiers on views: `.padding(16).background(Color::WHITE).corner_radius(12)`.
 
 use super::navigation::{BarAction, BarEdit, BarPref};
-use super::{AnyView, Button, Clickable, Cx, Dialog, Present, View};
+use super::{AnyView, Button, Clickable, Cx, Dialog, Present, SheetFrame, View};
 use crate::layout::{Alignment, Insets, Modifier};
 use crate::runtime::State;
 use crate::tree::{NodeId, SegmentId};
@@ -71,8 +71,27 @@ macro_rules! modifier_methods {
                 self,
                 show: State<bool>,
                 content: impl FnOnce() -> W,
-            ) -> Present<Self, impl View> {
+            ) -> Present<Self, SheetFrame<W>> {
                 super::dialog::sheet(self, show, content)
+            }
+            /// A sheet while `item` is `Some`, built from the item: "edit
+            /// this row". Closing it sets `item` to `None`. Like
+            /// [`ViewExt::sheet`] otherwise.
+            fn sheet_item<T: Clone + 'static, W: View>(
+                self,
+                item: State<Option<T>>,
+                content: impl FnOnce(T) -> W,
+            ) -> Present<Self, SheetFrame<W>> {
+                super::dialog::sheet_item(self, item, content)
+            }
+            /// `content` over the whole window while `show` is true. It
+            /// slides up, with no scrim; back sets `show` to false.
+            fn full_screen_cover<W: View>(
+                self,
+                show: State<bool>,
+                content: impl FnOnce() -> W,
+            ) -> Present<Self, impl View> {
+                super::dialog::full_screen_cover(self, show, content)
             }
             /// An alert while `show` is true: a Material dialog or an iOS
             /// alert with `title` and the buttons, drawn the platform's way

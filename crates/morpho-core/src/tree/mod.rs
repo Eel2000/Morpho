@@ -271,6 +271,8 @@ pub enum Content {
     Image(ImageData),
     /// An editable field, drawn from its live editor state.
     Field(crate::view::FieldPaint),
+    /// A line icon, as large as fits in the content box, centred.
+    Icon(crate::view::Glyph),
 }
 
 #[derive(Clone, Copy)]

@@ -120,6 +120,26 @@ impl Tree {
                 });
             }
             Some(Content::Field(field)) => field.0.paint(content_box, list),
+            Some(Content::Icon(glyph)) => {
+                let (vw, vh) = glyph.view;
+                let s = (content_box.width / vw).min(content_box.height / vh);
+                let x = content_box.x + (content_box.width - vw * s) / 2.0;
+                let y = content_box.y + (content_box.height - vh * s) / 2.0;
+                list.push(DrawCmd::StrokePath {
+                    paths: glyph
+                        .paths
+                        .iter()
+                        .map(|path| {
+                            path.iter()
+                                .map(|&(px, py)| (x + px * s, y + py * s))
+                                .collect()
+                        })
+                        .collect(),
+                    width: glyph.width * s,
+                    color: glyph.color,
+                    round: glyph.round,
+                });
+            }
             None => {}
         }
 

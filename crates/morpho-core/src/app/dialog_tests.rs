@@ -212,7 +212,7 @@ fn the_scrim_does_not_close_an_alert_but_back_cancels_it() {
 }
 
 #[test]
-fn an_alert_without_cancel_ignores_back() {
+fn an_alert_without_cancel_takes_back_and_stays() {
     let mut f = Fixture::new(Look::Material, |show, log| {
         text("Page").alert(
             show,
@@ -222,9 +222,11 @@ fn an_alert_without_cancel_ignores_back() {
     });
     f.show.set(true);
     f.settle();
-    assert!(!f.app.wants_back());
-    assert!(!f.app.back());
+    // Taken, so the system does not leave the app under it, but ignored.
+    assert!(f.app.wants_back());
+    assert!(f.app.back());
     assert!(f.show.get());
+    assert!(f.log.borrow().is_empty());
 }
 
 #[test]

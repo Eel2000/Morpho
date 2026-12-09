@@ -18,6 +18,15 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Sheets that move, M3a part 4 ([app-basics.md](app-basics.md) §4):**
+  - `.detents([Detent::Medium, Detent::Large])` (also `Fraction`, `Height`), drag between detents or down to close, flicks, and `.interactive_dismiss(false)`.
+  - `.sheet_item(item, |item| ..)` and `.full_screen_cover(show, || ..)`.
+  - The sheet resizes between detents and slides below the lowest, its scrim fading with it. A scroll inside it keeps the drag unless it is at its top (down) or the sheet is at its highest detent (up). The Material confirmation dialog can be dragged away too.
+  - **Back fix:** a modal layer that ignores back (an alert without `Cancel`, a sheet that stays) now takes back and does nothing. Before, back reached the system and left the app.
+  - **Back icons:** the bars draw Material's `arrow_back` and the iOS chevron as line icons through a new `StrokePath` draw command (Skia), instead of the "←" and "‹" characters.
+  - **Gallery:** a "Sheets that move" page with a Medium/Large sheet over a long list, a sheet that stays, a sheet per fruit, and a full-screen cover.
+  - **Tested:** 9 new core tests. On the Galaxy A15: detents, scrolling in a Large sheet, flicks, a sheet that stays (swipe, tap outside and back all ignored, the app stays open), `sheet_item`, the cover and back. The iOS look was forced on the phone once to check the chevron.
+
 - **`navigation_stack`, M3a part 3 ([app-basics.md](app-basics.md) §3, §5):**
   - `navigation_stack(root).destination(|route| ..).path(state)`, `use_navigator::<R>()` (`push`, `pop`, `pop_to_root`, `set_path`, `path`, `depth`), and `.navigation_title`, `.toolbar`, `.navigation_bar_hidden` on any view of a screen.
   - A build context (`view/ctx.rs`) carried down the tree and kept by components and lazy stacks, so a screen finds its stack and its bar. The internal start of `provide`/`use_ctx`.
@@ -171,7 +180,7 @@ The rest of M2, each its own pull request into `staging`:
 4. **M2e, Android, still to check:** Gboard, a real Bluetooth keyboard (the shortcuts were checked with `adb shell input` key events), and the toolbar after a scroll.
 5. **Found in the part 4 check:** with the simulator's hardware keyboard, a touch after a long press that left the caret inside a word ("wo|rld") made the keyboard commit "wo" and add a space; the on-screen keyboard did not, so check it on an iPhone with a keyboard attached.
 
-M2's features are all in; the items above are checks. Next: **M3, app basics**, designed in [app-basics.md](app-basics.md) (accepted 2026-12-09 with all eight recommendations: M2.5 postponed, `use_navigator` handles, Tokio in `morpho-io`, `rustls-platform-verifier`, swipe actions on both platforms, live queries right after M3c, date and time pickers in M4, covered screens kept built). Four slices: M3a screens (layers, transitions, `navigation_stack`, sheets and dialogs, back), M3b data, M3c `list` and the dsl.md todo example on both phones, M3d the remaining controls. Layers, sheets, alerts and Android back are in `staging` (#41, #42); `navigation_stack` and Android 16 back are in review (#43). Next: dragging sheets with detents (the last of M3a), then M3b (services, files, background I/O, HTTP, SQLite), each phase adding its screens to the gallery. Still to check for navigation: the iOS bar, transitions and edge swipe on the simulator.
+M2's features are all in; the items above are checks. Next: **M3, app basics**, designed in [app-basics.md](app-basics.md) (accepted 2026-12-09 with all eight recommendations: M2.5 postponed, `use_navigator` handles, Tokio in `morpho-io`, `rustls-platform-verifier`, swipe actions on both platforms, live queries right after M3c, date and time pickers in M4, covered screens kept built). Four slices: M3a screens (layers, transitions, `navigation_stack`, sheets and dialogs, back), M3b data, M3c `list` and the dsl.md todo example on both phones, M3d the remaining controls. Layers, sheets, alerts and Android back are in `staging` (#41, #42); `navigation_stack` and Android 16 back are in review (#43); sheets that move, from `feat/sheet-drag` on top of it, finish M3a. Next: M3b (services, files, background I/O, HTTP, SQLite), each phase adding its screens to the gallery. Still to check for navigation: the iOS bar, transitions and edge swipe on the simulator.
 
 ## Next (M1 leftovers)
 

@@ -12,6 +12,7 @@ mod component;
 mod ctx;
 mod dialog;
 mod for_each;
+mod icon;
 mod keyed;
 mod layout;
 mod lazy;
@@ -23,6 +24,7 @@ mod present;
 mod reactive;
 mod scroll;
 mod seq;
+mod sheet;
 mod stack;
 mod task;
 mod text_field;
@@ -38,6 +40,8 @@ pub use component::private as __private;
 pub use component::{component, component_with, not_skippable, Component, Handler, Props};
 pub use dialog::Dialog;
 pub use for_each::{for_each, ForEach, Row};
+pub(crate) use icon::icon;
+pub use icon::Glyph;
 pub use keyed::Keyed;
 pub use layout::{flow, layout, CustomLayout};
 pub(crate) use lazy::LazyHost;
@@ -55,6 +59,8 @@ pub use present::{Present, PresentState};
 pub use reactive::{IntoReactive, Reactive};
 pub use scroll::{scroll, Scroll};
 pub use seq::ViewSeq;
+pub(crate) use sheet::SheetCtl;
+pub use sheet::{Detent, SheetFrame, SheetFrameState};
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
 pub use task::{TaskExt, WithTask, WithTaskId};
 pub(crate) use text_field::Field;
@@ -89,6 +95,8 @@ pub struct Cx {
     pub(crate) ctx: ctx::Ctx,
     /// Navigation stacks, for transitions and back. Dead ones are dropped.
     pub(crate) navs: Vec<std::rc::Weak<dyn NavHost>>,
+    /// Sheets the finger can move. Dead ones are dropped.
+    pub(crate) sheets: Vec<std::rc::Weak<SheetCtl>>,
 }
 
 impl Cx {
@@ -104,6 +112,7 @@ impl Cx {
             next_layer: 0,
             ctx: ctx::Ctx::default(),
             navs: Vec::new(),
+            sheets: Vec::new(),
         }
     }
 

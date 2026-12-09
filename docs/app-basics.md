@@ -142,10 +142,10 @@ The bar sits under the top safe area, and its background extends behind the stat
 **Built (M3a part 3):** `navigation_stack(root).destination(..).path(..)`, `use_navigator::<R>()` (`push`, `pop`, `pop_to_root`, `set_path`, `path`, `depth`), `.navigation_title`, `.toolbar` and `.navigation_bar_hidden`, both transitions, the iOS edge swipe and back. How it came out:
 - **Finding the stack.** A build now carries a small immutable context down the tree (`view/ctx.rs`), which components and lazy stacks keep for later rebuilds. The stack puts its navigator and each page's bar slot in it. It is the internal start of `provide`/`use_ctx` (§7). `use_navigator` reads it from inside a component's body, so a screen that calls it must be a `#[component]`; it panics when no stack of that route type is above.
 - **Pages.** Each screen is a page: its own bar above a holder that fills the rest. The stack is a `zstack` of pages. Covered pages are hidden (new tree flags: `hidden` skips painting and hit tests; `inert` skips hit tests during a transition) but stay built, so state, tasks and scroll offsets survive. Popping tears the screen down.
-- **The bar is per page**, so on iOS the whole page, bar included, slides; UIKit keeps one bar and cross-fades its titles. Close enough for V1. The iOS bar's back button shows "‹" and the previous screen's title, or "Back".
+- **The bar is per page**, so on iOS the whole page, bar included, slides; UIKit keeps one bar and cross-fades its titles. Close enough for V1. The back buttons are drawn as line icons: Material's `arrow_back` (24 dp in a 48 dp target) and the iOS chevron (blue, with the previous screen's title or "Back"). A new draw command, `StrokePath`, strokes them; icons have no public API yet (M4).
 - **Transitions:** Material slides 30 dp and fades (the old screen fades out over the first 35%), 300 ms, `Curve::STANDARD`. iOS slides in from the right edge while the page below moves a third of the width, 350 ms, ease-out. The page below is not dimmed yet. Taps are ignored while a transition runs.
 - **Edge swipe:** in core (`app/stacks.rs`), Cupertino look only. It claims the touch once it has moved right past the touch slop, and pops past half the width or faster than 500 pt/s; otherwise it slides back from where it is.
-- **Not yet:** `navigation_title_mode` (large titles), leading toolbar items and `toolbar_item`, icons in the bar, and `rx!` titles (a title is a `String`; a screen whose title changes rebuilds with the new one, which updates the bar).
+- **Not yet:** `navigation_title_mode` (large titles), leading toolbar items and `toolbar_item`, icons in toolbar actions, and `rx!` titles (a title is a `String`; a screen whose title changes rebuilds with the new one, which updates the bar).
 - Checked on a Galaxy A15 (Android 16) with the gallery, which is now a navigation stack.
 
 ## 4. Presentation: `sheet`, `alert`, `confirmation_dialog`
@@ -184,7 +184,7 @@ view.confirmation_dialog(show_share, "Share", (..))
 
 **Built (M3a part 2):** `sheet`, `alert` and `confirmation_dialog`, in the look `env::look()` gives (Material on Android and the desktop, Cupertino on iOS; `env::set_look` overrides it). How they came out:
 - `view.sheet(show, || content)` sizes the sheet to its content, at most 640 wide, inside the safe area (so it rides above the keyboard). A filler carries its surface under the navigation bar.
-  - **Not built yet:** detents, dragging the sheet, `sheet_item`, `full_screen_cover`.
+  - Detents, dragging, `sheet_item` and `full_screen_cover` came in part 4, below.
 - `alert` and `confirmation_dialog` take an **array of buttons**, not a tuple: `[button("Cancel", ..).role(Role::Cancel), button("Delete", ..).role(Role::Destructive)]`. A dialog draws them itself, so they must all be `Button`s. `.message(..)` adds text under the title.
 - **Button order:**
   - Material alerts put `Cancel` left of the confirming action, at the end of the row.
@@ -196,6 +196,16 @@ view.confirmation_dialog(show_share, "Share", (..))
   - Any button closes the dialog, then runs.
 - `view.any()` (`AnyView`) erases a view's type. Dialogs use it to change their layout by look, and `navigation_stack` destinations will use it.
 - Buttons in dialogs ripple the Material way on iOS too, until Cupertino styling (M4).
+
+**Built (M3a part 4):** dragging sheets, detents, `interactive_dismiss`, `sheet_item` and `full_screen_cover`. How they came out:
+- `.sheet(..).detents([Detent::Medium, Detent::Large])`; `Detent::Fraction(f)` and `Detent::Height(h)` too. Heights are measured in the room the sheet has: the window inside the safe area, above the keyboard. `Medium` is half of that room, not half the window. The sheet opens at its lowest detent. Without detents it is as tall as its content.
+- **The sheet resizes** between detents rather than sliding a full-height sheet partly off screen, so its content always fits (as UIKit does; Material slides). Below its lowest detent it keeps that height and slides down. Its layer's transition follows the finger, so the scrim fades, and a release that closes it carries on from there.
+- **Release:** the nearest detent, or closed below half the lowest. A flick faster than 800 pt/s goes to the next detent in its direction, or closes from the lowest. It settles in 300 ms (Material) or 350 ms (iOS).
+- **The whole sheet is draggable**, not only the handle. A vertical scroll inside it keeps a downward drag unless it is at its top, and keeps an upward one once the sheet is at its highest detent. The scroll and the sheet do not yet hand over in the middle of one drag. The Material confirmation dialog is a sheet too, so it can be dragged away.
+- `.interactive_dismiss(false)`: a drag down springs back, and a tap outside and back do nothing; only the app closes it. Back is taken (`wants_back()` is true), so the system does not leave the app under it. The same now holds for an alert without a `Cancel` button, which until now let back reach the system.
+- `view.sheet_item(item: State<Option<T>>, |item| ..)`: a sheet while `Some`. A different item rebuilds the content in place rather than closing and opening again.
+- `view.full_screen_cover(show, || ..)`: slides up over the whole window, with no scrim. Its surface reaches under the system bars, and back closes it.
+- Checked on the Galaxy A15: detents, scrolling inside a Large sheet, flicks, a sheet that stays, `sheet_item` and the cover.
 
 ## 5. Back
 
