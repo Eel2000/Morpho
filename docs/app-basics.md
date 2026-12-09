@@ -263,6 +263,12 @@ let api = try_use_ctx::<Http>();   // Option
 - `use_ctx` is read during build, like `state(..)`, and the handle is captured by closures and tasks. A provided value does not change while its subtree lives. Changing data goes in `State`s.
 - The `main!` macros on both platforms take the app builder instead of a bare root. `app(root)` with no `provide` stays valid, so existing apps keep compiling.
 
+**Built (M3b part 1):** as designed. How it came out:
+- `app(root).provide(..)` returns an `AppBuilder`; `view.provide(v)` wraps a view in `Provide`. Hosts take anything that is `IntoRoot`: a function returning the root view (as before) or an `AppBuilder`.
+- The values go into the context `navigation_stack` already used for its navigator. A component keeps the context it was built in, so a body that recomposes on its own still finds them.
+- `use_ctx` panics with the type's name and says where to add `.provide`.
+- **Order matters for files.** The `main!` macros run their argument inside the host's start, after the folders of §8 are set: `app(root).provide(Notes::file())` would otherwise reach `paths::data_dir()` before Android had passed its folders.
+
 ## 8. Files: `paths`
 
 ```rust
@@ -273,6 +279,12 @@ paths::temp_dir()
 
 - The host passes the three paths once at startup: Android in `nativeCreate`, from the `Context`; iOS from `NSFileManager`. Desktop uses `dirs`-style folders under the app's name.
 - iOS creates Application Support on first use; it does not exist on a fresh install.
+
+**Built (M3b part 1):** `morpho_core::paths::{data_dir, cache_dir, temp_dir}`, each created on first call. How it came out:
+- **Android** reads `getFilesDir()` and `getCacheDir()` from the `Context` over JNI in `nativeCreate`, so Kotlin did not change. It has no temp folder of its own: `temp_dir()` is `cache/tmp`.
+- **iOS** builds them from `HOME` (the app's sandbox container, which `NSHomeDirectory` reads) and `TMPDIR`: `Library/Application Support`, `Library/Caches`.
+- **Desktop** needs no host: on first use it picks the per-user folders named after the executable (`%APPDATA%\gallery`, `~/Library/Application Support/gallery`, `~/.local/share/gallery`), with no `dirs` dependency.
+- Morpho's own tests use folders under the system temp folder.
 
 ## 9. Background I/O and `morpho-http`
 

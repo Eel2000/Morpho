@@ -752,6 +752,8 @@ mod dialog_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
+mod provide_tests;
+#[cfg(test)]
 mod sheet_tests;
 #[cfg(test)]
 mod stack_tests;

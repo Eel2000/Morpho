@@ -18,6 +18,13 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Services and files, M3b part 1 ([app-basics.md](app-basics.md) §7, §8):**
+  - `app(root).provide(..)`, `view.provide(..)`, `use_ctx::<T>()` and `try_use_ctx::<T>()`. The hosts take a bare root as before or an `AppBuilder`.
+  - `paths::data_dir()`, `cache_dir()` and `temp_dir()`: Android reads them from the `Context` over JNI (no Kotlin change), iOS from `HOME` and `TMPDIR`, desktop from the per-user folders named after the executable.
+  - **Order fix:** the `main!` macros now run their argument after the host sets the folders. The first build ran `app(..).provide(Notes::file())` before, and the note landed in the fallback folder.
+  - **Gallery:** a `data/` folder with a `Notes` service, provided by the app, and a "Services and files" page: a note saved to `files/note.txt`, the same card under the app's service and under `.provide(Notes::memory(..))`, and the three folders.
+  - **Tested:** 8 new core tests. On the Galaxy A15: the folders are Android's own (`/data/user/0/dev.morpho.gallery/files`, `cache`, `cache/tmp`), Save writes `files/note.txt` (read back with `run-as`), and the note is still there after a force-stop. iOS is built by CI only.
+
 - **Sheets that move, M3a part 4 ([app-basics.md](app-basics.md) §4):**
   - `.detents([Detent::Medium, Detent::Large])` (also `Fraction`, `Height`), drag between detents or down to close, flicks, and `.interactive_dismiss(false)`.
   - `.sheet_item(item, |item| ..)` and `.full_screen_cover(show, || ..)`.
@@ -181,7 +188,7 @@ The rest of M2, each its own pull request into `staging`:
 4. **M2e, Android, still to check:** Gboard, a real Bluetooth keyboard (the shortcuts were checked with `adb shell input` key events), and the toolbar after a scroll.
 5. **Found in the part 4 check:** with the simulator's hardware keyboard, a touch after a long press that left the caret inside a word ("wo|rld") made the keyboard commit "wo" and add a space; the on-screen keyboard did not, so check it on an iPhone with a keyboard attached.
 
-M2's features are all in; the items above are checks. Next: **M3, app basics**, designed in [app-basics.md](app-basics.md) (accepted 2026-12-09 with all eight recommendations: M2.5 postponed, `use_navigator` handles, Tokio in `morpho-io`, `rustls-platform-verifier`, swipe actions on both platforms, live queries right after M3c, date and time pickers in M4, covered screens kept built). Four slices: M3a screens (layers, transitions, `navigation_stack`, sheets and dialogs, back), M3b data, M3c `list` and the dsl.md todo example on both phones, M3d the remaining controls. Layers, sheets, alerts and Android back are in `staging` (#41, #42); `navigation_stack` and Android 16 back (#43) and sheets that move (#44) are in `staging`: **M3a is done.** Next: M3b (services, files, background I/O, HTTP, SQLite), each phase adding its screens to the gallery. Still to check for navigation: the iOS bar, transitions and edge swipe on the simulator.
+M2's features are all in; the items above are checks. Next: **M3, app basics**, designed in [app-basics.md](app-basics.md) (accepted 2026-12-09 with all eight recommendations: M2.5 postponed, `use_navigator` handles, Tokio in `morpho-io`, `rustls-platform-verifier`, swipe actions on both platforms, live queries right after M3c, date and time pickers in M4, covered screens kept built). Four slices: M3a screens (layers, transitions, `navigation_stack`, sheets and dialogs, back), M3b data, M3c `list` and the dsl.md todo example on both phones, M3d the remaining controls. Layers, sheets, alerts and Android back are in `staging` (#41, #42); `navigation_stack` and Android 16 back (#43) and sheets that move (#44) are in `staging`: **M3a is done.** Next: M3b (services, files, background I/O, HTTP, SQLite), each phase adding its screens to the gallery. Services and files are in review; next in M3b: `morpho-io` with `background(..)`, then `morpho-http`, then `morpho-sqlite`. Still to check for navigation: the iOS bar, transitions and edge swipe on the simulator.
 
 ## Next (M1 leftovers)
 

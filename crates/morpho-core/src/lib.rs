@@ -17,6 +17,7 @@ mod geometry;
 pub mod image;
 pub mod layer;
 pub mod layout;
+pub mod paths;
 pub mod runtime;
 pub mod text;
 pub mod tree;
@@ -40,9 +41,9 @@ pub mod prelude {
     pub use crate::text::{TextAlign, TextStyle};
     pub use crate::tree::{Axis, Flow, LayoutChildren, LayoutPolicy};
     pub use crate::view::{
-        button, component, flow, for_each, hstack, image, layout, lazy_hstack, lazy_vstack,
-        navigation_stack, scroll, secure_field, spacer, text, text_field, use_navigator, vstack,
-        zstack, Detent, Navigator, Role, TaskExt, View, ViewExt,
+        app, button, component, flow, for_each, hstack, image, layout, lazy_hstack, lazy_vstack,
+        navigation_stack, scroll, secure_field, spacer, text, text_field, try_use_ctx, use_ctx,
+        use_navigator, vstack, zstack, Detent, Navigator, Role, TaskExt, View, ViewExt,
     };
     pub use crate::{Color, Size};
 }

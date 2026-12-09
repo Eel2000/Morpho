@@ -47,7 +47,9 @@ macro_rules! main {
                 density: jfloat,
             ) -> jint {
                 // SAFETY: called by the JVM with a live env and Context.
-                unsafe { $crate::create(env, context, $root, density) }
+                // `$root` runs inside `create`, after the app's folders are set:
+                // `app(..).provide(Db::open("notes.db"))` opens its file there.
+                unsafe { $crate::create(env, context, || $root, density) }
             }
 
             #[unsafe(no_mangle)]
@@ -194,13 +196,14 @@ pub use jni_sys as jni;
 mod host {
     mod back;
     mod ime;
+    mod paths;
     pub use ime::{ime_config, ime_edit, ime_state, ime_text, keyboard_inset};
 
     use super::PROTOCOL_VERSION;
     use jni_sys::{jobject, JNIEnv};
     use morpho_core::app::App;
     use morpho_core::layout::Insets;
-    use morpho_core::view::View;
+    use morpho_core::view::IntoRoot;
     use morpho_core::Size;
     use morpho_skia::{PixelFormat, Renderer};
     use ndk::{hardware_buffer_format::HardwareBufferFormat, native_window::NativeWindow};
@@ -414,10 +417,10 @@ mod host {
     ///
     /// # Safety
     /// `env` and `context` must be the live JNI env and an `android.content.Context`.
-    pub unsafe fn create<V: View>(
+    pub unsafe fn create<A: IntoRoot>(
         env: *mut JNIEnv,
         context: jobject,
-        root: impl FnOnce() -> V,
+        app: impl FnOnce() -> A,
         density: f32,
     ) -> i32 {
         install_panic_hook();
@@ -428,9 +431,11 @@ mod host {
         unsafe { ime::init(env) };
         // SAFETY: as above.
         unsafe { back::init(env) };
+        // SAFETY: as above; `context` is the live Context.
+        unsafe { paths::init(env, context) };
         debug::wait_if_requested();
         let renderer = Renderer::new();
-        let ui = App::new(root(), renderer.text());
+        let ui = App::new(app().into_root(), renderer.text());
         ui.on_frame_request(request_frame);
         install_wake_hook();
         HOST.set(Some(Host {

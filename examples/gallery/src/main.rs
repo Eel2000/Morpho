@@ -3,7 +3,7 @@
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn main() {
-    morpho_desktop::run(gallery::gallery_app);
+    morpho_desktop::run(gallery::gallery());
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]

@@ -1,9 +1,8 @@
 //! Values a view hands down to everything built inside it: the navigator of
 //! the nearest `navigation_stack`, the bar a screen writes its title to.
 //!
-//! The start of `provide` / `use_ctx` (docs/app-basics.md §7), internal for
-//! now. A context is an immutable list, so passing it down is a pointer
-//! copy. It flows two ways:
+//! Apps reach it through `provide` / `use_ctx` (docs/app-basics.md §7). A
+//! context is an immutable list, so passing it down is a pointer copy. It flows two ways:
 //! - **while building:** [`crate::view::Cx::ctx`] is the context of the view
 //!   being built. A view that provides a value builds its children with a
 //!   longer list and restores the old one afterwards.
@@ -29,8 +28,13 @@ struct Link {
 impl Ctx {
     /// This context with `value` in front, hiding an older value of its type.
     pub(crate) fn with<T: 'static>(&self, value: T) -> Ctx {
+        self.with_any(Rc::new(value))
+    }
+
+    /// This context with an already boxed value in front.
+    pub(crate) fn with_any(&self, value: Rc<dyn Any>) -> Ctx {
         Ctx(Some(Rc::new(Link {
-            value: Rc::new(value),
+            value,
             next: self.clone(),
         })))
     }
