@@ -13,6 +13,7 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+use super::ctx::{self, Ctx};
 use super::{Cx, View};
 use crate::runtime::Scope;
 use crate::tree::NodeId;
@@ -111,6 +112,9 @@ struct Inner<V: View, P> {
     /// The applied value and its state.
     current: RefCell<Option<(V, V::State)>>,
     scope: RefCell<Option<Scope>>,
+    /// The context it was built in: ambient while the body runs, and the
+    /// one its children are built in.
+    ctx: RefCell<Ctx>,
 }
 
 /// Something with a view value waiting to be applied to the tree.
@@ -148,6 +152,7 @@ impl<V: View, P: 'static> Pending for Inner<V, P> {
             return; // already applied by a parent's rebuild
         };
         let mut current = self.current.borrow_mut();
+        let outer = std::mem::replace(&mut cx.ctx, self.ctx.borrow().clone());
         match current.take() {
             Some((old, mut state)) => {
                 new.rebuild(&old, &mut state, cx);
@@ -158,6 +163,7 @@ impl<V: View, P: 'static> Pending for Inner<V, P> {
                 *current = Some((new, state));
             }
         }
+        cx.ctx = outer;
     }
 }
 
@@ -171,12 +177,14 @@ impl<V: View, P: Props> View for Component<V, P> {
             pending: RefCell::new(None),
             current: RefCell::new(None),
             scope: RefCell::new(None),
+            ctx: RefCell::new(cx.ctx.clone()),
         });
         let weak = Rc::downgrade(&inner);
         let scope = Scope::new(move || {
             let Some(inner) = weak.upgrade() else { return };
             let body = inner.body.borrow().clone();
-            let view = body(&inner.props.borrow());
+            let context = inner.ctx.borrow().clone();
+            let view = ctx::with_ambient(&context, || body(&inner.props.borrow()));
             *inner.pending.borrow_mut() = Some(view);
             let queued: Weak<dyn Pending> = weak.clone();
             PENDING.with(|p| p.borrow_mut().push(queued));
@@ -189,6 +197,7 @@ impl<V: View, P: Props> View for Component<V, P> {
 
     fn rebuild(&self, _prev: &Self, state: &mut Self::State, cx: &mut Cx) {
         *state.inner.body.borrow_mut() = self.body.clone();
+        *state.inner.ctx.borrow_mut() = cx.ctx.clone();
         let changed = state.inner.props.borrow_mut().update(self.props.clone());
         if changed {
             if let Some(scope) = state.inner.scope.borrow().as_ref() {

@@ -1,5 +1,6 @@
 //! Modifiers on views: `.padding(16).background(Color::WHITE).corner_radius(12)`.
 
+use super::navigation::{BarAction, BarEdit, BarPref};
 use super::{AnyView, Button, Clickable, Cx, Dialog, Present, View};
 use crate::layout::{Alignment, Insets, Modifier};
 use crate::runtime::State;
@@ -97,6 +98,21 @@ macro_rules! modifier_methods {
                 actions: impl IntoIterator<Item = Button>,
             ) -> Present<Self, Dialog> {
                 super::dialog::dialog(self, show, title.into(), actions, true)
+            }
+            /// The title of this screen's bar, in a `navigation_stack`.
+            fn navigation_title(self, title: impl Into<String>) -> BarPref<Self> {
+                BarPref::new(self, BarEdit::Title(title.into()))
+            }
+            /// Actions at the end of this screen's bar, in a
+            /// `navigation_stack`: drawn as text buttons in the platform's
+            /// tint (a [`crate::view::Role::Destructive`] one in red).
+            fn toolbar(self, items: impl IntoIterator<Item = Button>) -> BarPref<Self> {
+                let actions = items.into_iter().map(BarAction::from_button).collect();
+                BarPref::new(self, BarEdit::Toolbar(actions))
+            }
+            /// Hides this screen's bar, in a `navigation_stack`.
+            fn navigation_bar_hidden(self, hidden: bool) -> BarPref<Self> {
+                BarPref::new(self, BarEdit::Hidden(hidden))
             }
             /// Shows `content` on a layer above the whole app while it is
             /// `Some`, styled and moved by `style`. `on_dismiss` runs when

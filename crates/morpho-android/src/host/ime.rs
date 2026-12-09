@@ -139,7 +139,7 @@ pub(super) unsafe fn init(env: *mut JNIEnv) {
 }
 
 /// The main thread's JNI env.
-fn main_env() -> Option<*mut JNIEnv> {
+pub(super) fn main_env() -> Option<*mut JNIEnv> {
     let vm = ndk_context::android_context()
         .vm()
         .cast::<jni_sys::JavaVM>();

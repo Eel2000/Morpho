@@ -11,6 +11,8 @@ import android.util.Log
 import android.view.View
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import java.io.File
 
 /**
@@ -34,6 +36,7 @@ open class MorphoActivity : Activity() {
                 "${MorphoNative.PROTOCOL_VERSION}, the Rust library speaks $rust. " +
                 "Rebuild the app (a stale Gradle cache is the usual cause)."
         }
+        MorphoBack.attach(this)
         setContentView(MorphoSurfaceView(this))
         drawEdgeToEdge()
     }
@@ -102,13 +105,52 @@ open class MorphoActivity : Activity() {
             ?: error("Add <meta-data android:name=\"$LIB_NAME\" android:value=\"<rust library>\" /> to the manifest")
     }
 
+    /** The callback registered while Rust has something to close (API 33+). */
+    private var backCallback: Any? = null
+
     /**
-     * Back goes to Rust first, which closes a sheet, a dialog or the edit
-     * menu; otherwise the system handles it (closing the app). The template
-     * manifest keeps `enableOnBackInvokedCallback` off, so this runs on every
-     * API level, without the predictive-back preview (docs/app-basics.md §5).
+     * Rust has something to close, or no longer has (after a frame). On
+     * API 33+ an `OnBackInvokedCallback` takes back only while it does: on
+     * Android 16, apps targeting API 36 never get [onBackPressed], and
+     * leaving the app keeps the system's predictive-back animation
+     * (docs/app-basics.md §5).
      */
-    @Deprecated("Still called while enableOnBackInvokedCallback is off")
+    internal fun setBackWanted(wanted: Boolean) {
+        if (Build.VERSION.SDK_INT < 33 || wanted == (backCallback != null)) return
+        val dispatcher = onBackInvokedDispatcher
+        if (wanted) {
+            val callback = OnBackInvokedCallback {
+                if (!MorphoNative.nativeBack()) systemBack()
+            }
+            dispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                callback,
+            )
+            backCallback = callback
+        } else {
+            dispatcher.unregisterOnBackInvokedCallback(backCallback as OnBackInvokedCallback)
+            backCallback = null
+        }
+    }
+
+    /** The system's own back: what happens when Morpho closed nothing. */
+    private fun systemBack() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            (backCallback as? OnBackInvokedCallback)?.let {
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+            }
+            backCallback = null
+        }
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
+    }
+
+    /**
+     * Back below API 33 (and wherever the system still calls this): Rust
+     * first, which pops a screen or closes a sheet, a dialog or the edit
+     * menu; otherwise the system handles it (closing the app).
+     */
+    @Deprecated("Called below API 33; OnBackInvokedCallback takes back above")
     override fun onBackPressed() {
         if (!MorphoNative.nativeBack()) {
             @Suppress("DEPRECATION")

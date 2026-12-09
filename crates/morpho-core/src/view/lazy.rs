@@ -136,6 +136,8 @@ struct Inner<K, T, V: View> {
     axis: Axis,
     layout: Rc<RefCell<LazyLayout>>,
     data: RefCell<Data<K, T, V>>,
+    /// The context it was built in, for rows built after layout.
+    ctx: RefCell<super::ctx::Ctx>,
 }
 
 struct Data<K, T, V: View> {
@@ -271,6 +273,7 @@ where
                 changed = true;
             }
         }
+        let outer = std::mem::replace(&mut cx.ctx, self.ctx.borrow().clone());
         for (k, item) in &data.items[wanted] {
             if !data.built.contains_key(k) {
                 let view = row_view(item.clone(), &data.row);
@@ -279,6 +282,7 @@ where
                 changed = true;
             }
         }
+        cx.ctx = outer;
         if changed {
             self.sync_built(data, cx);
         }
@@ -310,6 +314,7 @@ where
                 built: HashMap::new(),
                 sizes: HashMap::new(),
             }),
+            ctx: RefCell::new(cx.ctx.clone()),
         });
         // Nothing is built yet: the first layout places estimates, then the
         // app asks for the rows that show.
@@ -321,6 +326,7 @@ where
 
     fn rebuild(&self, _prev: &Self, state: &mut Self::State, cx: &mut Cx) {
         let inner = &state.inner;
+        *inner.ctx.borrow_mut() = cx.ctx.clone();
         if self.spacing != inner.layout.borrow().spacing {
             inner.layout.borrow_mut().spacing = self.spacing;
             cx.tree.invalidate(inner.node);

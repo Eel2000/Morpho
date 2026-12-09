@@ -102,6 +102,8 @@ pub struct App {
     ime: ime::Ime,
     /// A press on a modal layer's scrim, which dismisses it on release.
     scrim_press: Option<LayerId>,
+    /// A touch at the left edge that may pop a navigation stack (iOS).
+    edge: Option<stacks::EdgeSwipe>,
 }
 
 impl App {
@@ -144,6 +146,7 @@ impl App {
             },
             ime: ime::Ime::default(),
             scrim_press: None,
+            edge: None,
         }
     }
 
@@ -225,6 +228,8 @@ impl App {
         self.step_layers();
         apply_pending(&mut self.cx);
         self.sync_layers();
+        // Pages that finished leaving go before layout.
+        let navs_moving = self.step_navs();
         self.place_in_safe_area();
         // Before layout, so lazy stacks build what the fling uncovers.
         self.step_fling();
@@ -256,6 +261,7 @@ impl App {
             || self.pending_press.is_some()
             || !self.ripples.is_empty()
             || self.layers_moving()
+            || navs_moving
         {
             runtime::request_frame();
         }
@@ -471,6 +477,7 @@ impl App {
             slid: false,
             samples: Vec::new(),
         });
+        self.edge_swipe_down(x, y);
     }
 
     /// The pointer moved while down. Past the touch slop it drags the
@@ -481,6 +488,9 @@ impl App {
             return;
         }
         if self.drag_field(x, y) {
+            return;
+        }
+        if self.edge_swipe_move(x, y) {
             return;
         }
         let now = (self.clock)();
@@ -547,6 +557,9 @@ impl App {
             }
             return;
         }
+        if self.edge_swipe_up(x) {
+            return;
+        }
         if let Some(id) = self.scrim_press.take() {
             // A tap on a modal layer's scrim, not a drag across it.
             let slid = self.pointer.as_ref().is_some_and(|p| p.slid);
@@ -602,6 +615,7 @@ impl App {
     /// The system took the pointer (a gesture elsewhere). A drag stops where
     /// it is.
     pub fn pointer_cancel(&mut self) {
+        self.edge_swipe_cancel();
         self.ime.touch = None;
         self.scrim_press = None;
         if self.ime.menu.pressed.take().is_some() {
@@ -703,11 +717,14 @@ mod magnifier;
 mod menu;
 mod navigate;
 mod select;
+mod stacks;
 
 pub use select::TextGestures;
 #[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
 mod layer_tests;
+#[cfg(test)]
+mod stack_tests;
 #[cfg(test)]
 mod tests;

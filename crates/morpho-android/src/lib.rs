@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 5;
+pub const PROTOCOL_VERSION: i32 = 6;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -192,6 +192,7 @@ pub use jni_sys as jni;
 
 #[cfg(target_os = "android")]
 mod host {
+    mod back;
     mod ime;
     pub use ime::{ime_config, ime_edit, ime_state, ime_text, keyboard_inset};
 
@@ -289,6 +290,7 @@ mod host {
         }
         // Outside the borrow: Kotlin may call straight back into Rust.
         ime::flush_requests();
+        back::flush();
     }
 
     /// The app wants a frame later with no input (the caret's blink): ask
@@ -424,6 +426,8 @@ mod host {
         unsafe { init_android_context(env, context) };
         // SAFETY: `env` is the live env of the main thread.
         unsafe { ime::init(env) };
+        // SAFETY: as above.
+        unsafe { back::init(env) };
         debug::wait_if_requested();
         let renderer = Renderer::new();
         let ui = App::new(root(), renderer.text());

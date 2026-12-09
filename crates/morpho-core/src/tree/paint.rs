@@ -37,9 +37,34 @@ impl Tree {
     fn paint_node(&self, id: NodeId, x: f32, y: f32, clip: Option<Rect>, list: &mut DisplayList) {
         let node = self.node(id);
         let size = node.layout.size;
-        if clip.is_some_and(|c| !c.intersects(&Rect::new(x, y, size.width, size.height))) {
+        if node.hidden
+            || node.opacity <= 0.0
+            || clip.is_some_and(|c| !c.intersects(&Rect::new(x, y, size.width, size.height)))
+        {
             return;
         }
+        if node.opacity < 1.0 {
+            list.push(DrawCmd::PushLayer {
+                opacity: node.opacity,
+                scale: 1.0,
+                pivot: (x, y),
+            });
+            self.paint_contents(id, x, y, clip, list);
+            list.push(DrawCmd::PopLayer);
+        } else {
+            self.paint_contents(id, x, y, clip, list);
+        }
+    }
+
+    fn paint_contents(
+        &self,
+        id: NodeId,
+        x: f32,
+        y: f32,
+        clip: Option<Rect>,
+        list: &mut DisplayList,
+    ) {
+        let node = self.node(id);
         let layers = node.modifiers.len();
         let boxes = self.layer_rects(id, x, y);
 
@@ -199,6 +224,9 @@ impl Tree {
         accept: &dyn Fn(NodeId) -> bool,
     ) -> Option<NodeId> {
         let node = self.node(id);
+        if node.hidden || node.inert {
+            return None;
+        }
         let frame = Rect::new(nx, ny, node.layout.size.width, node.layout.size.height);
         let (ox, oy) = self.child_origin(id);
         let (cx, cy) = (nx + ox, ny + oy);
@@ -227,7 +255,7 @@ impl Tree {
     fn collect_scrolls(&self, id: NodeId, nx: f32, ny: f32, x: f32, y: f32, out: &mut Vec<NodeId>) {
         let node = self.node(id);
         let frame = Rect::new(nx, ny, node.layout.size.width, node.layout.size.height);
-        if !frame.contains(x, y) {
+        if node.hidden || node.inert || !frame.contains(x, y) {
             return;
         }
         if matches!(node.kind, Kind::Scroll { .. }) {
@@ -238,6 +266,9 @@ impl Tree {
         for &child in node.children.iter().rev() {
             let (px, py) = self.placed(child);
             let c = self.node(child);
+            if c.hidden || c.inert {
+                continue;
+            }
             let child_frame = Rect::new(
                 nx + ox + px,
                 ny + oy + py,

@@ -9,6 +9,7 @@
 mod any;
 mod clickable;
 mod component;
+mod ctx;
 mod dialog;
 mod for_each;
 mod keyed;
@@ -16,6 +17,7 @@ mod layout;
 mod lazy;
 mod leaf;
 mod modified;
+mod navigation;
 mod option;
 mod present;
 mod reactive;
@@ -43,6 +45,11 @@ pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
 pub use leaf::{button, image, spacer, text, Button, Image, Role, Spacer, Text};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
+pub use navigation::{
+    navigation_stack, use_navigator, BarPref, NavigationRoot, NavigationStack,
+    NavigationStackState, Navigator,
+};
+pub(crate) use navigation::{NavHost, EDGE_SWIPE_WIDTH};
 pub use option::OptionState;
 pub use present::{Present, PresentState};
 pub use reactive::{IntoReactive, Reactive};
@@ -78,6 +85,10 @@ pub struct Cx {
     /// Presented layers, bottom to top (`crate::layer`).
     pub(crate) layers: Vec<crate::layer::LayerEntry>,
     pub(crate) next_layer: u64,
+    /// What views above the one being built provide (`ctx.rs`).
+    pub(crate) ctx: ctx::Ctx,
+    /// Navigation stacks, for transitions and back. Dead ones are dropped.
+    pub(crate) navs: Vec<std::rc::Weak<dyn NavHost>>,
 }
 
 impl Cx {
@@ -91,6 +102,8 @@ impl Cx {
             fields: HashMap::new(),
             layers: Vec::new(),
             next_layer: 0,
+            ctx: ctx::Ctx::default(),
+            navs: Vec::new(),
         }
     }
 
