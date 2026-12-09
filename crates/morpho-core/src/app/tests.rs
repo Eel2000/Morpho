@@ -69,11 +69,26 @@ fn a_host_frame_hook_keeps_needs_frame_working() {
 }
 
 #[test]
+fn a_second_tap_before_the_next_frame_is_ignored() {
+    let mut app = app(counter());
+    let button = texts(&app.frame())[1].1;
+    // Two taps before a frame shows the first: the second would act on a
+    // screen that is out of date (a row that already pushed a screen).
+    tap(&mut app, button);
+    tap(&mut app, button);
+    assert_eq!(texts(&app.frame())[0].0, "Taps: 1");
+    // After the frame, taps count again.
+    tap(&mut app, button);
+    assert_eq!(texts(&app.frame())[0].0, "Taps: 2");
+}
+
+#[test]
 fn a_branch_appears_and_layout_follows() {
     let mut app = app(counter());
     let button = texts(&app.frame())[1].1;
     for _ in 0..3 {
         tap(&mut app, button);
+        app.frame();
     }
     let drawn = texts(&app.frame());
     assert_eq!(drawn.len(), 3);
@@ -493,6 +508,7 @@ fn rows_keep_their_state_when_items_move() {
     let mut app = app(rows(vec!["a", "b", "c"]));
     let drawn = texts(&app.frame());
     tap(&mut app, find(&drawn, "b 0"));
+    app.frame();
     tap(&mut app, find(&drawn, "a 0"));
     let drawn = texts(&app.frame());
     tap(&mut app, find(&drawn, "b 1"));

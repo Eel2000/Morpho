@@ -183,6 +183,22 @@ fn pushing_shows_the_screen_under_a_bar_with_a_back_arrow() {
 }
 
 #[test]
+fn a_quick_double_tap_on_a_row_pushes_one_screen() {
+    let mut f = Fixture::new(Look::Material);
+    let open = find(&f.settle(), "Open 7");
+    // Both taps land before a frame starts the push (a slow frame).
+    tap(&mut f.app, open);
+    tap(&mut f.app, open);
+    f.settle();
+    assert_eq!(f.path.get(), vec![Route::Detail(7)]);
+    // One back is home again.
+    assert!(f.app.back());
+    f.settle();
+    assert!(f.path.get().is_empty());
+    assert!(!f.app.wants_back());
+}
+
+#[test]
 fn the_back_arrow_pops_and_covered_screens_keep_their_state() {
     let mut f = Fixture::new(Look::Material);
     f.tap("Tap home");

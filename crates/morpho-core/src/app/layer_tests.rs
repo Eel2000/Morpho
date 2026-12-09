@@ -157,6 +157,7 @@ fn a_non_modal_layer_lets_input_through_beside_its_content() {
     let over = text_rect(&f.app.frame(), "Over").unwrap();
     tap(&mut f.app, under);
     assert_eq!(f.under.get(), 1);
+    f.app.frame();
     tap(&mut f.app, over);
     assert_eq!(f.over.get(), 1);
     assert!(f.show.get(), "only modal layers dismiss on the scrim");

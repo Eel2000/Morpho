@@ -106,6 +106,11 @@ pub struct App {
     edge: Option<stacks::EdgeSwipe>,
     /// A finger moving a sheet.
     sheet_drag: Option<sheets::SheetDrag>,
+    /// A tap ran its action and no frame has shown the result yet. Taps
+    /// until then are ignored: they would act on a screen that is out of
+    /// date (a second tap on a row that already pushed a screen would push
+    /// it again). Fingers are never that fast unless a frame is slow.
+    tapped: bool,
 }
 
 impl App {
@@ -150,6 +155,7 @@ impl App {
             scrim_press: None,
             edge: None,
             sheet_drag: None,
+            tapped: false,
         }
     }
 
@@ -262,6 +268,8 @@ impl App {
         self.paint_menu(&mut list);
         list.snap_to_pixels(self.scale);
         self.sync_ime();
+        // This frame shows what the last tap did: taps count again.
+        self.tapped = false;
         if self.fling.is_some()
             || self.pending_press.is_some()
             || !self.ripples.is_empty()
@@ -456,7 +464,7 @@ impl App {
         self.sheet_drag_cancel();
         self.scrim_press = self.scrim_at(x, y);
         let stopped_fling = self.fling.take().is_some();
-        self.pressed = if stopped_fling {
+        self.pressed = if stopped_fling || self.tapped {
             None
         } else {
             self.tappable_at(x, y)
@@ -624,6 +632,8 @@ impl App {
         }
         if let Some(handler) = self.cx.tap_handler(pressed).cloned() {
             (handler.borrow_mut())();
+            self.tapped = true;
+            self.repaint();
         }
     }
 
