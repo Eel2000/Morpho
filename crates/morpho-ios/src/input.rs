@@ -20,7 +20,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_foundation::{NSArray, NSComparisonResult, NSInteger, NSRange, NSString};
+use objc2_foundation::{NSArray, NSComparisonResult, NSInteger, NSRange, NSString, NSUndoManager};
 use objc2_ui_kit::{
     NSWritingDirection, UIColor, UIEditMenuConfiguration, UIEditMenuInteraction,
     UIEditMenuInteractionAnimating, UIEditMenuInteractionDelegate, UIKeyInput, UIKeyboardType,
@@ -120,6 +120,70 @@ fn offsets_of(range: &UITextRange) -> (usize, usize) {
         .map_or((0, 0), MorphoTextRange::offsets)
 }
 
+// --- Undo ---
+
+pub struct UndoIvars {
+    view: Weak<MorphoTextInputView>,
+}
+
+define_class!(
+    // SAFETY: NSUndoManager has no subclassing requirements; no Drop impl.
+    // Only the four methods below are used: the editor keeps the history.
+    #[unsafe(super(NSUndoManager))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = UndoIvars]
+    pub struct MorphoUndoManager;
+
+    impl MorphoUndoManager {
+        #[unsafe(method(canUndo))]
+        fn can_undo(&self) -> bool {
+            self.history().0
+        }
+
+        #[unsafe(method(canRedo))]
+        fn can_redo(&self) -> bool {
+            self.history().1
+        }
+
+        #[unsafe(method(undo))]
+        fn undo(&self) {
+            trace!("undo");
+            self.run(Command::Undo);
+        }
+
+        #[unsafe(method(redo))]
+        fn redo(&self) {
+            trace!("redo");
+            self.run(Command::Redo);
+        }
+    }
+);
+
+impl MorphoUndoManager {
+    fn new(view: &MorphoTextInputView) -> Retained<Self> {
+        let this = Self::alloc(view.mtm()).set_ivars(UndoIvars {
+            view: Weak::from(view),
+        });
+        // SAFETY: NSUndoManager's `init`.
+        unsafe { msg_send![super(this), init] }
+    }
+
+    /// Whether the editor can undo and redo.
+    fn history(&self) -> (bool, bool) {
+        self.ivars()
+            .view
+            .load()
+            .and_then(|v| host::ime_history(v.ivars().session))
+            .unwrap_or((false, false))
+    }
+
+    fn run(&self, command: Command) {
+        if let Some(view) = self.ivars().view.load() {
+            view.command(|_| Some(command));
+        }
+    }
+}
+
 // --- The input view ---
 
 pub struct InputIvars {
@@ -139,6 +203,8 @@ pub struct InputIvars {
     menu: OnceCell<Retained<UIEditMenuInteraction>>,
     /// What the menu points at: the selection, in this view's coordinates.
     menu_target: Cell<CGRect>,
+    /// Hands undo and redo to the editor, made the first time UIKit asks.
+    undo: OnceCell<Retained<MorphoUndoManager>>,
 }
 
 define_class!(
@@ -159,7 +225,49 @@ define_class!(
 
         #[unsafe(method(canPerformAction:withSender:))]
         fn can_perform_action(&self, action: Sel, _sender: Option<&AnyObject>) -> bool {
-            edit_action_for(action).is_some_and(|a| host::edit_actions().contains(&a))
+            // ⌘Z and ⇧⌘Z are the system menu's Undo and Redo: UIKit checks
+            // `undo:` here, then runs the undo manager of the first responder
+            // that says yes to `undoManager`. Without that yes it takes the
+            // root view's, which is empty.
+            let undo = action == sel!(undo:);
+            if action == sel!(undoManager) {
+                true
+            } else if undo || action == sel!(redo:) {
+                host::ime_history(self.ivars().session)
+                    .is_some_and(|(can_undo, can_redo)| if undo { can_undo } else { can_redo })
+            } else {
+                match edit_action_for(action) {
+                    // Asked live, for ⌘V with no touch since the last copy;
+                    // `hasStrings` shows no prompt.
+                    // SAFETY: the general pasteboard, on the main thread.
+                    Some(EditAction::Paste) => unsafe {
+                        UIPasteboard::generalPasteboard().hasStrings()
+                    },
+                    Some(a) => host::edit_actions().contains(&a),
+                    None => false,
+                }
+            }
+        }
+
+        #[unsafe(method(undo:))]
+        fn undo(&self, _sender: Option<&AnyObject>) {
+            trace!("undo:");
+            self.command(|_| Some(Command::Undo));
+        }
+
+        #[unsafe(method(redo:))]
+        fn redo(&self, _sender: Option<&AnyObject>) {
+            trace!("redo:");
+            self.command(|_| Some(Command::Redo));
+        }
+
+        // Shake and three-finger undo, and the keyboard's own checks, go
+        // through the undo manager. Key commands would not do: the system
+        // menu's ⌘Z takes the keys first.
+        #[unsafe(method_id(undoManager))]
+        fn undo_manager(&self) -> Option<Retained<NSUndoManager>> {
+            let undo = self.ivars().undo.get_or_init(|| MorphoUndoManager::new(self));
+            Some(Retained::into_super(undo.clone()))
         }
 
         #[unsafe(method(cut:))]
@@ -431,9 +539,19 @@ define_class!(
             direction: UITextLayoutDirection,
             offset: NSInteger,
         ) -> Option<Retained<UITextPosition>> {
-            let back = direction == UITextLayoutDirection::Left || direction == UITextLayoutDirection::Up;
-            let delta = if back { -offset } else { offset };
-            self.moved(offset_of(position) as isize + delta)
+            let from = offset_of(position);
+            let vertical =
+                direction == UITextLayoutDirection::Up || direction == UITextLayoutDirection::Down;
+            // `return` does not work directly in a `define_class!` body.
+            if vertical {
+                // Lines as laid out (soft wraps), keeping the x.
+                let rows = if direction == UITextLayoutDirection::Up { -offset } else { offset };
+                host::ime_position_by_rows(self.ivars().session, from, rows)
+                    .and_then(|to| self.moved(to as isize))
+            } else {
+                let delta = if direction == UITextLayoutDirection::Left { -offset } else { offset };
+                self.moved(from as isize + delta)
+            }
         }
 
         #[unsafe(method(comparePosition:toPosition:))]
@@ -588,6 +706,7 @@ impl MorphoTextInputView {
             shown: RefCell::new(None),
             menu: OnceCell::new(),
             menu_target: Cell::new(CGRect::ZERO),
+            undo: OnceCell::new(),
         });
         // SAFETY: `initWithFrame:` is UIView's designated initializer.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: cg(frame)] };

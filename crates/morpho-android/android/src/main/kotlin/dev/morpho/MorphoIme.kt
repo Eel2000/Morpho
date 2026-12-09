@@ -74,6 +74,9 @@ internal object MorphoIme {
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MOVE_HOME,
             KeyEvent.KEYCODE_MOVE_END -> true
+            // Select all, copy, cut, paste, undo, redo.
+            KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_V,
+            KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_Y -> event.isCtrlPressed
             else -> false
         }
         val char = event.unicodeChar

@@ -116,7 +116,8 @@ All input, from the keyboard or from gestures and menus, becomes platform-neutra
 - Composition is never split: the whole composed word is one step.
 - Undo and redo are rejected while a batch edit is open (from XenoUI).
 - Programmatic changes from the app (setting the bound state) clear the redo stack.
-- Shake-to-undo on iOS and Ctrl+Z on hardware keyboards map to `Undo`.
+- Ctrl+Z / Ctrl+Shift+Z (Ctrl+Y) on Android and ⌘Z / ⇧⌘Z on iOS map to `Undo` / `Redo`. On iOS they reach the input view through its undo manager (§10), as shake-to-undo does.
+- Undo and redo restart the keyboard, so it stops suggesting from the undone text.
 
 ## 5. Binding to app state
 
@@ -292,6 +293,9 @@ Morpho draws, styled per platform:
 - **Gestures are a host choice:** `App::set_text_gestures(TextGestures::Ios)` on iOS, `Android` (the default) elsewhere. On iOS a tap snaps to the nearer word edge: the keyboard assumes the caret never rests inside a word after a tap; when it did, the next tap made it commit the first half of the word as a word of its own.
 - **Long press** fires after 0.5 s without moving past the touch slop (the deadline is part of `App::wake_in()`). Android selects the word and shows handles, and a drag extends the selection word by word; iOS moves the caret under the finger until it lifts.
 - **Edit menu:** opens when a touch selection ends and when the caret is tapped; closes on typing (not on the keyboard marking or finishing a word, which Samsung Keyboard does after a selection), on any other touch and on a focus change. Items come from `App::edit_actions()`. Copy and Cut send `ImeRequest::SetClipboard`; Paste on Android sends `ImeRequest::Paste` and the host answers with `App::ime_paste`; on iOS the input view reads the pasteboard inside `paste:`. Cut and Paste restart the keyboard (origin `App`).
+- **Keyboard navigation:** Up and Down move by laid-out row (`MoveUnit::Row`), keeping a goal x across rows until the caret moves another way; Home and End (`MoveUnit::Line`) go to the ends of the laid-out row. Core rewrites these moves through the layout (`App::ime_position_by_rows` for iOS's `positionFromPosition:inDirection:offset:`); the editor alone falls back to hard lines.
+- **Hardware shortcuts:** Android maps Ctrl+A / C / X / V / Z / Shift+Z / Y in `nativeImeEdit` (`KEY`), and Cut / Copy / Paste go through the same path as the menu. iOS uses the system's standard actions: `cut:`, `copy:`, `paste:`, `selectAll:`, `undo:` and `redo:`. For ⌘Z, UIKit checks `canPerformAction(undo:)`, then calls `undo` on the undo manager of the first responder that says yes to `canPerformAction(undoManager)`; the input view returns a `NSUndoManager` subclass backed by the editor's history. Key commands for ⌘Z do not work: the system menu's command wins.
+- **After a scroll** that hid the edit menu, it opens again over the selection when the drag ends.
 - **Handles** show while the focused selection was made by touch and is not empty (Android: long press; iOS: double tap). They are painted after the tree, grabbed within 22 px, keep the finger's offset from the tip while dragged, swap ends rather than collapse, and hide when an end scrolls outside the field.
 - **Single-line fields** scroll horizontally to keep the caret visible; **multiline fields** grow up to `.line_limit(..)`, then scroll.
 - **Secure fields** draw bullets, show the last typed character briefly on Android only, and disable Cut and Copy.
@@ -332,7 +336,8 @@ On Android (Gboard, Samsung Keyboard) and iOS (system keyboard):
 - [ ] Korean jamo compose into syllables correctly
 - [ ] Emoji with skin tones, flags and family sequences insert, delete and select as one character
 - [ ] Arabic text displays right-to-left; mixed Arabic and English selects sensibly
-- [ ] Cut, copy, paste, select all, from the menu and hardware shortcuts
+- [ ] Cut, copy, paste, select all, from the menu and hardware shortcuts (iOS simulator: ⌘A, ⌘Z, ⇧⌘Z checked)
+- [ ] Up and Down keep the caret's x across wrapped rows (iOS simulator: checked)
 - [ ] Selection handles drag correctly across line wraps
 - [ ] Keyboard types and submit labels match the config; `Submit::Next` moves focus
 - [ ] The focused field stays visible above the keyboard

@@ -540,6 +540,11 @@ impl App {
                 self.start_fling(node, &p.samples);
             }
         }
+        if dragged && self.ime.menu.was_open {
+            // A scroll hid the edit menu; it comes back where the
+            // selection is now.
+            self.show_menu();
+        }
         self.release_press(true);
         // A tap on a field focuses it; a tap on nothing tappable ends focus.
         let field = self.ime.pressed.take();
@@ -675,6 +680,7 @@ impl Drop for App {
 
 mod ime;
 mod menu;
+mod navigate;
 mod select;
 
 pub use select::TextGestures;

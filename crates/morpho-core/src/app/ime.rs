@@ -7,7 +7,7 @@ use std::rc::Rc;
 use super::select::{FieldTouch, TextGestures};
 use super::App;
 use crate::edit::{
-    ChangeOrigin, CharIdx, Command, Editor, ImeRequest, ImeSnapshot, InputConfig, Submit,
+    ChangeOrigin, CharIdx, Command, Editor, ImeRequest, ImeSnapshot, InputConfig, MoveUnit, Submit,
 };
 use crate::layout::Insets;
 use crate::tree::{Axis, NodeId};
@@ -56,6 +56,9 @@ pub(super) struct Ime {
     pub(super) touch: Option<FieldTouch>,
     /// The edit menu.
     pub(super) menu: super::menu::Menu,
+    /// The x a run of up and down moves keeps, with where the last one
+    /// left the caret (a move from anywhere else starts a new run).
+    pub(super) goal_x: Option<(CharIdx, f32)>,
 }
 
 impl App {
@@ -170,6 +173,17 @@ impl App {
                 | Command::EndBatch
                 | Command::Copy
         );
+        // Line moves follow the layout (soft-wrapped lines).
+        let command = match command {
+            Command::Move {
+                unit: unit @ (MoveUnit::Line | MoveUnit::Row),
+                direction,
+                extend,
+            } => self
+                .layout_move(unit, direction, extend)
+                .map_or(command, Command::SetSelection),
+            command => command,
+        };
         let applied = field.apply(command, ChangeOrigin::Keyboard);
         if applied.changed {
             self.field_changed(&field);

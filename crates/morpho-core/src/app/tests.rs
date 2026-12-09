@@ -1831,7 +1831,7 @@ mod fields {
     use std::rc::Rc;
 
     use super::{app, tap, texts};
-    use crate::edit::{Command, ImeRequest, Selection};
+    use crate::edit::{CharIdx, Command, Direction, ImeRequest, MoveUnit, Selection};
     use crate::prelude::*;
     use crate::{DrawCmd, Rect};
 
@@ -2376,6 +2376,105 @@ mod fields {
         app.ime_command(session, Command::commit("or"));
         assert_eq!(title().get(), "Milk or eggs");
         assert!(menu(&app.frame()).is_empty());
+    }
+
+    thread_local! {
+        static LINES: Cell<Option<State<String>>> = const { Cell::new(None) };
+    }
+
+    /// A multiline field holding three lines of 6, 2 and 6 characters,
+    /// focused with the caret at `pos`.
+    fn lines_at(pos: usize) -> App {
+        let mut app = app(component(|| {
+            let text = state(String::from("abcdef\nab\nabcdef"));
+            LINES.set(Some(text));
+            vstack((text_field(text).multiline(5),))
+        }));
+        app.frame();
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        app.frame();
+        let session = app.ime_session().unwrap();
+        app.ime_command(
+            session,
+            Command::SetSelection(Selection::caret(CharIdx(pos))),
+        );
+        app.frame();
+        app
+    }
+
+    fn press(app: &mut App, unit: MoveUnit, direction: Direction, extend: bool) -> (usize, usize) {
+        let session = app.ime_session().unwrap();
+        app.ime_command(
+            session,
+            Command::Move {
+                unit,
+                direction,
+                extend,
+            },
+        );
+        app.frame();
+        selection(app)
+    }
+
+    #[test]
+    fn up_and_down_keep_the_caret_x_across_a_short_line() {
+        let mut app = lines_at(5);
+        use Direction::*;
+        // Down to the end of "ab", then on to the same x on the third line.
+        assert_eq!(press(&mut app, MoveUnit::Row, Forward, false), (9, 9));
+        assert_eq!(press(&mut app, MoveUnit::Row, Forward, false), (15, 15));
+        // From the last line, down goes to the end.
+        assert_eq!(press(&mut app, MoveUnit::Row, Forward, false), (16, 16));
+        assert_eq!(press(&mut app, MoveUnit::Row, Backward, false), (9, 9));
+        // A new run starts from where the caret is.
+        assert_eq!(press(&mut app, MoveUnit::Grapheme, Backward, false), (8, 8));
+        assert_eq!(press(&mut app, MoveUnit::Row, Backward, false), (1, 1));
+        // From the first line, up goes to the start.
+        assert_eq!(press(&mut app, MoveUnit::Row, Backward, false), (0, 0));
+        let session = app.ime_session().unwrap();
+        assert_eq!(app.ime_position_by_rows(session, 5, 2), Some(15));
+        assert_eq!(app.ime_position_by_rows(session, 15, -1), Some(9));
+    }
+
+    #[test]
+    fn home_and_end_go_to_the_laid_out_line_and_shift_extends() {
+        let mut app = lines_at(12);
+        use Direction::*;
+        assert_eq!(press(&mut app, MoveUnit::Line, Backward, false), (10, 10));
+        assert_eq!(press(&mut app, MoveUnit::Line, Forward, false), (16, 16));
+        assert_eq!(press(&mut app, MoveUnit::Row, Backward, true), (16, 9));
+        assert_eq!(press(&mut app, MoveUnit::Line, Backward, true), (16, 7));
+        // Without shift, a selection moves from its side towards the move.
+        assert_eq!(press(&mut app, MoveUnit::Row, Backward, false), (0, 0));
+    }
+
+    #[test]
+    fn the_menu_comes_back_after_a_scroll() {
+        let mut app = app(component(|| {
+            let title = state(String::from("Milk and eggs"));
+            TITLE.set(Some(title));
+            scroll(vstack((text_field(title), text("filler").height(2000.0)))).fill_max_size()
+        }));
+        let now = super::clock(&mut app);
+        app.frame();
+        let frames = field_frames(&mut app);
+        tap(&mut app, frames[0]);
+        app.frame();
+        now.set(1.0);
+        long_press(&mut app, &now, 6);
+        assert!(!menu(&app.frame()).is_empty());
+        // A drag on the page scrolls it; the menu hides meanwhile.
+        now.set(3.0);
+        app.pointer_down(200.0, 400.0);
+        app.pointer_move(200.0, 380.0);
+        app.pointer_move(200.0, 360.0);
+        assert!(menu(&app.frame()).is_empty(), "hidden while scrolling");
+        app.pointer_up(200.0, 360.0);
+        let list = app.frame();
+        let items = menu(&list);
+        assert!(!items.is_empty(), "back after the scroll");
+        assert_eq!(selection(&app), (5, 8));
     }
 
     #[test]

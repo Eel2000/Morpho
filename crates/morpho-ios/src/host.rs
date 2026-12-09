@@ -223,6 +223,18 @@ pub(crate) fn ime_caret_at(session: u64, pos: usize) -> Option<morpho_core::Rect
     with_host(|h| h.ui.ime_caret_at(session, pos)).flatten()
 }
 
+pub(crate) fn ime_position_by_rows(session: u64, pos: usize, rows: isize) -> Option<usize> {
+    with_host(|h| h.ui.ime_position_by_rows(session, pos, rows)).flatten()
+}
+
+/// Whether the field can undo and redo, for the input view's undo manager.
+pub(crate) fn ime_history(session: u64) -> Option<(bool, bool)> {
+    with_host(|h| {
+        h.ui.with_ime_editor(session, |e| (e.can_undo(), e.can_redo()))
+    })
+    .flatten()
+}
+
 pub(crate) fn ime_position_at(session: u64, x: f32, y: f32) -> Option<usize> {
     with_host(|h| h.ui.ime_position_at(session, x, y)).flatten()
 }

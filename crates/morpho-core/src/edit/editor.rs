@@ -46,9 +46,15 @@ impl fmt::Debug for FieldConfig {
 pub enum MoveUnit {
     Grapheme,
     Word,
-    /// To the start or end of the line. Until text layout reports soft-wrapped
-    /// lines, this is the line between newlines.
+    /// To the start or end of the line. The app resolves it against the
+    /// field's layout (soft-wrapped lines); the editor alone uses the line
+    /// between newlines.
     Line,
+    /// One line up (`Backward`) or down, keeping the caret's x; to the start
+    /// or end of the text from the first or last line. Resolved against the
+    /// layout like `Line`; the editor alone keeps the column of the hard
+    /// line.
+    Row,
     /// To the start or end of the paragraph (the text between newlines); at
     /// the boundary already, on to the previous or next one.
     Paragraph,
@@ -599,6 +605,8 @@ impl Editor {
                             self.text_changed = true;
                             self.text_revision += 1;
                             to.push(entry);
+                            // Not text the keyboard typed: it restarts.
+                            origin = origin.max(ChangeOrigin::Filter);
                         }
                         None => out.rejected = true,
                     }
@@ -827,6 +835,24 @@ impl Editor {
                     self.paragraph(pos + 1).1
                 } else {
                     end
+                }
+            }
+            (MoveUnit::Row, Direction::Backward) => {
+                let (start, _) = self.paragraph(pos);
+                if start == 0 {
+                    0
+                } else {
+                    let (prev, prev_end) = self.paragraph(start - 1);
+                    (prev + (pos - start)).min(prev_end)
+                }
+            }
+            (MoveUnit::Row, Direction::Forward) => {
+                let (start, end) = self.paragraph(pos);
+                if end >= len {
+                    len
+                } else {
+                    let (next, next_end) = self.paragraph(end + 1);
+                    (next + (pos - start)).min(next_end)
                 }
             }
             (MoveUnit::Document, Direction::Backward) => 0,
