@@ -230,8 +230,8 @@ impl App {
         for _ in 0..4 {
             runtime::apply_sent();
             runtime::run_ready();
-            runtime::recompose();
-            apply_pending(&mut self.cx);
+            let cx = &mut self.cx;
+            runtime::recompose_with(|| apply_pending(cx));
             if !runtime::has_work() {
                 break;
             }

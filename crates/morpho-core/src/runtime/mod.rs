@@ -28,6 +28,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 pub(crate) type ScopeId = usize;
+
+/// Where a scope runs in a `recompose` pass, lowest first: `(group, kind,
+/// id)`. An ordinary scope is its own group, so parents (made first) run
+/// before their children. A `derived` joins the group of the scope that made
+/// it and runs just before that scope, so it never runs for a row that its
+/// parent removed in the same pass.
+type Order = (ScopeId, u8, ScopeId);
 type ScopeBody = Rc<RefCell<dyn FnMut()>>;
 
 struct Slot {
@@ -58,6 +65,7 @@ struct ScopeEntry {
     /// Settled before ordinary scopes in `recompose` (`derived` values), so
     /// their readers see the new value in the same frame.
     eager: bool,
+    order: Order,
     invalid: bool,
     alive: bool,
 }
@@ -67,6 +75,8 @@ pub(crate) struct Inner {
     slots: Vec<Slot>,
     free_slots: Vec<usize>,
     scopes: Vec<ScopeEntry>,
+    /// The invalid scopes, in run order.
+    dirty: BTreeSet<(Order, ScopeId)>,
     current: Vec<ScopeId>,
     frame_requester: Option<Rc<dyn Fn()>>,
     tasks: Vec<executor::TaskSlot>,
@@ -151,6 +161,7 @@ impl Inner {
             let scope = &mut self.scopes[id];
             if scope.alive && !scope.invalid {
                 scope.invalid = true;
+                self.dirty.insert((scope.order, id));
                 any = true;
             }
         }
@@ -171,6 +182,15 @@ impl Inner {
         slot.readers.clear();
         self.free_slots.push(index);
         Some(value)
+    }
+
+    /// Marks a scope as no longer invalid.
+    fn settle(&mut self, id: ScopeId) {
+        let scope = &mut self.scopes[id];
+        if scope.invalid {
+            scope.invalid = false;
+            self.dirty.remove(&(scope.order, id));
+        }
     }
 
     fn clear_deps(&mut self, scope: ScopeId) {
@@ -201,6 +221,13 @@ impl Scope {
     fn with_priority(body: impl FnMut() + 'static, eager: bool) -> Scope {
         let body: ScopeBody = Rc::new(RefCell::new(body));
         let id = with_inner(|rt| {
+            let id = rt.scopes.len();
+            let order = if eager {
+                let group = rt.current.last().map_or(0, |&o| rt.scopes[o].order.0);
+                (group, 0, id)
+            } else {
+                (id, 1, id)
+            };
             rt.scopes.push(ScopeEntry {
                 body: Some(body.clone()),
                 deps: Vec::new(),
@@ -212,10 +239,11 @@ impl Scope {
                 tasks: Vec::new(),
                 groups: keyed::Groups::default(),
                 eager,
+                order,
                 invalid: false,
                 alive: true,
             });
-            rt.scopes.len() - 1
+            id
         });
         run_scope(id, &body);
         Scope { id }
@@ -315,9 +343,9 @@ impl Drop for Scope {
     fn drop(&mut self) {
         let (body, memo, values, futures) = with_inner(|rt| {
             rt.clear_deps(self.id);
+            rt.settle(self.id);
             let scope = &mut rt.scopes[self.id];
             scope.alive = false;
-            scope.invalid = false;
             let body = scope.body.take();
             let memo = (
                 std::mem::take(&mut scope.memo),
@@ -347,7 +375,7 @@ fn scope_groups(rt: &mut Inner, id: ScopeId) -> Vec<keyed::Group> {
 fn run_scope(id: ScopeId, body: &ScopeBody) {
     with_inner(|rt| {
         rt.clear_deps(id);
-        rt.scopes[id].invalid = false;
+        rt.settle(id);
         rt.scopes[id].cursor = 0;
         rt.scopes[id].in_init = false;
         rt.scopes[id].groups.begin_run();
@@ -364,58 +392,50 @@ fn run_scope(id: ScopeId, body: &ScopeBody) {
     drop(leftovers);
 }
 
-/// Run every invalid scope once, in creation order (parents before children).
-/// State set during this pass invalidates scopes for the *next* frame.
-/// Returns how many scopes ran.
+/// Runs every invalid scope once: parents before their children, each
+/// `derived` just before the scope that made it. State set during the pass
+/// invalidates ordinary scopes for the *next* frame; `derived` values settle
+/// in this one. Returns how many scopes ran.
 pub fn recompose() -> usize {
-    let mut ran = settle_eager();
-    let pending = invalid_scopes(false);
-    for (id, body) in pending {
-        // A scope disposed or already re-run by an earlier scope in this pass is skipped.
-        let still_invalid = with_inner(|rt| rt.scopes[id].alive && rt.scopes[id].invalid);
-        if still_invalid {
-            run_scope(id, &body);
-            ran += 1;
-        }
-    }
-    ran
+    recompose_with(|| {})
 }
 
-fn invalid_scopes(eager_only: bool) -> Vec<(ScopeId, ScopeBody)> {
-    with_inner(|rt| {
-        rt.scopes
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.alive && s.invalid && (s.eager || !eager_only))
-            .filter_map(|(id, s)| s.body.clone().map(|b| (id, b)))
-            .collect()
-    })
-}
-
-/// Runs invalid eager scopes (`derived` values) until none is left, so the
-/// ordinary pass sees settled values. A derived value that depends on another
-/// settles in the next round. Bounded, in case two derived values feed each
-/// other.
-fn settle_eager() -> usize {
+/// [`recompose`], calling `apply` after each scope runs. The app applies the
+/// scope's new view there, so a child that its parent removed is dropped
+/// before its turn and never runs.
+pub(crate) fn recompose_with(mut apply: impl FnMut()) -> usize {
+    // Ordinary scopes invalid now. `derived` values made invalid during the
+    // pass run too, a bounded number of times in case two feed each other.
+    let waiting: std::collections::HashSet<ScopeId> =
+        with_inner(|rt| rt.dirty.iter().map(|&(_, id)| id).collect());
+    let mut runs: std::collections::HashMap<ScopeId, u32> = Default::default();
     let mut ran = 0;
-    for _ in 0..64 {
-        let pending = invalid_scopes(true);
-        if pending.is_empty() {
-            break;
-        }
-        for (id, body) in pending {
-            if with_inner(|rt| rt.scopes[id].alive && rt.scopes[id].invalid) {
-                run_scope(id, &body);
-                ran += 1;
-            }
-        }
+    loop {
+        let next = with_inner(|rt| {
+            rt.dirty.iter().find_map(|&(_, id)| {
+                let scope = &rt.scopes[id];
+                let count = runs.get(&id).copied().unwrap_or(0);
+                let allowed = if scope.eager {
+                    count < 64
+                } else {
+                    count == 0 && waiting.contains(&id)
+                };
+                allowed
+                    .then(|| scope.body.clone().map(|b| (id, b)))
+                    .flatten()
+            })
+        });
+        let Some((id, body)) = next else { return ran };
+        *runs.entry(id).or_default() += 1;
+        run_scope(id, &body);
+        ran += 1;
+        apply();
     }
-    ran
 }
 
 /// True if any scope is waiting to recompose.
 pub fn has_invalid_scopes() -> bool {
-    with_inner(|rt| rt.scopes.iter().any(|s| s.alive && s.invalid))
+    with_inner(|rt| !rt.dirty.is_empty())
 }
 
 /// Register the function called when state changes invalidate a scope. The host
