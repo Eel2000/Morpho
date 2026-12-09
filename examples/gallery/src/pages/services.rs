@@ -1,7 +1,7 @@
 use morpho_core::paths;
 use morpho_core::prelude::*;
 
-use crate::components::{primary_button, screen, tonal_button};
+use crate::components::{heading, primary_button, screen, tonal_button};
 use crate::data::Notes;
 use crate::routes::Page;
 use crate::theme::{ACCENT, CARD, MUTED};
@@ -69,10 +69,6 @@ pub fn services() -> impl View {
         ))
         .spacing(20.0),
     )
-}
-
-fn heading(label: &str) -> impl View {
-    text(label).font_size(17.0).bold()
 }
 
 /// What the nearest `Notes` holds, and where. `_saves` changes after each

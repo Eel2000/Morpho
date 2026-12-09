@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/morpho-core", "crates/morpho-macros", "crates/morpho-skia", "crates/morpho-desktop", "crates/morpho-ios", "crates/morpho-android", "examples/counter", "examples/clickable", "examples/todo", "examples/gallery", "xtask"]
+members = ["crates/morpho-core", "crates/morpho-macros", "crates/morpho-skia", "crates/morpho-desktop", "crates/morpho-ios", "crates/morpho-android", "crates/morpho-io", "examples/counter", "examples/clickable", "examples/todo", "examples/gallery", "xtask"]
 
 [workspace.package]
 version = "0.0.1"

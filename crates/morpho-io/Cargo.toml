@@ -1,0 +1,16 @@
+[package]
+name = "morpho-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Morpho's I/O thread: background(..) and background_stream(..) on a Tokio runtime"
+
+# Tokio lives here, not in morpho-core: apps without networking or a
+# database carry none of it (docs/app-basics.md §12, decision 3).
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "time", "sync", "net", "io-util"] }
+futures-core = { version = "0.3", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+morpho-core = { path = "../morpho-core" }
