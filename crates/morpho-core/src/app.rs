@@ -106,6 +106,8 @@ pub struct App {
     edge: Option<stacks::EdgeSwipe>,
     /// A finger moving a sheet.
     sheet_drag: Option<sheets::SheetDrag>,
+    /// What the finger does to list rows with swipe actions.
+    swipe: swipe::SwipeTouch,
     /// A tap ran its action and no frame has shown the result yet. Taps
     /// until then are ignored: they would act on a screen that is out of
     /// date (a second tap on a row that already pushed a screen would push
@@ -155,6 +157,7 @@ impl App {
             scrim_press: None,
             edge: None,
             sheet_drag: None,
+            swipe: swipe::SwipeTouch::default(),
             tapped: false,
         }
     }
@@ -257,6 +260,9 @@ impl App {
             self.layout();
         }
         self.place_layers();
+        // After layout, which gives the actions' widths.
+        let swipes_moving = self.step_swipes();
+        let refresh_moving = self.step_refresh();
         self.fire_long_press();
         self.step_ripples();
         self.blink_caret();
@@ -276,6 +282,8 @@ impl App {
             || self.layers_moving()
             || navs_moving
             || sheets_moving
+            || swipes_moving
+            || refresh_moving
         {
             runtime::request_frame();
         }
@@ -482,6 +490,11 @@ impl App {
             self.pressed = None;
             self.ime.pressed = None;
         }
+        if self.swipe_down(x, y) {
+            // It closed an open row: nothing under it is pressed.
+            self.pressed = None;
+            self.ime.pressed = None;
+        }
         if let Some(node) = self.pressed {
             self.press(node, x, y, !scrolls.is_empty());
         }
@@ -512,6 +525,10 @@ impl App {
         if self.sheet_drag_move(x, y) {
             return;
         }
+        if self.swipe_move(x, y) {
+            return;
+        }
+        let refreshable = self.refreshable_scrolls();
         let now = (self.clock)();
         let Some(p) = &mut self.pointer else {
             return;
@@ -528,11 +545,12 @@ impl App {
                 Axis::Horizontal
             };
             let tree = &self.cx.tree;
-            let target = p
-                .scrolls
-                .iter()
-                .copied()
-                .find(|&s| tree.scroll_axis(s) == Some(axis) && tree.max_scroll(s) > 0.0);
+            let target = p.scrolls.iter().copied().find(|&s| {
+                tree.scroll_axis(s) == Some(axis)
+                    && (tree.max_scroll(s) > 0.0
+                            // A pull to refresh, even when the content fits.
+                            || (axis == Axis::Vertical && dy > 0.0 && refreshable.contains(&s)))
+            });
             let Some(node) = target else {
                 return;
             };
@@ -559,6 +577,9 @@ impl App {
         p.last = (x, y);
         p.samples.push((now, along((x, y))));
         p.samples.retain(|(t, _)| now - t <= VELOCITY_WINDOW);
+        if axis == Axis::Vertical && self.refresh_drag(node, delta) {
+            return;
+        }
         if self.cx.tree.scroll_by(node, delta) != 0.0 {
             self.repaint();
         }
@@ -583,6 +604,13 @@ impl App {
             self.scrim_press = None;
             return;
         }
+        if self.swipe_up() {
+            self.pointer = None;
+            self.pressed = None;
+            self.ime.pressed = None;
+            self.release_press(false);
+            return;
+        }
         if let Some(id) = self.scrim_press.take() {
             // A tap on a modal layer's scrim, not a drag across it.
             let slid = self.pointer.as_ref().is_some_and(|p| p.slid);
@@ -604,7 +632,9 @@ impl App {
             slid = p.slid;
             if let Some((node, _)) = p.drag {
                 dragged = true;
-                self.start_fling(node, &p.samples);
+                if !self.refresh_release(node) {
+                    self.start_fling(node, &p.samples);
+                }
             }
         }
         if dragged && self.ime.menu.was_open {
@@ -632,6 +662,8 @@ impl App {
         }
         if let Some(handler) = self.cx.tap_handler(pressed).cloned() {
             (handler.borrow_mut())();
+            // A tap on a row's action closes the row.
+            self.close_swipes();
             self.tapped = true;
             self.repaint();
         }
@@ -641,6 +673,7 @@ impl App {
     /// it is.
     pub fn pointer_cancel(&mut self) {
         self.edge_swipe_cancel();
+        self.swipe_cancel();
         self.sheet_drag_cancel();
         self.ime.touch = None;
         self.scrim_press = None;
@@ -742,15 +775,19 @@ mod layers;
 mod magnifier;
 mod menu;
 mod navigate;
+mod refresh;
 mod select;
 mod sheets;
 mod stacks;
+mod swipe;
 
 pub use select::TextGestures;
 #[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
 mod layer_tests;
+#[cfg(test)]
+mod list_tests;
 #[cfg(test)]
 mod provide_tests;
 #[cfg(test)]

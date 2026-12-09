@@ -406,6 +406,9 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `morpho_io::background(future).await` | Runs a `Send` future on the I/O thread (Tokio) and resumes on the UI thread with its output; dropping it aborts the work |
 | `morpho_io::background_stream(stream)` | A stream's items, produced on the I/O thread, one by one on the UI thread: `while let Some(x) = items.next().await` |
 | `morpho_io::stream(\|tx\| async move { tx.send(x).await; })` | A stream written as a function, for `background_stream` |
+| `list(items, \|t\| t.id, row)` | A scrolling, lazy list of rows; `.separators(bool)` |
+| `.swipe_actions(\|t\| [button("Delete", ..).role(Role::Destructive)])` | Actions a row reveals when dragged left; a full swipe runs a destructive first one |
+| `.refreshable(move \|\| async move { .. })` | Pull to refresh on a `list` or a `scroll`; the indicator shows until the future completes |
 | `app(root).provide(Http::new())`, then `use_ctx::<Http>()` | An HTTP client (reqwest on the I/O thread), shared by every screen |
 | `http.get(url).query(..).bearer_auth(..).send().await?` | Sends a request from the I/O thread; also `post`, `put`, `patch`, `delete`, `.json(&body)` |
 | `Db::open("app.db").migrations(&["CREATE TABLE ..", ..])` | A SQLite database in the data folder, on its own thread; migrations numbered by position, recorded in `user_version` |
