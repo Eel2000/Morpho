@@ -204,8 +204,9 @@ view.navigation_title("Inbox")
         toolbar_item(button(Icon::Search, search)).placement(Placement::Trailing),
         toolbar_item(menu(Icon::More, (..))).placement(Placement::Trailing),
     ))
-navigate(Route::Detail(id));
-navigate_back();
+let nav = use_navigator::<Route>();              // in the screen's body
+nav.push(Route::Detail(id));
+nav.pop();
 ```
 
 | | Material 3 | Cupertino |
@@ -215,7 +216,7 @@ navigate_back();
 | Back | System back (hosts.md §7) | Edge swipe and back button |
 | Native later | `MaterialToolbar` + fragments / `UINavigationController` | |
 
-- Typed routes; the stack is also a state (`navigation_stack(home()).path(path_state)`) so apps can push, pop or reset it from code and deep links.
+- Typed routes; the stack is also a state (`navigation_stack(home()).path(path_state)`) so apps can push, pop or reset it from code and deep links. Details in [app-basics.md](app-basics.md) §3.
 
 ### `tab_view`
 
@@ -294,8 +295,8 @@ App::new(root)
 |---|---|
 | **M1** Core | `vstack`, `hstack`, `zstack`, `spacer`, `divider`, `text`, `image` (assets, icons), `button`, `scroll`, `canvas`, `layout` |
 | **M2** Text | `text_field`, `secure_field`, `search_field`, selectable `text` |
-| **M3** App basics | `list` (+ swipe actions, refreshable), `lazy_vgrid`, `for_each`, `navigation_stack`, `tab_view`, `sheet`, `alert`, `confirmation_dialog`, `menu`, `toggle`, `radio_group`, `picker`, `slider`, `date_picker`, `time_picker`, `progress`, `label`, `image` (URL) |
-| **M4** Polish | Full Material and Cupertino styles for the controls listed in §1; `ButtonStyle` and other custom styles; dynamic colour |
+| **M3** App basics | `list` (+ swipe actions, refreshable), `lazy_vgrid`, `for_each`, `navigation_stack`, `tab_view`, `sheet`, `alert`, `confirmation_dialog`, `menu`, `toggle`, `radio_group`, `picker`, `slider`, `progress`, `label`, `image` (URL). Design: [app-basics.md](app-basics.md) |
+| **M4** Polish | `date_picker`, `time_picker`; full Material and Cupertino styles for the controls listed in §1; `ButtonStyle` and other custom styles; dynamic colour |
 
 ## 9. After V1
 

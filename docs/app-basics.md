@@ -1,6 +1,6 @@
 # Morpho app basics (M3) — design
 
-**Status: proposal for review.** Nothing in this document is built yet. It turns the M3 sketches in [dsl.md](dsl.md) §9–13 and [controls.md](controls.md) §6 into decisions, and lists what is still open (§12).
+**Status: accepted on 2026-12-09.** Nothing in this document is built yet. It turns the M3 sketches in [dsl.md](dsl.md) §9–13 and [controls.md](controls.md) §6 into decisions; the ones that changed earlier plans are listed in §12.
 
 M3's goal (architecture.md §17): **the todo example from dsl.md §16 runs on both platforms**: screens in a `navigation_stack`, a `list`, data kept in SQLite, loaded by a `.task`.
 
@@ -17,7 +17,7 @@ M3's goal (architecture.md §17): **the todo example from dsl.md §16 runs on bo
 9. [Background I/O and `morpho-http`](#9-background-io-and-morpho-http)
 10. [`morpho-sqlite`](#10-morpho-sqlite)
 11. [The other M3 controls](#11-the-other-m3-controls)
-12. [Open questions](#12-open-questions)
+12. [Decisions](#12-decisions)
 13. [Testing](#13-testing)
 
 ## 1. Scope and order
@@ -29,9 +29,9 @@ controls.md lists a lot for M3. It splits into four slices, each a few pull requ
 | **M3a** Screens | Presented layers and transitions in the core (§2), `navigation_stack` with its bar (§3), `sheet`, `alert`, `confirmation_dialog` (§4), back on both platforms (§5) | Everything else is shown inside these |
 | **M3b** Data | `provide` / `use_ctx` (§7), `paths` (§8), `morpho-sqlite` (§10), `background` and `morpho-http` (§9) | The todo example needs a database; HTTP shares the I/O runtime |
 | **M3c** Lists | `list` with swipe actions and pull to refresh (§6); then **the dsl.md todo example on both phones** | Closes M3's goal |
-| **M3d** Controls | `toggle`, `picker`, `slider`, `progress`, `menu`, `tab_view`, `label`, `image(url)`, `lazy_vgrid`, date and time pickers (§11) | Independent leaf controls, any order |
+| **M3d** Controls | `toggle`, `radio_group`, `picker`, `slider`, `progress`, `menu`, `tab_view`, `label`, `image(url)`, `lazy_vgrid` (§11) | Independent leaf controls, any order |
 
-M2.5 (the native-control seam spike, architecture.md §17) is not in this plan. See §12, question 1.
+M2.5 (the native-control seam spike, architecture.md §17) is postponed, and date and time pickers move to M4 (§12).
 
 ## 2. What M3 adds to the core
 
@@ -191,7 +191,7 @@ list(todos, |t| t.id, |t| todo_row(t))
   - A horizontal drag on a row slides it to reveal its trailing actions, and a full swipe runs the first one when it is `Destructive`.
   - The horizontal drag wins only after it is clearly horizontal (the slop, then the angle), so vertical scrolling is unaffected.
   - One row is open at a time; a tap elsewhere closes it.
-  - Material has no swipe-action pattern, but Android apps commonly use swipe to delete. Morpho offers the same gesture on both, styled per platform (§12, question 5).
+  - Material has no swipe-action pattern, but Android apps commonly use swipe to delete. Morpho offers the same gesture on both, styled per platform (§12, decision 5).
 - **Pull to refresh:** `.refreshable(future)` on `list` and `scroll`.
   - Pulling down at the top past a threshold starts the future; the indicator shows until it completes.
   - Material: a circular indicator that slides down over the content. Cupertino: an activity indicator revealed under the overscroll.
@@ -234,7 +234,7 @@ let user = background(api_call()).await;   // the future runs on the I/O thread;
 
 - **One I/O thread** with a single-threaded Tokio runtime, started on first use (architecture.md §11). `background(fut)` needs `fut: Future + Send + 'static`. It returns a future for the UI executor, which wakes through the host as other tasks do. Dropping it aborts the task.
 - `background_stream(s)` delivers a stream's items on the UI thread.
-- Tokio does not go into `morpho-core`. A new crate, **`morpho-io`**, holds the runtime and `background`; `morpho-http` and `morpho-sqlite` depend on it. Apps without networking or a database carry no Tokio (§12, question 3).
+- Tokio does not go into `morpho-core`. A new crate, **`morpho-io`**, holds the runtime and `background`; `morpho-http` and `morpho-sqlite` depend on it. Apps without networking or a database carry no Tokio (§12, decision 3).
 
 ### 9.2 `morpho-http`
 
@@ -245,7 +245,7 @@ let todos: Vec<Todo> = api.get("https://example.com/todos").send().await?.json()
 
 - A thin wrapper over `reqwest` (rustls, JSON, gzip), with requests run through `background`, so callers await on the UI thread with no `Send` bounds on their side.
 - Re-exports `reqwest` types where wrapping adds nothing: `Method`, `StatusCode`, `HeaderMap`.
-- **TLS roots: an open question (§12, question 4).** Platform roots honour user-installed and enterprise CAs. `rustls-platform-verifier` does this, but on Android it needs a small Kotlin/Java part in the APK. The Gradle path can add it as a dependency; the fast path would have to dex it into the host like the Kotlin stdlib.
+- **TLS roots: the platform's (§12, decision 4).** `rustls-platform-verifier` checks certificates against the system store, so user-installed and enterprise CAs work. On Android it needs a small Kotlin/Java part in the APK: the Gradle path adds it as a dependency; the fast path dexes it into the host like the Kotlin stdlib. A `webpki-roots` feature uses bundled Mozilla roots instead.
 
 ## 10. `morpho-sqlite`
 
@@ -259,33 +259,32 @@ let todos: Vec<Todo> = db.call(|c| Todo::all(c)).await?;
 - `rusqlite` with `bundled`, so it has the same SQLite on both platforms. Each database gets **one dedicated thread** that owns the connection. `db.call(f)` sends the closure there and returns a future that resolves on the UI thread. Calls run in order, so there is a single writer and no `SQLITE_BUSY`.
 - Paths are relative to `paths::data_dir()` unless absolute.
 - **Migrations:** an ordered list of SQL strings, numbered by position. `PRAGMA user_version` records how many have run, and each runs in a transaction on open. WAL mode and foreign keys are on by default.
-- **Live queries** (dsl.md §18, free): `db.watch(|c| Todo::all(c))` returns a `State<Option<Result<T>>>` that runs again when a table it read changes, using SQLite's update hook. The state is owned by the component that called `watch`. This would land after `call` works, possibly after M3 (§12, question 6).
+- **Live queries** (dsl.md §18, free): `db.watch(|c| Todo::all(c))` returns a `State<Option<Result<T>>>` that runs again when a table it read changes, using SQLite's update hook. The state is owned by the component that called `watch`. It lands as its own pull request right after M3c (§12, decision 6).
 
 ## 11. The other M3 controls
 
-These are leaf views on top of the pieces above. Their look per platform is in controls.md §4, and each is a small pull request.
+These are leaf views on top of the pieces above. Their look per platform is in controls.md §4, and each is a small pull request. `date_picker` and `time_picker` moved to M4 (§12, decision 7).
 
 | Control | Needs |
 |---|---|
-| `toggle`, `slider`, `progress`, `label` | Nothing new |
+| `toggle`, `radio_group`, `slider`, `progress`, `label` | Nothing new |
 | `menu`, `picker` (menu style) | A non-modal layer (§2.1) anchored to the control, closed by a tap outside or back |
 | `tab_view` | One `navigation_stack` per tab, kept alive across tab switches; the bar at the bottom |
 | `image(url)` | `morpho-http`, decoding on the worker pool, a memory cache |
 | `lazy_vgrid` | `lazy_vstack`'s machinery with rows of cells |
-| `date_picker`, `time_picker` | Material dialogs and the iOS inline calendar and wheels: the largest controls in M3 (§12, question 7) |
 
-## 12. Open questions
+## 12. Decisions
 
-Answers to these change the plan; everything else above is a proposal to accept or amend.
+Accepted on 2026-12-09, as proposed:
 
-1. **M2.5 seam spike: do it, or drop it?** It proves native controls could replace drawn ones later. Skipping it saves a week of throwaway work but risks an API that only Skia can implement. Recommendation: skip it for now, and keep controls.md's "native later" column honest in review instead.
-2. **`use_navigator` instead of a free `navigate(..)`.** dsl.md shows `navigate(Route::Detail(id))`. The handle is unambiguous with several stacks, at the price of one line per screen. Recommendation: the handle.
-3. **Where Tokio lives.** A `morpho-io` crate (recommended) or a `background` feature in `morpho-core`.
-4. **TLS roots on Android.** `rustls-platform-verifier` (system and user CAs; adds its Kotlin part to the APK) or bundled `webpki-roots` (simpler; ignores user-installed CAs). Recommendation: the platform verifier, since that is what users of corporate networks expect, with `webpki-roots` behind a feature.
-5. **Swipe actions on Android.** Same gesture on both platforms (recommended) or iOS only.
-6. **Live queries in M3 or after.** They are not needed for the todo example. Recommendation: right after M3c, as their own pull request.
-7. **Date and time pickers in M3 or M4.** They are large and not needed for the M3 goal. Recommendation: M4.
-8. **Covered screens stay built (§3.2).** This is simple and matches SwiftUI, but a deep stack keeps all its screens in memory. The alternative (save state, tear down, rebuild on back, like Compose) is far more work. Recommendation: keep them built in V1.
+1. **M2.5 seam spike: postponed.** No throwaway native handlers now. Reviews keep controls.md's "native later" column honest instead, so that no control's API is one only Skia could implement.
+2. **`use_navigator::<Route>()` instead of a free `navigate(..)`.** The handle names its stack, so several stacks (tabs, a stack in a sheet) are unambiguous. dsl.md and controls.md now show it.
+3. **Tokio lives in a new `morpho-io` crate**, with `background(..)` and `background_stream(..)`. `morpho-core` keeps no Tokio dependency.
+4. **TLS on Android: `rustls-platform-verifier`**, with `webpki-roots` behind a feature (§9.2).
+5. **Swipe actions on both platforms**, styled per platform (§6).
+6. **Live queries right after M3c**, as their own pull request (§10).
+7. **`date_picker` and `time_picker` move to M4.** The M3 goal does not need them.
+8. **Covered screens stay built in V1**, as in SwiftUI (§3.2). Tearing them down and restoring them is post-V1.
 
 ## 13. Testing
 

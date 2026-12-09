@@ -206,7 +206,7 @@ Rules:
 
 ## 7. Back navigation (Android)
 
-- The host registers an `OnBackPressedCallback` that is **enabled only while Morpho has something to close** (a sheet, a pushed screen, a focused field with the keyboard open). Core tells the host through `BackHandled(bool)` after every navigation change.
+- The host registers an `OnBackPressedCallback` that is **enabled only while Morpho has something to close** (a menu, a dialog, a sheet, a pushed screen; not the keyboard, which Android closes itself; see app-basics.md §2.3 and §5). Core tells the host through `BackHandled(bool)` after every navigation change.
 - When disabled, Android handles back itself (closes the app), which keeps the system's predictive-back animation for leaving the app.
 - Predictive-back animations *inside* Morpho's navigation stack are post-V1.
 - iOS's swipe-from-edge back gesture is implemented by `navigation_stack` itself (a gesture recogniser in core), not by the host.

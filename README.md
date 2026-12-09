@@ -172,8 +172,8 @@ The host is Rust: `morpho-ios` defines the view controller and a `CAMetalLayer`-
 | **M1** Core | Reactive runtime, layout, basic controls, touch. The counter example runs on Android | Mostly done |
 | **M1i** iOS surfaces | The same on the iOS simulator | Rust host runs on the simulator; iPhone next |
 | **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS | Done on Android phones; iOS checked on the simulator |
-| **M2.5** Seam spike | Prove native controls can plug in without changing app code | Planned |
-| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Lazy lists and async tasks done |
+| **M2.5** Seam spike | Prove native controls can plug in without changing app code | Postponed |
+| **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Design accepted; lazy lists and async tasks done |
 | **M4** Polish | Material and Cupertino styling, CLI, experimental release | Material press ripple done; rest planned |
 
 Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
@@ -190,7 +190,7 @@ Full details are in [docs/architecture.md](docs/architecture.md#17-milestones).
 | [docs/hosts.md](docs/hosts.md) | Android, iOS and desktop hosts: startup, surfaces, lifecycle, insets |
 | [docs/text-ime.md](docs/text-ime.md) | Text editing, keyboards and IME on Android and iOS |
 | [docs/controls.md](docs/controls.md) | The V1 control catalogue with Material and Cupertino looks |
-| [docs/app-basics.md](docs/app-basics.md) | M3 design, under review: navigation, sheets and dialogs, back, `list`, services, SQLite and HTTP |
+| [docs/app-basics.md](docs/app-basics.md) | M3 design: navigation, sheets and dialogs, back, `list`, services, SQLite and HTTP |
 | [docs/preview.md](docs/preview.md) | Live previews docked in VS Code |
 
 ## Contributing

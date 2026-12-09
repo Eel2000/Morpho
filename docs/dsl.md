@@ -344,8 +344,11 @@ navigation_stack(home())
 view.navigation_title("Todos")
 view.toolbar(button(Icon::Plus, add))
 view.sheet(show_settings, settings_screen)
-navigate(Route::Detail(id)); // typed routes
+let nav = use_navigator::<Route>(); // typed routes; push, pop, pop_to_root, set_path
+nav.push(Route::Detail(id));
 ```
+
+Design and decisions: [app-basics.md](app-basics.md) §3.
 
 ## 14. Theming
 
