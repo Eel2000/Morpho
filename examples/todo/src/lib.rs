@@ -1,10 +1,12 @@
 //! The Morpho todo sample: a list kept in memory, a `Vec<Todo>` inside one
 //! `State`, shown in a lazy stack.
 //!
-//! - "New task" opens a form: a title, a description and a category. "Add
-//!   1,000" appends many sample tasks, to scroll a long list.
+//! - "New task" opens a sheet with a form: a title, a description and a
+//!   category. "Add many" offers to append 100 or 1,000 sample tasks (a
+//!   confirmation dialog), to scroll a long list.
 //! - Each row marks its task done or deletes it.
-//! - All / Active / Done filter the list; "Clear done" removes finished tasks.
+//! - All / Active / Done filter the list; "Clear done" asks first (an
+//!   alert), then removes finished tasks.
 
 use morpho_core::prelude::*;
 
@@ -195,8 +197,20 @@ pub fn todo_app() -> impl View {
     let todos = state(Todos::sample());
     let filter = state(Filter::All);
     let adding = state(false);
+    let clearing = state(false);
+    let adding_many = state(false);
 
     let (left, total) = todos.with(|t| (t.left(), t.items.len()));
+    let done = total - left;
+    let add_many = move |n: usize| {
+        move || {
+            todos.update(|t| {
+                for _ in 0..n {
+                    t.add_next();
+                }
+            })
+        }
+    };
 
     vstack((
         text("Todos")
@@ -206,7 +220,7 @@ pub fn todo_app() -> impl View {
         hstack((
             text(format!("{left} left of {total}")).color(MUTED),
             spacer(),
-            button("Clear done", move || todos.update(Todos::clear_done))
+            button("Clear done", move || clearing.set(true))
                 .background(DANGER_LIGHT)
                 .color(DANGER)
                 .corner_radius(8.0),
@@ -214,38 +228,44 @@ pub fn todo_app() -> impl View {
         .alignment(Align::Center)
         .padding_insets(Insets::new(20.0, 0.0, 16.0, 12.0)),
         hstack((
-            button(
-                if adding.get() {
-                    "Close form"
-                } else {
-                    "New task"
-                },
-                move || adding.update(|a| *a = !*a),
-            )
-            .background(ACCENT)
-            .corner_radius(8.0)
-            .weight(1.0),
-            button("Add 1,000", move || {
-                todos.update(|t| {
-                    for _ in 0..1000 {
-                        t.add_next();
-                    }
-                })
-            })
-            .background(ACCENT_LIGHT)
-            .color(ACCENT)
-            .corner_radius(8.0),
+            button("New task", move || adding.set(true))
+                .background(ACCENT)
+                .corner_radius(8.0)
+                .weight(1.0),
+            button("Add many", move || adding_many.set(true))
+                .background(ACCENT_LIGHT)
+                .color(ACCENT)
+                .corner_radius(8.0),
         ))
         .spacing(8.0)
         .padding_insets(Insets::symmetric(16.0, 0.0)),
-        adding
-            .get()
-            .then(|| scroll(new_task_form(todos, adding).padding(16.0)).weight(1.0)),
-        (!adding.get())
-            .then(|| list(todos, filter))
-            .map(|l| l.weight(1.0)),
+        list(todos, filter).weight(1.0),
     ))
     .fill_max_size()
+    .sheet(adding, move || {
+        new_task_form(todos, adding).padding_insets(Insets::new(20.0, 0.0, 20.0, 16.0))
+    })
+    .alert(
+        clearing,
+        "Clear done tasks?",
+        [
+            button("Cancel", || {}).role(Role::Cancel),
+            button("Clear", move || todos.update(Todos::clear_done)).role(Role::Destructive),
+        ],
+    )
+    .message(match done {
+        1 => "The finished task will be removed.".to_owned(),
+        n => format!("{n} finished tasks will be removed."),
+    })
+    .confirmation_dialog(
+        adding_many,
+        "Add sample tasks",
+        [
+            button("Add 100", add_many(100)),
+            button("Add 1,000", add_many(1000)),
+            button("Cancel", || {}).role(Role::Cancel),
+        ],
+    )
 }
 
 /// The filters and the list.
@@ -281,8 +301,8 @@ fn list(todos: State<Todos>, filter: State<Filter>) -> impl View {
     ))
 }
 
-/// The form for a new task: title, description and category. "Add" keeps
-/// the form open for the next task; the list shows when it is closed.
+/// The form for a new task, in a sheet: title, description and category.
+/// "Add" adds the task and closes the sheet.
 #[component]
 fn new_task_form(todos: State<Todos>, adding: State<bool>) -> impl View {
     let title = state(String::new());
@@ -299,9 +319,7 @@ fn new_task_form(todos: State<Todos>, adding: State<bool>) -> impl View {
         todos.update(|list| {
             list.add_task(t, description.get(), category.get());
         });
-        title.set(String::new());
-        description.set(String::new());
-        tried.set(false);
+        adding.set(false);
     };
     let missing = (tried.get() && title.with(|t| t.trim().is_empty()))
         .then(|| text("Give the task a title").color(DANGER).font_size(14.0));

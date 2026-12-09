@@ -45,3 +45,56 @@ pub(crate) fn set_safe_area(insets: Insets) {
         state.set(insets);
     }
 }
+
+/// Which platform's design controls follow: Material 3 or Cupertino.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Material,
+    Cupertino,
+}
+
+impl Look {
+    /// Cupertino on iOS, Material everywhere else (the desktop preview
+    /// included).
+    pub const fn native() -> Look {
+        if cfg!(target_os = "ios") {
+            Look::Cupertino
+        } else {
+            Look::Material
+        }
+    }
+}
+
+#[allow(clippy::missing_const_for_thread_local)]
+mod look_tls {
+    use super::{Cell, Look, State};
+    thread_local! {
+        pub(super) static LOOK: Cell<Option<State<Look>>> = const { Cell::new(None) };
+    }
+}
+
+fn look_state() -> State<Look> {
+    look_tls::LOOK.with(|slot| {
+        slot.get().unwrap_or_else(|| {
+            let state = State::new_unowned(Look::native());
+            slot.set(Some(state));
+            state
+        })
+    })
+}
+
+/// The design controls follow ([`Look::native`] unless the app set
+/// another). Reading it in a component body makes it run again when it
+/// changes.
+pub fn look() -> Look {
+    look_state().get()
+}
+
+/// Makes controls follow `look`: previewing the iOS design on the desktop,
+/// or tests. Components that read it rebuild.
+pub fn set_look(look: Look) {
+    let state = look_state();
+    if state.with(|current| *current != look) {
+        state.set(look);
+    }
+}

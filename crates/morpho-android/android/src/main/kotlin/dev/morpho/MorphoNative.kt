@@ -16,7 +16,7 @@ internal object MorphoNative {
      * Bumped whenever these signatures or their meaning change. Kotlin and Rust
      * must agree; a stale build stops with a clear message instead of a JNI crash.
      */
-    const val PROTOCOL_VERSION = 4
+    const val PROTOCOL_VERSION = 5
 
     /**
      * Creates the app. [context] is the application context, which Rust hands
@@ -41,6 +41,12 @@ internal object MorphoNative {
     @JvmStatic external fun nativeLifecycle(state: Int)
 
     @JvmStatic external fun nativeDestroy()
+
+    /**
+     * Back was pressed or swiped. True if Morpho closed something (a sheet, a
+     * dialog, the edit menu); false to let the system handle it.
+     */
+    @JvmStatic external fun nativeBack(): Boolean
 
     /** The height of the keyboard over the bottom of the surface, in pixels. */
     @JvmStatic external fun nativeKeyboardInset(bottom: Int)

@@ -1,7 +1,8 @@
 //! Modifiers on views: `.padding(16).background(Color::WHITE).corner_radius(12)`.
 
-use super::{Clickable, Cx, Present, View};
+use super::{AnyView, Button, Clickable, Cx, Dialog, Present, View};
 use crate::layout::{Alignment, Insets, Modifier};
+use crate::runtime::State;
 use crate::tree::{NodeId, SegmentId};
 use crate::Color;
 
@@ -55,6 +56,47 @@ macro_rules! modifier_methods {
             /// press ripple over it. See [`Clickable`].
             fn clickable(self, on_tap: impl FnMut() + 'static) -> Clickable<Self> {
                 Clickable::new(self, on_tap)
+            }
+            /// Erases the view's type, so different views can come out of
+            /// one expression (`match` arms). See [`AnyView`].
+            fn any(self) -> AnyView {
+                AnyView::new(self)
+            }
+            /// Shows `content()` in a sheet that slides up from the bottom
+            /// while `show` is true: a Material modal bottom sheet with a
+            /// drag handle, or an iOS sheet. A tap above it or back sets
+            /// `show` to false.
+            fn sheet<W: View>(
+                self,
+                show: State<bool>,
+                content: impl FnOnce() -> W,
+            ) -> Present<Self, impl View> {
+                super::dialog::sheet(self, show, content)
+            }
+            /// An alert while `show` is true: a Material dialog or an iOS
+            /// alert with `title` and the buttons, drawn the platform's way
+            /// (a [`crate::view::Role::Destructive`] one in red; `Cancel`
+            /// left of the others on Material, at the bottom or on the left
+            /// on iOS). Any button closes it; back runs
+            /// the `Cancel` one. Add text with `.message(..)`.
+            fn alert(
+                self,
+                show: State<bool>,
+                title: impl Into<String>,
+                actions: impl IntoIterator<Item = Button>,
+            ) -> Present<Self, Dialog> {
+                super::dialog::dialog(self, show, title.into(), actions, false)
+            }
+            /// A choice of actions while `show` is true: a Material bottom
+            /// sheet of actions or an iOS action sheet. A tap outside or
+            /// back closes it, running the `Cancel` button if there is one.
+            fn confirmation_dialog(
+                self,
+                show: State<bool>,
+                title: impl Into<String>,
+                actions: impl IntoIterator<Item = Button>,
+            ) -> Present<Self, Dialog> {
+                super::dialog::dialog(self, show, title.into(), actions, true)
             }
             /// Shows `content` on a layer above the whole app while it is
             /// `Some`, styled and moved by `style`. `on_dismiss` runs when

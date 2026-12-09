@@ -102,6 +102,20 @@ open class MorphoActivity : Activity() {
             ?: error("Add <meta-data android:name=\"$LIB_NAME\" android:value=\"<rust library>\" /> to the manifest")
     }
 
+    /**
+     * Back goes to Rust first, which closes a sheet, a dialog or the edit
+     * menu; otherwise the system handles it (closing the app). The template
+     * manifest keeps `enableOnBackInvokedCallback` off, so this runs on every
+     * API level, without the predictive-back preview (docs/app-basics.md §5).
+     */
+    @Deprecated("Still called while enableOnBackInvokedCallback is off")
+    override fun onBackPressed() {
+        if (!MorphoNative.nativeBack()) {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         MorphoNative.nativeDensity(resources.displayMetrics.density)

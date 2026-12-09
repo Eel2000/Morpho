@@ -173,6 +173,21 @@ view.confirmation_dialog(show_share, "Share", (..))
 - A sheet can present its own sheet or alert. Layers stack in the order they open.
 - `.full_screen_cover(show, view)`: a layer with no scrim and no detents, covering the window. On Android it slides up; on iOS it covers.
 
+**Built (M3a part 2):** `sheet`, `alert` and `confirmation_dialog`, in the look `env::look()` gives (Material on Android and the desktop, Cupertino on iOS; `env::set_look` overrides it). How they came out:
+- `view.sheet(show, || content)` sizes the sheet to its content, at most 640 wide, inside the safe area (so it rides above the keyboard). A filler carries its surface under the navigation bar.
+  - **Not built yet:** detents, dragging the sheet, `sheet_item`, `full_screen_cover`.
+- `alert` and `confirmation_dialog` take an **array of buttons**, not a tuple: `[button("Cancel", ..).role(Role::Cancel), button("Delete", ..).role(Role::Destructive)]`. A dialog draws them itself, so they must all be `Button`s. `.message(..)` adds text under the title.
+- **Button order:**
+  - Material alerts put `Cancel` left of the confirming action, at the end of the row.
+  - iOS puts two buttons side by side with `Cancel` on the left; with more, they are stacked and `Cancel` is at the bottom.
+  - Confirmation dialogs list `Cancel` last (iOS: in its own group).
+- **Dismissal:**
+  - A tap outside, or back, closes a confirmation dialog and runs its `Cancel` button.
+  - An alert ignores the scrim; back runs its `Cancel` button, and an alert without one ignores back.
+  - Any button closes the dialog, then runs.
+- `view.any()` (`AnyView`) erases a view's type. Dialogs use it to change their layout by look, and `navigation_stack` destinations will use it.
+- Buttons in dialogs ripple the Material way on iOS too, until Cupertino styling (M4).
+
 ## 5. Back
 
 **Android:**
@@ -181,6 +196,8 @@ view.confirmation_dialog(show_share, "Share", (..))
   - Below 33: `MorphoActivity.onBackPressed()` asks `App::back()` and falls through to the system when it returns false.
 - `enableOnBackInvokedCallback` stays off in the template manifest until Morpho draws its own predictive animations (post-V1). With it off, the API 33+ callback still works without the preview.
 - New JNI: `nativeBack(): Boolean` and `nativeWantsBack(): Boolean`. This is JNI protocol 5.
+
+**Built, simpler:** while `enableOnBackInvokedCallback` is off, Android calls `Activity.onBackPressed()` on every API level, and there is no predictive-back preview anyway. So `MorphoActivity.onBackPressed()` asks Rust (`nativeBack(): Boolean`, JNI protocol 5) and calls the system's back only when Morpho closed nothing. No callback registration, and no `nativeWantsBack`; both come back when the opt-in flag is turned on. Checked on a Note20 (Android 13): back closes the keyboard first (Android does that), then the sheet, then leaves the app.
 
 **iOS:** there is no system back. It's the bar's back button and the edge swipe (§3.4), both in core.
 
