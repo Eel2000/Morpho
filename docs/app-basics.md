@@ -340,6 +340,15 @@ let todos: Vec<Todo> = db.call(|c| Todo::all(c)).await?;
 - **Migrations:** an ordered list of SQL strings, numbered by position. `PRAGMA user_version` records how many have run, and each runs in a transaction on open. WAL mode and foreign keys are on by default.
 - **Live queries** (dsl.md §18, free): `db.watch(|c| Todo::all(c))` returns a `State<Option<Result<T>>>` that runs again when a table it read changes, using SQLite's update hook. The state is owned by the component that called `watch`. It lands as its own pull request right after M3c (§12, decision 6).
 
+**Built (M3b part 4):** as designed, on rusqlite 0.43 (`bundled`, plus `cache` for `prepare_cached`). How it came out:
+- `Db::open(path)` and `Db::memory()` (for previews and tests, as in `.provide(Db::memory())`) return at once: the connection is opened on the database's thread, named `morpho-sqlite <file>`. `.migrations(&[..])` queues the migrations before any later call. `db.call(|c| ..)` takes `&mut Connection`, so `c.transaction()` works, and returns a `Call<T>` future. `db.path()` says where the file is. rusqlite is re-exported (`morpho_sqlite::rusqlite`, `params`, `Connection`, `OptionalExtension`, `Transaction`).
+- **No Tokio:** the thread reads a std channel and fills a slot the future polls, so any executor can await a call and apps that only use SQLite carry no runtime. `morpho-sqlite` depends on `morpho-core` only, for `paths::data_dir`.
+- **Errors:** one `Error` enum. `Sqlite` comes from the closure. `Open` and `Migration { number }` mean the database could not be set up: the failed migration is rolled back, and every call returns the same error, so a screen can show it. `TooNew { version, known }` refuses a database written by a newer app (more migrations than this one has), rather than running against a schema it does not know.
+- A migration may hold several statements (`execute_batch`), and the version is set in the same transaction.
+- **A panic in a call** is raised where it is awaited, like `background`; an open transaction is rolled back and the database goes on.
+- **Dropping the last `Db` does not wait:** the thread finishes the calls already made, then closes. Opening the same file again straight after can overtake them; the tests wait for a call first.
+- WAL mode and foreign keys are on; `journal_mode` answers `memory` for `Db::memory()`.
+
 ## 11. The other M3 controls
 
 These are leaf views on top of the pieces above. Their look per platform is in controls.md §4, and each is a small pull request. `date_picker` and `time_picker` moved to M4 (§12, decision 7).
