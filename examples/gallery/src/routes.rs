@@ -1,0 +1,69 @@
+//! The screens the navigation stack can push, with what the home screen
+//! says about each.
+
+/// A screen of the gallery: the route its stack pushes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Text,
+    Buttons,
+    Fields,
+    Stacks,
+    Chips,
+    Image,
+    Async,
+    Strip,
+    Presented,
+    /// A screen of the navigation demo, this many levels deep.
+    Navigation(u32),
+}
+
+impl Page {
+    /// The sections, in the order the home screen lists them.
+    pub const SECTIONS: [Page; 10] = [
+        Page::Text,
+        Page::Buttons,
+        Page::Fields,
+        Page::Stacks,
+        Page::Chips,
+        Page::Image,
+        Page::Async,
+        Page::Strip,
+        Page::Presented,
+        Page::Navigation(1),
+    ];
+
+    /// The title of the section, on its row and in its bar.
+    pub fn title(self) -> &'static str {
+        match self {
+            Page::Text => "Text",
+            Page::Buttons => "Buttons",
+            Page::Fields => "Text fields",
+            Page::Stacks => "Stacks",
+            Page::Chips => "Chips in a flow",
+            Page::Image => "Image",
+            Page::Async => "Async",
+            Page::Strip => "A lazy strip",
+            Page::Presented => "Sheets and dialogs",
+            Page::Navigation(_) => "Navigation",
+        }
+    }
+
+    /// What the section shows: under its title on the home screen, and at
+    /// the top of its screen.
+    pub fn note(self) -> &'static str {
+        match self {
+            Page::Text => "Sizes, weight, colour and alignment",
+            Page::Buttons => "Buttons ripple, and so does any view with .clickable",
+            Page::Fields => "The platform keyboard, with composition, selection and the magnifier",
+            Page::Stacks => "Weights share a row; a zstack layers views and aligns them",
+            Page::Chips => "flow wraps its children onto new lines; tap a chip to pick it",
+            Page::Image => "A PNG bundled with the app, fitted and centred",
+            Page::Async => "A .task that ticks, and a thread that reports progress",
+            Page::Strip => "1,000 tiles side by side; only those near the screen are built",
+            Page::Presented => "A sheet, an alert and a confirmation dialog over the screen",
+            Page::Navigation(_) => {
+                "Push, pop, pop to root, bar actions, back and the iOS edge swipe"
+            }
+        }
+    }
+}

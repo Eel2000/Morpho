@@ -75,7 +75,7 @@ A small core API that both the Android back button (§5) and the iOS back swipe 
 
 **Not** on the list: a focused field with the keyboard open. hosts.md §7 had it there. But on Android the system closes the keyboard itself before the app ever sees back, so Morpho would only see a blur with no keyboard to close.
 
-**Built:** `wants_back()` and `back()` cover the edit menu and layers whose style dismisses on back; a modal layer that does not puts the layers under it out of reach. The desktop preview calls `back()` on Escape. The Android host does not call them yet (§5).
+**Built:** `wants_back()` and `back()` cover the edit menu and layers whose style dismisses on back; a modal layer that does not puts the layers under it out of reach. The desktop preview calls `back()` on Escape. The Android host calls them (§5).
 
 ## 3. `navigation_stack`
 
@@ -139,6 +139,15 @@ The bar sits under the top safe area, and its background extends behind the stat
 - Android's predictive back inside the stack is post-V1. Leaving the app keeps the system's predictive back (§5).
 - Only the top screen and, during a transition, the one under it are laid out and painted.
 
+**Built (M3a part 3):** `navigation_stack(root).destination(..).path(..)`, `use_navigator::<R>()` (`push`, `pop`, `pop_to_root`, `set_path`, `path`, `depth`), `.navigation_title`, `.toolbar` and `.navigation_bar_hidden`, both transitions, the iOS edge swipe and back. How it came out:
+- **Finding the stack.** A build now carries a small immutable context down the tree (`view/ctx.rs`), which components and lazy stacks keep for later rebuilds. The stack puts its navigator and each page's bar slot in it. It is the internal start of `provide`/`use_ctx` (§7). `use_navigator` reads it from inside a component's body, so a screen that calls it must be a `#[component]`; it panics when no stack of that route type is above.
+- **Pages.** Each screen is a page: its own bar above a holder that fills the rest. The stack is a `zstack` of pages. Covered pages are hidden (new tree flags: `hidden` skips painting and hit tests; `inert` skips hit tests during a transition) but stay built, so state, tasks and scroll offsets survive. Popping tears the screen down.
+- **The bar is per page**, so on iOS the whole page, bar included, slides; UIKit keeps one bar and cross-fades its titles. Close enough for V1. The iOS bar's back button shows "‹" and the previous screen's title, or "Back".
+- **Transitions:** Material slides 30 dp and fades (the old screen fades out over the first 35%), 300 ms, `Curve::STANDARD`. iOS slides in from the right edge while the page below moves a third of the width, 350 ms, ease-out. The page below is not dimmed yet. Taps are ignored while a transition runs.
+- **Edge swipe:** in core (`app/stacks.rs`), Cupertino look only. It claims the touch once it has moved right past the touch slop, and pops past half the width or faster than 500 pt/s; otherwise it slides back from where it is.
+- **Not yet:** `navigation_title_mode` (large titles), leading toolbar items and `toolbar_item`, icons in the bar, and `rx!` titles (a title is a `String`; a screen whose title changes rebuilds with the new one, which updates the bar).
+- Checked on a Galaxy A15 (Android 16) with the gallery, which is now a navigation stack.
+
 ## 4. Presentation: `sheet`, `alert`, `confirmation_dialog`
 
 All three are modal layers (§2.1), owned by the view the modifier is on.
@@ -194,10 +203,14 @@ view.confirmation_dialog(show_share, "Share", (..))
 - Morpho registers for back **only while it has something to close** (`App::wants_back()`), so leaving the app keeps the system's predictive-back animation. The host checks after every frame and registers or unregisters:
   - API 33 and up: an `OnBackInvokedCallback` on the window's `OnBackInvokedDispatcher`.
   - Below 33: `MorphoActivity.onBackPressed()` asks `App::back()` and falls through to the system when it returns false.
-- `enableOnBackInvokedCallback` stays off in the template manifest until Morpho draws its own predictive animations (post-V1). With it off, the API 33+ callback still works without the preview.
+- `enableOnBackInvokedCallback` stays unset in the template manifest until Morpho draws its own predictive animations (post-V1). The API 33+ callback works either way.
 - New JNI: `nativeBack(): Boolean` and `nativeWantsBack(): Boolean`. This is JNI protocol 5.
 
-**Built, simpler:** while `enableOnBackInvokedCallback` is off, Android calls `Activity.onBackPressed()` on every API level, and there is no predictive-back preview anyway. So `MorphoActivity.onBackPressed()` asks Rust (`nativeBack(): Boolean`, JNI protocol 5) and calls the system's back only when Morpho closed nothing. No callback registration, and no `nativeWantsBack`; both come back when the opt-in flag is turned on. Checked on a Note20 (Android 13): back closes the keyboard first (Android does that), then the sheet, then leaves the app.
+**Built:** M3a part 2 relied on `onBackPressed()` alone. That stopped working on Android 16: an app targeting API 36 never gets `onBackPressed()` and the system closes the app. Built as designed now, apart from `nativeWantsBack`:
+- After each frame Rust compares `App::wants_back()` with what it last told Kotlin, and on a change calls `MorphoBack.setWanted(Boolean)` (JNI protocol 6). On API 33 and up, `MorphoActivity` registers an `OnBackInvokedCallback` while it is true and unregisters it when it is false. The callback calls `nativeBack()`, and the system's back when that returns false.
+- Below API 33, `onBackPressed()` asks `nativeBack()` first, as before.
+- Back pops the innermost shown navigation stack that has a screen pushed, unless a layer above it closes on back first. A modal layer that does not close on back blocks everything under it.
+- Checked on a Galaxy A15 (Android 16): back closes a sheet, an alert or a dialog, then pops the screen, then leaves the app with the system's animation. Checked on a Note20 (Android 13) in part 2.
 
 **iOS:** there is no system back. It's the bar's back button and the edge swipe (§3.4), both in core.
 
