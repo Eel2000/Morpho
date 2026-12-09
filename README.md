@@ -54,10 +54,10 @@ fn counter() -> impl View {
 | Components | `#[component]` functions whose body is skipped when their parameters are equal |
 | Async | `spawn`, `.task`, `.task_id`, `compute`, `sleep`, `StateSender` |
 | Input | Taps with the Material press ripple (buttons and `.clickable` views); drag and fling scrolling |
-| Text | Typing with the platform keyboard (composition, autocorrect, the action key), a blinking caret, double tap and long press to select, selection handles, Cut / Copy / Paste / Select all, arrow keys and hardware-keyboard shortcuts, keyboard avoidance |
+| Text | Typing with the platform keyboard (composition, autocorrect, the action key), a blinking caret, double tap and long press to select, selection handles, a magnifier, Cut / Copy / Paste / Select all, arrow keys and hardware-keyboard shortcuts, keyboard avoidance |
 | Platforms | Android (tested on Samsung Galaxy A15 and Note20), iOS simulator (Rust host). The desktop window is a development preview |
 
-Next: the text magnifier (the last M2 piece), then navigation, sheets, HTTP and SQLite (M3), and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
+Next: navigation, sheets, HTTP and SQLite (M3, design first), and the iOS host on an iPhone. [docs/progress.md](docs/progress.md) tracks every step.
 
 ## Architecture
 
@@ -171,7 +171,7 @@ The host is Rust: `morpho-ios` defines the view controller and a `CAMetalLayer`-
 | **M0** Surfaces | A Skia surface and frame loop on Android and desktop | Done |
 | **M1** Core | Reactive runtime, layout, basic controls, touch. The counter example runs on Android | Mostly done |
 | **M1i** iOS surfaces | The same on the iOS simulator | Rust host runs on the simulator; iPhone next |
-| **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS | Mostly done: the magnifier is left; iOS checked on the simulator |
+| **M2** Text | Text fields, selection, IME bridges, keyboard avoidance on Android and iOS | Done on Android phones; iOS checked on the simulator |
 | **M2.5** Seam spike | Prove native controls can plug in without changing app code | Planned |
 | **M3** App basics | Lazy lists, navigation, sheets, async tasks, HTTP and SQLite | Lazy lists and async tasks done |
 | **M4** Polish | Material and Cupertino styling, CLI, experimental release | Material press ripple done; rest planned |

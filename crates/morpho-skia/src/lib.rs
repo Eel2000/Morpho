@@ -13,9 +13,9 @@ use skia_safe::textlayout::{
     TextAlign as SkTextAlign, TextStyle as SkTextStyle,
 };
 use skia_safe::{
-    surfaces, AlphaType, Canvas, Color as SkColor, ColorType, CubicResampler, Data, FontMgr,
-    FontStyle, Image as SkImage, ImageInfo, Paint, PaintStyle, RRect, Rect as SkRect,
-    SamplingOptions,
+    surfaces, AlphaType, BlurStyle, Canvas, Color as SkColor, ColorType, CubicResampler, Data,
+    FilterMode, FontMgr, FontStyle, IRect, Image as SkImage, ImageInfo, MaskFilter, MipmapMode,
+    Paint, PaintStyle, RRect, Rect as SkRect, SamplingOptions,
 };
 
 fn sk_color(c: Color) -> SkColor {
@@ -24,6 +24,68 @@ fn sk_color(c: Color) -> SkColor {
 
 fn sk_rect(r: Rect) -> SkRect {
     SkRect::from_xywh(r.x, r.y, r.width, r.height)
+}
+
+/// Draws the pixels already on `canvas` inside `source` (logical pixels)
+/// enlarged into a rounded `dest`, over a soft shadow, with a hairline edge.
+fn magnify(canvas: &Canvas, source: Rect, dest: Rect, radius: f32) {
+    // The copy comes first, before the shadow can land in it.
+    let (device, _) = canvas.local_to_device_as_3x3().map_rect(sk_rect(source));
+    let bounds = canvas.image_info().bounds();
+    let outer = IRect::from_ltrb(
+        device.left.floor() as i32,
+        device.top.floor() as i32,
+        device.right.ceil() as i32,
+        device.bottom.ceil() as i32,
+    );
+    let Some(area) = IRect::intersect(&outer, &bounds) else {
+        return;
+    };
+    let info = canvas.image_info().with_dimensions(area.size());
+    let row_bytes = info.min_row_bytes();
+    let mut pixels = vec![0u8; row_bytes * area.height() as usize];
+    if !canvas.read_pixels(&info, &mut pixels, row_bytes, (area.left, area.top)) {
+        return;
+    }
+    let Some(copy) = skia_safe::images::raster_from_data(&info, Data::new_copy(&pixels), row_bytes)
+    else {
+        return;
+    };
+    let rrect = RRect::new_rect_xy(sk_rect(dest), radius, radius);
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    // Shadow: about 4 dp of elevation, falling slightly down.
+    paint.set_color(SkColor::from_argb(0x50, 0, 0, 0));
+    paint.set_mask_filter(MaskFilter::blur(BlurStyle::Normal, 3.0, false));
+    canvas.save();
+    canvas.translate((0.0, 2.0));
+    canvas.draw_rrect(rrect, &paint);
+    canvas.restore();
+    paint.set_mask_filter(None);
+    // The copy, mapped back from the device pixels it was read from, so
+    // the part clipped off at the window's edge stays where it was.
+    let inverse = canvas.local_to_device_as_3x3().invert().unwrap_or_default();
+    let (read, _) = inverse.map_rect(SkRect::from(area));
+    let zoom_x = dest.width / source.width.max(1e-3);
+    let zoom_y = dest.height / source.height.max(1e-3);
+    let target = SkRect::from_xywh(
+        dest.x + (read.left - source.x) * zoom_x,
+        dest.y + (read.top - source.y) * zoom_y,
+        read.width() * zoom_x,
+        read.height() * zoom_y,
+    );
+    canvas.save();
+    canvas.clip_rrect(rrect, None, Some(true));
+    // White under the copy, for any part outside the window.
+    paint.set_color(SkColor::WHITE);
+    canvas.draw_rrect(rrect, &paint);
+    let sampling = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
+    canvas.draw_image_rect_with_sampling_options(&copy, None, target, sampling, &paint);
+    canvas.restore();
+    paint.set_style(PaintStyle::Stroke);
+    paint.set_stroke_width(1.0);
+    paint.set_color(SkColor::from_argb(0x1f, 0, 0, 0));
+    canvas.draw_rrect(rrect, &paint);
 }
 
 /// Font families tried in order; missing ones are skipped and Skia falls
@@ -337,6 +399,11 @@ impl Renderer {
                 DrawCmd::PopClip => {
                     canvas.restore();
                 }
+                DrawCmd::Magnifier {
+                    source,
+                    dest,
+                    radius,
+                } => magnify(canvas, *source, *dest, *radius),
             }
         }
     }
@@ -407,6 +474,65 @@ mod tests {
     fn pixel(buf: &[u8], w: i32, x: i32, y: i32) -> [u8; 4] {
         let i = ((y * w + x) * 4) as usize;
         [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]] // B, G, R, A
+    }
+
+    #[test]
+    fn the_magnifier_draws_an_enlarged_copy_of_what_is_drawn() {
+        // Logical: a red square at the left, magnified 2x into (20, 0)-(40, 20).
+        let mut list = DisplayList::new();
+        list.push(DrawCmd::Clear(Color::WHITE))
+            .push(DrawCmd::FillRect {
+                rect: Rect::new(0.0, 0.0, 5.0, 10.0),
+                color: Color::rgb(255, 0, 0),
+            })
+            .push(DrawCmd::Magnifier {
+                source: Rect::new(0.0, 0.0, 10.0, 10.0),
+                dest: Rect::new(20.0, 0.0, 20.0, 20.0),
+                radius: 0.0,
+            })
+            // Drawn after: not in the copy.
+            .push(DrawCmd::FillRect {
+                rect: Rect::new(5.0, 0.0, 5.0, 10.0),
+                color: Color::rgb(0, 0, 255),
+            });
+        // At 2 device pixels per logical pixel.
+        let buf = Renderer::new()
+            .render_bgra(&list, 100, 60, 2.0)
+            .expect("render");
+        let red = [0, 0, 255, 255];
+        let white = [255, 255, 255, 255];
+        // The copy's left half (logical x 20..30) is red, its right half white.
+        assert_eq!(pixel(&buf, 100, 50, 20), red);
+        assert_eq!(pixel(&buf, 100, 70, 20), white);
+        // The source itself is untouched: still red, then the later blue.
+        assert_eq!(pixel(&buf, 100, 4, 4), red);
+        assert_eq!(pixel(&buf, 100, 14, 4), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn the_magnifier_keeps_the_window_edge_in_place() {
+        // The source hangs off the left edge: that part of the loupe is
+        // white, and the red stays at its own place in the copy.
+        let mut list = DisplayList::new();
+        list.push(DrawCmd::Clear(Color::WHITE))
+            .push(DrawCmd::FillRect {
+                rect: Rect::new(0.0, 0.0, 5.0, 10.0),
+                color: Color::rgb(255, 0, 0),
+            })
+            .push(DrawCmd::Magnifier {
+                source: Rect::new(-5.0, 0.0, 10.0, 10.0),
+                dest: Rect::new(20.0, 0.0, 20.0, 20.0),
+                radius: 0.0,
+            });
+        let buf = Renderer::new()
+            .render_bgra(&list, 50, 30, 1.0)
+            .expect("render");
+        assert_eq!(
+            pixel(&buf, 50, 25, 10),
+            [255, 255, 255, 255],
+            "off-window part"
+        );
+        assert_eq!(pixel(&buf, 50, 35, 10), [0, 0, 255, 255], "the red, 2x");
     }
 
     #[test]

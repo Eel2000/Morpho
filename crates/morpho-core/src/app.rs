@@ -230,6 +230,7 @@ impl App {
         let mut list = DisplayList::new();
         list.push(DrawCmd::Clear(self.background));
         self.cx.tree.paint(self.root, &mut list);
+        self.paint_magnifier(&mut list);
         self.paint_handles(&mut list);
         self.paint_menu(&mut list);
         list.snap_to_pixels(self.scale);
@@ -687,6 +688,7 @@ impl Drop for App {
 }
 
 mod ime;
+mod magnifier;
 mod menu;
 mod navigate;
 mod select;

@@ -44,11 +44,20 @@ pub(super) enum FieldTouch {
         since: f64,
     },
     /// A long press fired. On Android the selection grows from `word`; on
-    /// iOS the caret follows the finger.
-    LongPress { node: NodeId, word: Range<CharIdx> },
+    /// iOS the caret follows the finger, which is at `at`.
+    LongPress {
+        node: NodeId,
+        word: Range<CharIdx>,
+        at: (f32, f32),
+    },
     /// Dragging the handle at one end; `other` end stays. `grab` is the
-    /// finger's offset from the point in the text the handle marks.
-    Handle { other: CharIdx, grab: (f32, f32) },
+    /// finger's offset from the point in the text the handle marks, and
+    /// `at` that point.
+    Handle {
+        other: CharIdx,
+        grab: (f32, f32),
+        at: (f32, f32),
+    },
 }
 
 /// A selection end as drawn: the caret rectangle at it, in window
@@ -70,7 +79,10 @@ impl App {
             self.ime.touch = Some(FieldTouch::Handle {
                 other,
                 grab: (x - tip.0, y - tip.1),
+                at: tip,
             });
+            // The magnifier shows from the grab.
+            self.repaint();
             return true;
         }
         if let Some(node) = self.ime.pressed {
@@ -89,7 +101,7 @@ impl App {
     /// (no scrolling then).
     pub(super) fn drag_field(&mut self, x: f32, y: f32) -> bool {
         self.fire_long_press();
-        match &self.ime.touch {
+        match &mut self.ime.touch {
             None => false,
             Some(FieldTouch::Pending { at, .. }) => {
                 if (x - at.0).hypot(y - at.1) >= super::TOUCH_SLOP {
@@ -97,7 +109,8 @@ impl App {
                 }
                 false
             }
-            Some(FieldTouch::LongPress { node, word }) => {
+            Some(FieldTouch::LongPress { node, word, at }) => {
+                *at = (x, y);
                 let (node, word) = (*node, word.clone());
                 if let Some(field) = self.cx.fields.get(&node).cloned() {
                     let pos = self.text_position(&field, x, y);
@@ -107,9 +120,13 @@ impl App {
                     };
                     self.select(&field, selection);
                 }
+                // The magnifier follows the finger even when the
+                // selection stays.
+                self.repaint();
                 true
             }
-            Some(FieldTouch::Handle { other, grab }) => {
+            Some(FieldTouch::Handle { other, grab, at }) => {
+                *at = (x - grab.0, y - grab.1);
                 let (other, grab) = (*other, *grab);
                 if let Some(field) = self.ime.focus.clone() {
                     let pos = self.text_position(&field, x - grab.0, y - grab.1);
@@ -118,6 +135,7 @@ impl App {
                         self.select(&field, Selection::new(other, pos));
                     }
                 }
+                self.repaint();
                 true
             }
         }
@@ -183,7 +201,7 @@ impl App {
                 s.start()..s.end()
             }
         };
-        self.ime.touch = Some(FieldTouch::LongPress { node, word });
+        self.ime.touch = Some(FieldTouch::LongPress { node, word, at });
     }
 
     /// Draws the focused field's selection handles over everything else.
@@ -297,7 +315,7 @@ impl App {
     }
 
     /// The caret position in `field` nearest to a window point.
-    fn text_position(&self, field: &Rc<Field>, x: f32, y: f32) -> CharIdx {
+    pub(super) fn text_position(&self, field: &Rc<Field>, x: f32, y: f32) -> CharIdx {
         let content = self.cx.tree.content_box(field.node.get());
         field.position_at(content, x - content.x, y - content.y)
     }

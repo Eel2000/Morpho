@@ -2633,4 +2633,136 @@ mod fields {
         assert_eq!(drawn[0].0, "\u{2022}\u{2022}");
         let _ = Rc::new(0);
     }
+
+    /// The magnifier in the frame: what it copies and where it draws it.
+    fn loupe(list: &crate::DisplayList) -> Option<(Rect, Rect)> {
+        list.commands().iter().find_map(|c| match c {
+            DrawCmd::Magnifier { source, dest, .. } => Some((*source, *dest)),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn dragging_a_handle_shows_the_magnifier_over_the_row() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        let (x, y) = at(&app, 6);
+        tap_at(&mut app, x, y);
+        now.set(1.1);
+        tap_at(&mut app, x, y);
+        assert_eq!(loupe(&app.frame()), None, "not for a double tap");
+        let (ex, ey) = at(&app, 8);
+        let h = {
+            let s = app.ime_session().unwrap();
+            app.ime_caret_at(s, 8).unwrap().height
+        };
+        let grab = (ex + 11.0, ey + h / 2.0 + 11.0);
+        app.pointer_down(grab.0, grab.1);
+        assert!(app.needs_frame(), "the grab draws the magnifier");
+        let (source, dest) = loupe(&app.frame()).expect("shown from the grab");
+        // Centred on the handle's point, on the row's middle, 1.25x.
+        assert!((source.x + source.width / 2.0 - (ex - 1.0)).abs() < 0.5);
+        assert!((source.y + source.height / 2.0 - ey).abs() < 0.5);
+        assert!((dest.width / source.width - 1.25).abs() < 1e-3);
+        let row = (ey - h / 2.0, ey + h / 2.0);
+        assert!(
+            dest.y + dest.height <= row.0 + 0.5 || dest.y >= row.1 - 0.5,
+            "{dest:?} clear of the row {row:?}"
+        );
+        // It follows the finger along the row.
+        app.pointer_move(grab.0 + 20.0, grab.1 + 3.0);
+        let (moved, _) = loupe(&app.frame()).unwrap();
+        assert!((moved.x - source.x - 20.0).abs() < 0.5);
+        assert_eq!(moved.y, source.y, "on the same row");
+        app.pointer_up(grab.0 + 20.0, grab.1);
+        assert_eq!(loupe(&app.frame()), None, "gone on lift");
+    }
+
+    #[test]
+    fn an_android_long_press_shows_no_magnifier() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        let (x, y) = at(&app, 6);
+        app.pointer_down(x, y);
+        now.set(1.5);
+        assert_eq!(loupe(&app.frame()), None);
+        let (x2, y2) = at(&app, 10);
+        app.pointer_move(x2, y2);
+        assert_eq!(loupe(&app.frame()), None);
+    }
+
+    #[test]
+    fn on_ios_the_magnifier_follows_a_long_press() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Ios);
+        let (x, y) = at(&app, 6);
+        app.pointer_down(x, y);
+        assert_eq!(loupe(&app.frame()), None, "not before the long press");
+        now.set(1.5);
+        let (source, dest) = loupe(&app.frame()).expect("shown when it fires");
+        assert!((source.x + source.width / 2.0 - x).abs() < 0.5);
+        assert!((dest.width / source.width - 1.5).abs() < 1e-3);
+        // Still: the frame keeps it; moving keeps it on the finger.
+        let (x2, y2) = at(&app, 10);
+        app.pointer_move(x2, y2);
+        let (moved, _) = loupe(&app.frame()).unwrap();
+        assert!((moved.x + moved.width / 2.0 - x2).abs() < 0.5);
+        app.pointer_up(x2, y2);
+        assert_eq!(loupe(&app.frame()), None);
+    }
+
+    #[test]
+    fn the_magnifier_stays_over_the_field_text() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Ios);
+        let (x, y) = at(&app, 6);
+        app.pointer_down(x, y);
+        now.set(1.5);
+        app.frame();
+        // Far right of the field, and past the window's edge.
+        app.pointer_move(10_000.0, y);
+        let (source, dest) = loupe(&app.frame()).unwrap();
+        let field = field_frames(&mut app)[0];
+        let center = source.x + source.width / 2.0;
+        assert!(center <= field.x + field.width, "{center} within {field:?}");
+        assert!(
+            dest.x + dest.width <= app.size.width + 0.01,
+            "inside the window"
+        );
+        assert!(dest.y >= 0.0);
+    }
+
+    #[test]
+    fn the_magnifier_goes_above_the_row_when_there_is_room() {
+        let (mut app, now) = selecting(crate::app::TextGestures::Android);
+        // Before the menu and handles add outlines of their own.
+        let frames = field_frames(&mut app);
+        let (x, y) = at(&app, 6);
+        tap_at(&mut app, x, y);
+        now.set(1.1);
+        tap_at(&mut app, x, y);
+        app.frame();
+        let (ex, ey) = at(&app, 8);
+        let h = {
+            let s = app.ime_session().unwrap();
+            app.ime_caret_at(s, 8).unwrap().height
+        };
+        app.pointer_down(ex + 11.0, ey + h / 2.0 + 11.0);
+        let (_, dest) = loupe(&app.frame()).unwrap();
+        // Near the top: no room, so it is below the row.
+        assert!(dest.y >= ey + h / 2.0 - 0.5, "{dest:?}");
+        // The second field is lower down: there is room above its row.
+        app.pointer_up(ex + 11.0, ey + h / 2.0 + 11.0);
+        notes().set("Bread and jam".into());
+        now.set(2.0);
+        tap(&mut app, frames[1]);
+        app.frame();
+        let (x, y) = at(&app, 7);
+        now.set(3.0);
+        tap_at(&mut app, x, y);
+        now.set(3.1);
+        tap_at(&mut app, x, y);
+        assert_eq!(selection(&app), (6, 9));
+        app.frame();
+        let (ex, ey) = at(&app, 9);
+        app.pointer_down(ex + 11.0, ey + h / 2.0 + 11.0);
+        let (_, dest) = loupe(&app.frame()).unwrap();
+        assert!(dest.y + dest.height <= ey - h / 2.0 + 0.5, "{dest:?} above");
+    }
 }

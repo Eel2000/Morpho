@@ -40,7 +40,7 @@ The design documents ([dsl.md](dsl.md), [architecture.md](architecture.md), [hos
 | Hosts | Android (thin Kotlin host, phone-tested), iOS (Rust host, simulator-tested). The desktop window is a development preview; V1 is mobile only |
 | Tooling | `cargo xtask android run` with hot-swap of the Rust library, `cargo xtask ios run` |
 
-Text fields are new (milestone M2): typing, composition (CJK), autocorrect, the keyboard's action key, a blinking caret, double tap, long press, selection handles, the edit menu (Cut, Copy, Paste, Select all), arrow keys across wrapped lines and hardware-keyboard shortcuts (copy, paste, undo, redo) work.
+Text fields are new (milestone M2): typing, composition (CJK), autocorrect, the keyboard's action key, a blinking caret, double tap, long press, selection handles with a magnifier, the edit menu (Cut, Copy, Paste, Select all), arrow keys across wrapped lines and hardware-keyboard shortcuts (copy, paste, undo, redo) work.
 
 ---
 
@@ -474,7 +474,7 @@ If nothing changed, no frame runs at all.
 ## Limits today
 
 - Rendering is CPU Skia. Metal and GL backends come later, and size and memory budgets are not measured yet.
-- Text fields have no magnifier yet (M2e), and the iOS keyboard bridge is checked on the simulator only, not on an iPhone. There is no navigation and no theming (dark mode keeps a light app).
+- The iOS keyboard bridge is checked on the simulator only, not on an iPhone, and the iOS magnifier is not yet run there. There is no navigation and no theming (dark mode keeps a light app).
 - The press ripple is Material's on both platforms; the iOS highlight comes with Cupertino styling (M4). `.clickable` has no long press yet (text fields do).
 - V1 is mobile only: the desktop window is a development preview.
 - The iOS host runs on the simulator only so far (an iPhone needs a signing identity), with no App Store build yet.

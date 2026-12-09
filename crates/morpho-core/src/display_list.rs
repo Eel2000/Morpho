@@ -49,6 +49,15 @@ pub enum DrawCmd {
         radius: f32,
     },
     PopClip,
+    /// The text magnifier: a copy of what is already drawn inside `source`,
+    /// scaled up to fill `dest`, clipped to `dest` with corners rounded by
+    /// `radius`, over a soft shadow. Backends copy before drawing anything
+    /// of it, so commands after it are not in the copy.
+    Magnifier {
+        source: Rect,
+        dest: Rect,
+        radius: f32,
+    },
 }
 
 /// An immutable-by-convention list of drawing commands for one frame.
@@ -90,6 +99,8 @@ impl DisplayList {
                 | DrawCmd::StrokeRoundRect { rect, .. }
                 | DrawCmd::Image { rect, .. }
                 | DrawCmd::PushClip { rect, .. } => *rect = rect.snapped(scale),
+                // Only where the loupe sits: its content is a scaled copy.
+                DrawCmd::Magnifier { dest, .. } => *dest = dest.snapped(scale),
                 DrawCmd::Text { rect, .. } => {
                     let s = rect.snapped(scale);
                     (rect.x, rect.y) = (s.x, s.y);
