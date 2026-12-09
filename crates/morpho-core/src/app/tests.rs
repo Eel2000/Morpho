@@ -2782,3 +2782,24 @@ mod fields {
         assert!(dest.y + dest.height <= ey - h / 2.0 + 0.5, "{dest:?} above");
     }
 }
+
+// Work without drawing: the app in the background.
+
+#[test]
+fn tick_runs_woken_tasks_without_drawing() {
+    let signal = Signal::default();
+    let s = signal.clone();
+    let mut app = app(component(move || {
+        let done = state(false);
+        let s = s.clone();
+        text(if done.get() { "saved" } else { "saving" }).task(async move {
+            s.await;
+            done.set(true);
+        })
+    }));
+    assert_eq!(labels(&mut app), ["saving"]);
+    signal.fire(); // the save finishes while there is no window
+    app.tick();
+    assert!(app.needs_frame(), "the next frame shows it");
+    assert_eq!(labels(&mut app), ["saved"]);
+}
