@@ -7,6 +7,7 @@ use std::rc::Rc;
 use crate::env::set_look;
 use crate::prelude::*;
 use crate::text::FixedWidthText;
+use crate::view::TextField;
 use crate::{DisplayList, DrawCmd, Rect};
 
 fn setup(field: TextField) -> (App, Rc<Cell<f64>>) {
