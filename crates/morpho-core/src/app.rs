@@ -223,12 +223,20 @@ impl App {
         at.map(|t| (t - (self.clock)()).max(0.0))
     }
 
-    /// Recomposes what changed, lays out and paints. Logical pixels.
-    pub fn frame(&mut self) -> DisplayList {
-        self.needs_frame.set(false);
-        // Values sent from other threads, tasks that woke, then the
-        // components they invalidated. Tasks started by views that just
-        // appeared run in the next round.
+    /// Runs the app's work without drawing: applies values sent from other
+    /// threads, polls tasks that woke, and recomposes the components they
+    /// changed. Hosts call it while there is no window to draw into (the app
+    /// is in the background), so downloads, timers and saves keep going for
+    /// as long as the system lets the process run. The next
+    /// [`frame`](Self::frame) shows the result.
+    pub fn tick(&mut self) {
+        self.run_work();
+    }
+
+    /// Values sent from other threads, tasks that woke, then the components
+    /// they invalidated. Tasks started by views that just appeared run in
+    /// the next round.
+    fn run_work(&mut self) {
         for _ in 0..4 {
             runtime::apply_sent();
             runtime::run_ready();
@@ -238,6 +246,12 @@ impl App {
                 break;
             }
         }
+    }
+
+    /// Recomposes what changed, lays out and paints. Logical pixels.
+    pub fn frame(&mut self) -> DisplayList {
+        self.needs_frame.set(false);
+        self.run_work();
         // Layers that finished leaving go; new ones start moving.
         self.step_layers();
         apply_pending(&mut self.cx);
@@ -804,3 +818,5 @@ mod sheet_tests;
 mod stack_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tick_tests;
