@@ -312,7 +312,8 @@ fn watching(db: &Db, runs: Arc<AtomicU32>, shown: State<bool>) -> App {
                 let titles = db.watch(move |c| {
                     runs.fetch_add(1, Ordering::SeqCst);
                     let mut q = c.prepare_cached("SELECT title FROM todos ORDER BY id")?;
-                    let rows = q.query_map([], |r| r.get::<_, String>(0))?.collect();
+                    let rows: morpho_sqlite::rusqlite::Result<Vec<String>> =
+                        q.query_map([], |r| r.get(0))?.collect();
                     rows
                 });
                 let line = titles.with(|t| match t {
