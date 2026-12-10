@@ -317,6 +317,7 @@ fn fading_and_scaling_draw_the_layer_as_a_group() {
         opacity,
         scale,
         pivot,
+        ..
     } = cmds[push]
     else {
         unreachable!()

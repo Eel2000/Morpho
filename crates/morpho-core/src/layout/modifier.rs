@@ -134,6 +134,15 @@ pub enum Modifier {
     /// corner radius, in this colour at the pressed-state opacity. Does not
     /// change layout. Added by [`crate::view::Clickable`] and [`crate::view::Button`].
     Ripple(Color),
+    /// Draws the node and its subtree as one group at this opacity (0 to
+    /// 1). Does not change layout or input.
+    Opacity(f32),
+    /// Draws the node and its subtree this many times larger around its
+    /// centre. Does not change layout or input.
+    Scale(f32),
+    /// Draws the node and its subtree turned this many degrees clockwise
+    /// around its centre. Does not change layout or input.
+    Rotation(f32),
 }
 
 impl Modifier {

@@ -207,6 +207,12 @@ impl App {
         self.needs_frame.set(true);
     }
 
+    /// The system's "reduce motion" setting: animations jump to their end.
+    pub fn set_reduce_motion(&mut self, reduce: bool) {
+        crate::animation::set_reduce_motion(reduce);
+        self.needs_frame.set(true);
+    }
+
     pub fn set_safe_area(&mut self, insets: Insets) {
         if insets != self.safe_area {
             self.safe_area = insets;
@@ -273,6 +279,8 @@ impl App {
     /// Recomposes what changed, lays out and paints. Logical pixels.
     pub fn frame(&mut self) -> DisplayList {
         self.needs_frame.set(false);
+        // Values that are still animating move to this frame's time.
+        crate::animation::begin_frame((self.clock)());
         self.run_work();
         // Layers that finished leaving go; new ones start moving.
         self.step_layers();
@@ -327,6 +335,7 @@ impl App {
             || swipes_moving
             || refresh_moving
             || spinners_turning
+            || crate::animation::any_moving()
         {
             runtime::request_frame();
         }

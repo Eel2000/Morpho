@@ -7,6 +7,7 @@
 // resolve inside this crate too (its own tests).
 extern crate self as morpho_core;
 
+pub mod animation;
 pub mod app;
 pub mod demo;
 mod display_list;
@@ -31,11 +32,13 @@ pub use geometry::{Color, Rect, Size};
 
 /// Everything an app needs: `use morpho_core::prelude::*;`
 pub mod prelude {
+    pub use crate::animation::{animate, frame_time, reduce_motion, Animatable, Animation, Repeat};
     pub use crate::app::App;
     pub use crate::edit::{Capitalization, Keyboard, Submit};
     pub use crate::env::{look, safe_area, Look};
     pub use crate::font::{Font, FontFamily, FontWeight};
     pub use crate::image::ImageData;
+    pub use crate::layer::Curve;
     pub use crate::layout::{Align, Alignment, Arrangement, Constraints, Insets};
     pub use crate::runtime::{
         compute, derived, key, remember, sleep, spawn, state, Derived, State, StateSender, Task,

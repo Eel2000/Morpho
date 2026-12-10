@@ -336,6 +336,9 @@ struct Node {
     inert: bool,
     /// Painted at this opacity, with its subtree, as one group.
     opacity: f32,
+    /// Painted at this scale around its centre, with its subtree (drawing
+    /// only: layout and input keep the node's own size).
+    scale: f32,
     /// This node's own size could change.
     dirty: bool,
     /// A descendant is dirty, so the measure body must run again.
@@ -416,6 +419,7 @@ impl Tree {
             hidden: false,
             inert: false,
             opacity: 1.0,
+            scale: 1.0,
             dirty: true,
             child_dirty: false,
             measured_pass: 0,
@@ -791,6 +795,12 @@ impl Tree {
     /// Stops a node and its subtree from taking input; it is still painted.
     pub fn set_inert(&mut self, id: NodeId, inert: bool) {
         self.node_mut(id).inert = inert;
+    }
+
+    /// Paints a node and its subtree `scale` times larger around its
+    /// centre (drawing only).
+    pub fn set_scale(&mut self, id: NodeId, scale: f32) {
+        self.node_mut(id).scale = scale.max(0.0);
     }
 
     /// Paints a node and its subtree at `opacity` (0 to 1), as one group.
