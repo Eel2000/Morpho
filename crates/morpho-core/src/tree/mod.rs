@@ -608,6 +608,7 @@ impl Tree {
     pub fn scroll_axis(&self, id: NodeId) -> Option<Axis> {
         match self.node(id).kind {
             Kind::Scroll { axis } => Some(axis),
+            _ if self.scrolls_itself(id) => Some(Axis::Vertical),
             _ => None,
         }
     }
@@ -629,7 +630,24 @@ impl Tree {
         let n = self.node_mut(id);
         let old = n.scroll;
         n.scroll = (old + delta).clamp(0.0, n.max_scroll);
-        n.scroll - old
+        let moved = n.scroll - old;
+        self.mirror_field_scroll(id);
+        moved
+    }
+
+    /// A text area scrolls its own text: it reads the offset from a copy.
+    pub(crate) fn mirror_field_scroll(&self, id: NodeId) {
+        let n = self.node(id);
+        if let Some(Content::Field(f)) = &n.content {
+            f.0.scroll_y.set(n.scroll);
+        }
+    }
+
+    /// A text area whose text is taller than it shows: it scrolls itself
+    /// vertically, like a scroll node.
+    fn scrolls_itself(&self, id: NodeId) -> bool {
+        let n = self.node(id);
+        n.max_scroll > 0.0 && matches!(n.content, Some(Content::Field(_)))
     }
 
     /// Adds one of the node's own modifiers, in DSL order: it wraps its
