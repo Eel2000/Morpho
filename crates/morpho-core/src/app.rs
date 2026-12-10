@@ -24,6 +24,8 @@ const FLING_STOP_SPEED: f32 = 50.0;
 const WHEEL_LINE: f32 = 40.0;
 /// Only the last part of a drag sets the fling speed.
 const VELOCITY_WINDOW: f64 = 0.1;
+/// No fling when the finger was still for this long before release (s).
+const FLING_MAX_PAUSE: f64 = 0.05;
 /// Inside a scroll a press shows only after this long without moving, so
 /// starting a drag does not flash a ripple (Android's tap timeout).
 const TAP_TIMEOUT: f64 = 0.1;
@@ -717,6 +719,10 @@ impl App {
         let (Some(first), Some(last)) = (samples.first(), samples.last()) else {
             return;
         };
+        // Held still, then released: the drag ends where it is.
+        if (self.clock)() - last.0 > FLING_MAX_PAUSE {
+            return;
+        }
         let dt = (last.0 - first.0) as f32;
         if dt <= 0.0 {
             return;
@@ -784,6 +790,8 @@ mod swipe;
 pub use select::TextGestures;
 #[cfg(test)]
 mod dialog_tests;
+#[cfg(test)]
+mod input_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]

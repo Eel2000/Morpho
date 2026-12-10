@@ -259,7 +259,12 @@ impl Tree {
                 return Some(hit);
             }
         }
-        (frame.contains(x, y) && accept(id)).then_some(id)
+        // `offset` moves what is drawn without moving the frame: the moved
+        // box takes touches too.
+        // A node not laid out since its modifiers changed has no layer boxes.
+        let moved = node.layer_boxes.len() == node.modifiers.len() + 1
+            && self.layer_rects(id, nx, ny)[0].contains(x, y);
+        ((frame.contains(x, y) || moved) && accept(id)).then_some(id)
     }
 }
 
