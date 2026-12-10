@@ -50,7 +50,6 @@ fn icons(list: &DisplayList) -> usize {
 
 const M3_PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);
 const IOS_GREEN: Color = Color::rgb(0x34, 0xC7, 0x59);
-const IOS_BLUE: Color = Color::rgb(0x00, 0x7A, 0xFF);
 
 #[test]
 fn a_toggle_flips_its_state_from_anywhere_on_its_row() {

@@ -43,42 +43,51 @@ pub fn controls() -> impl View {
     screen(
         Page::Controls,
         vstack((
-            heading("Switches"),
-            toggle("Wi-Fi", wifi),
-            toggle("Sounds", sounds),
-            heading("A checkbox"),
-            toggle("I accept the terms", terms).toggle_style(ToggleStyle::Checkbox),
-            heading("A radio group"),
-            radio_group(
-                cup,
-                [
-                    ("Small", Cup::Small),
-                    ("Medium", Cup::Medium),
-                    ("Large", Cup::Large),
-                ],
-            ),
-            text(format!(
-                "Wi-Fi {}, sounds {}, terms {}, {:?} cup",
-                on_off(wifi.get()),
-                on_off(sounds.get()),
-                if terms.get() {
-                    "accepted"
-                } else {
-                    "not accepted"
-                },
-                cup.get()
+            vstack((
+                heading("Switches"),
+                toggle("Wi-Fi", wifi),
+                toggle("Sounds", sounds),
+                heading("A checkbox"),
+                toggle("I accept the terms", terms).toggle_style(ToggleStyle::Checkbox),
             ))
-            .font_size(13.0)
-            .color(MUTED),
-            heading("Progress"),
-            hstack((
-                running.get().then(progress),
-                text(if running.get() { "Working…" } else { "Idle" }).color(MUTED),
+            .spacing(8.0),
+            vstack((
+                heading("A radio group"),
+                radio_group(
+                    cup,
+                    [
+                        ("Small", Cup::Small),
+                        ("Medium", Cup::Medium),
+                        ("Large", Cup::Large),
+                    ],
+                ),
+                text(format!(
+                    "Wi-Fi {}, sounds {}, terms {}, {:?} cup",
+                    on_off(wifi.get()),
+                    on_off(sounds.get()),
+                    if terms.get() {
+                        "accepted"
+                    } else {
+                        "not accepted"
+                    },
+                    cup.get()
+                ))
+                .font_size(13.0)
+                .color(MUTED),
             ))
-            .spacing(12.0)
-            .alignment(Align::Center),
-            progress_value(done),
-            primary_button("Run for 3 seconds", start),
+            .spacing(8.0),
+            vstack((
+                heading("Progress"),
+                hstack((
+                    running.get().then(progress),
+                    text(if running.get() { "Working…" } else { "Idle" }).color(MUTED),
+                ))
+                .spacing(12.0)
+                .alignment(Align::Center),
+                progress_value(done),
+                primary_button("Run for 3 seconds", start),
+            ))
+            .spacing(8.0),
         ))
         .spacing(8.0),
     )
