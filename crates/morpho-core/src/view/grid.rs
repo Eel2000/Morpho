@@ -214,3 +214,7 @@ impl LayoutPolicy for WidthProbe {
         size
     }
 }
+
+#[cfg(test)]
+#[path = "../app/grid_tests.rs"]
+mod tests;

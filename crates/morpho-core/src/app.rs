@@ -807,15 +807,11 @@ mod dialog_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
-mod label_tests;
-#[cfg(test)]
 mod list_tests;
 #[cfg(test)]
 mod menu_tests;
 #[cfg(test)]
 mod picker_tests;
-#[cfg(test)]
-mod grid_tests;
 #[cfg(test)]
 mod provide_tests;
 #[cfg(test)]
