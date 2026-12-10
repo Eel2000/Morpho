@@ -54,18 +54,21 @@ pub fn motion() -> impl View {
             tonal_button("Nudge", move || {
                 nudge.animate_to_with_velocity(0.0, Animation::spring().damping(0.3), 1800.0)
             }),
-            heading(".transition"),
-            tonal_button(if shown.get() { "Hide" } else { "Show" }, move || {
-                shown.update(|s| *s = !*s)
-            }),
-            shown.get().then(|| {
-                text("I fade and slide in from the bottom")
-                    .padding(12.0)
-                    .background(c.secondary_container)
-                    .corner_radius(12.0)
-                    .transition(Transition::fade().and(Transition::slide(Edge::Bottom)))
-            }),
-            // One group: a tuple holds at most 12 views.
+            vstack((
+                heading(".transition"),
+                tonal_button(if shown.get() { "Hide" } else { "Show" }, move || {
+                    shown.update(|s| *s = !*s)
+                }),
+                shown.get().then(|| {
+                    text("I fade and slide in from the bottom")
+                        .padding(12.0)
+                        .background(c.secondary_container)
+                        .corner_radius(12.0)
+                        .transition(Transition::fade().and(Transition::slide(Edge::Bottom)))
+                }),
+            ))
+            .spacing(12.0),
+            // Sections are grouped: a tuple holds at most 10 views.
             vstack((
                 heading(".parallax and .scroll_effect"),
                 // Scrolls at half the page's speed.
