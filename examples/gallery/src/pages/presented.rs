@@ -67,7 +67,7 @@ fn rating_sheet(open: State<bool>, outcome: State<String>) -> impl View {
         text("A sheet").font_size(20.0).bold(),
         text(
             "It sizes itself to its content, slides up over a scrim and rises above \
-             the keyboard. Drag-to-dismiss and detents come later.",
+             the keyboard. Sheets that move shows detents and drag to close.",
         )
         .font_size(15.0)
         .color(muted()),

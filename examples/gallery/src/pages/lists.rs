@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use morpho_core::prelude::*;
 
+use crate::components::count;
 use crate::routes::Page;
 use crate::theme::{accent, muted};
 
@@ -79,9 +80,9 @@ pub fn lists() -> impl View {
         vstack((
             text(Page::Lists.note()).font_size(14.0).color(muted()),
             text(format!(
-                "{} messages · {} refreshes · tap a row to flag it",
-                messages.get().len(),
-                refreshes.get()
+                "{} · {} · tap a row to flag it",
+                count(messages.get().len(), "message", "messages"),
+                count(refreshes.get() as usize, "refresh", "refreshes")
             ))
             .font_size(13.0)
             .color(accent()),

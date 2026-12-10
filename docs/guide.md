@@ -173,7 +173,8 @@ hstack((
 - **Stacks:** `vstack`, `hstack` and `zstack` (layers, last in front). Linear stacks take `.spacing`, `.arrangement(Arrangement::SpaceBetween)` (also `Start`, `Center`, `End`, `SpaceAround`, `SpaceEvenly`) and `.alignment(Align::..)`. A zstack takes `.alignment(Alignment::CENTER)` and similar.
 - **Sizing:** `.size(w, h)`, `.width`, `.height`, `.fill_max_width()`, `.fill_max_height()`, `.fill_max_size()`, and `.weight(w)` for a share of the leftover space in a stack (`spacer()` has weight 1).
 - **Placement:** `.align(Alignment::..)` inside the parent, and `.offset(x, y)`, which moves a view without changing its size.
-- **Drawing:** `.background(color)`, `.border(width, color)`, `.corner_radius(r)`.
+- **Drawing:** `.background(color)`, `.border(width, color)`, `.corner_radius(r)`, and `.shadow(blur, y, color)`, a soft shadow under the box, rounded like it. Write `.shadow` after the background and border it sits under.
+- **Text:** `text(..)` takes `.font_size(..)`, `.bold()`, `.color(..)` and `.line_limit(n)`, which shows at most `n` lines and ends the last with "…".
 
 **Order matters, and reads outside-in like SwiftUI.** `.padding(8).background(c)` puts the background around the padding. `.background(c).padding(8)` leaves the padding transparent outside the background.
 

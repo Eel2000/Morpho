@@ -368,6 +368,7 @@ fn material_bar(bar: BarInfo, back: Option<Rc<dyn Fn()>>, top: f32) -> AnyView {
         text(bar.title)
             .font_size(22.0)
             .color(material::on_surface())
+            .line_limit(1)
             .padding_insets(Insets::new(lead, 0.0, 8.0, 0.0))
             .weight(1.0),
         hstack(actions).alignment(Align::Center),
@@ -428,6 +429,7 @@ fn cupertino_bar(
             .bold()
             .color(cupertino::label())
             .text_align(TextAlign::Center)
+            .line_limit(1)
             .fill_max_width()
             .padding_insets(Insets::symmetric(88.0, 0.0)),
         hstack((back, spacer(), hstack(actions).alignment(Align::Center)))

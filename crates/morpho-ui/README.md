@@ -4,7 +4,7 @@
 
 ```toml
 [dependencies]
-morpho-ui = { version = "0.1.0-alpha.1", features = ["http", "sqlite"] }
+morpho-ui = { version = "0.1.0-alpha.2", features = ["http", "sqlite"] }
 ```
 
 ```rust

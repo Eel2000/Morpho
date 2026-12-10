@@ -1,7 +1,7 @@
 use morpho_core::prelude::*;
 use morpho_sqlite::{Connection, Db};
 
-use crate::components::{heading, primary_button, screen, tonal_button};
+use crate::components::{count, heading, primary_button, screen, tonal_button};
 use crate::data::items::{self, Item};
 use crate::routes::Page;
 use crate::theme::{accent, card, danger, muted};
@@ -149,8 +149,8 @@ fn list(db: &Db, changes: State<u32>, loaded: State<Loaded>) -> impl View {
 fn summary(loaded: Loaded, path: String) -> impl View {
     let line = match loaded {
         Loaded::Items { items, version } => format!(
-            "Version {version} (migrations run)  ·  {} items, {} done",
-            items.len(),
+            "Version {version} (migrations run)  ·  {}, {} done",
+            count(items.len(), "item", "items"),
             items.iter().filter(|i| i.done).count()
         ),
         _ => String::new(),
