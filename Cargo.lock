@@ -2770,6 +2770,7 @@ dependencies = [
  "morpho-core",
  "morpho-desktop",
  "morpho-ios",
+ "morpho-sqlite",
 ]
 
 [[package]]
