@@ -12,6 +12,11 @@ pub fn fields() -> impl View {
     let password = state(String::new());
     let amount = state(String::new());
     let notes = state(String::new());
+    let email = state(String::new());
+    let city = state(String::new());
+    // An address without an @ is flagged once something is typed.
+    let email_error = email
+        .with(|e| (!e.is_empty() && !e.contains('@')).then(|| "Not an email address".to_string()));
     let greeting = name.with(|n| match n.trim() {
         "" => "Type a name to be greeted".to_string(),
         n => format!("Hello, {n}!"),
@@ -25,6 +30,18 @@ pub fn fields() -> impl View {
     screen(
         Page::Fields,
         vstack((
+            // A floating label, help under the field, and an error.
+            text_field(email)
+                .label("Email")
+                .placeholder("you@example.com")
+                .keyboard(Keyboard::Email)
+                .supporting_text("We never share it")
+                .error(email_error)
+                .fill_max_width(),
+            text_field(city)
+                .label("City")
+                .text_field_style(TextFieldStyle::Filled)
+                .fill_max_width(),
             text_field(name)
                 .placeholder("Your name")
                 .capitalization(Capitalization::Words)

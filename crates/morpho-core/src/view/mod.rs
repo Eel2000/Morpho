@@ -98,7 +98,9 @@ pub use symbols::Icon;
 pub use tabs::{tab, tab_view, Badge, Tab, TabSeq, TabView};
 pub use task::{TaskExt, WithTask, WithTaskId};
 pub(crate) use text_field::Field;
-pub use text_field::{secure_field, text_field, FieldPaint, TextField, TextFieldState};
+pub use text_field::{
+    secure_field, text_field, FieldPaint, TextField, TextFieldState, TextFieldStyle,
+};
 pub use transitioned::Transitioned;
 pub use url_image::ImageLoader;
 
