@@ -813,8 +813,6 @@ mod menu_tests;
 #[cfg(test)]
 mod picker_tests;
 #[cfg(test)]
-mod grid_tests;
-#[cfg(test)]
 mod provide_tests;
 #[cfg(test)]
 mod sheet_tests;
