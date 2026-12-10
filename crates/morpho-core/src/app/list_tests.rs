@@ -380,8 +380,10 @@ fn hairlines(frame: &DisplayList) -> usize {
         .commands()
         .iter()
         .filter(|c| {
+            // iOS's separator, or Material's divider (outline variant).
             matches!(c, DrawCmd::FillRect { color, rect }
-                if *color == Color::rgb(0xC6, 0xC6, 0xC8) && rect.height <= 1.0)
+                if (*color == Color::rgb(0xC6, 0xC6, 0xC8) || *color == Color::rgb(0xCA, 0xC4, 0xD0))
+                    && rect.height <= 1.0)
         })
         .count()
 }
