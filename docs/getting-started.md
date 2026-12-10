@@ -1,6 +1,6 @@
 # Getting started
 
-This page takes you from a fresh clone to your own Morpho app running on a phone. It takes about ten minutes when the platform tools are already installed.
+This page takes you from a fresh clone to your own Morpho app running on a phone. (Until M4: then `cargo install morpho-cli` and `morpho new my_app` replace the clone, with Morpho from crates.io.) It takes about ten minutes when the platform tools are already installed.
 
 > Morpho is not on crates.io yet. Apps live inside this repository, under `examples/`, and depend on the crates by path. A `cargo morpho new` command and published crates are planned (M4).
 
