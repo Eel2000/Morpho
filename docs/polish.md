@@ -157,7 +157,7 @@ spawn(async move {
 
 **crates.io:**
 
-- All crates share one version, starting at `0.1.0`, published in dependency order (macros, core, skia, io, http, sqlite, files, android, ios, desktop, ui, cli) by a release workflow on a tag of `main`, with a crates.io token in the repository's secrets.
+- All crates share one version, starting at `0.1.0`, published in dependency order (macros, core, skia, io, http, sqlite, files, android, ios, desktop, ui, cli) by a release workflow started by a tag: a pre-release (`-alpha`, `-beta`, `-rc`) tagged on `staging`, a release on `main` (the rule of 2026-12-10, docs/publishing.md).
 - The names: `morpho-ui`, `morpho-cli` and the `morpho-*` crates are free today; `morpho` alone is taken. The maintainer's GitHub account is linked to crates.io (2026-12-10).
 - **First publish, then trusted publishing:** crates.io cannot create a crate through trusted publishing, so each crate's first release is published with an API token (scopes `publish-new` and `publish-update`), stored as the repository secret `CARGO_REGISTRY_TOKEN` for a manually started workflow. After it, each crate gets this repository's release workflow as its trusted publisher (OIDC, no stored token), and the token is deleted.
 - Each crate gets a README, `description`, `repository`, `keywords` and `categories`, and docs.rs builds (core and the platform crates build their docs on Linux).
