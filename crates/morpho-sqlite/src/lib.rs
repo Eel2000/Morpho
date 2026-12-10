@@ -186,16 +186,18 @@ impl Db {
         thread::Builder::new()
             .name(name)
             .spawn(move || {
+                let changed = Arc::new(Mutex::new(HashSet::new()));
                 let mut conn = connect()
-                    .and_then(|c| setup(&c).map(|()| c).map_err(|e| e.to_string()))
+                    .and_then(|mut c| {
+                        setup(&c)
+                            .and_then(|()| track_changes(&mut c, &changed))
+                            .map(|()| c)
+                            .map_err(|e| e.to_string())
+                    })
                     .map_err(|message| Error::Open {
                         path: shown,
                         message,
                     });
-                let changed = Arc::new(Mutex::new(HashSet::new()));
-                if let Ok(c) = &mut conn {
-                    track_changes(c, &changed);
-                }
                 // Ends when every `Db` is dropped; the connection closes then.
                 for job in inbox {
                     job(&mut conn);
@@ -368,13 +370,17 @@ impl Drop for Unwatch {
 
 /// Records the tables each statement writes to, and forgets them when a
 /// transaction is rolled back.
-fn track_changes(c: &mut Connection, changed: &Arc<Mutex<HashSet<String>>>) {
+fn track_changes(
+    c: &mut Connection,
+    changed: &Arc<Mutex<HashSet<String>>>,
+) -> rusqlite::Result<()> {
     let written = changed.clone();
     c.update_hook(Some(move |_: Action, _: &str, table: &str, _: i64| {
         written.lock().unwrap().insert(table.to_owned());
-    }));
+    }))?;
     let undone = changed.clone();
-    c.rollback_hook(Some(move || undone.lock().unwrap().clear()));
+    c.rollback_hook(Some(move || undone.lock().unwrap().clear()))?;
+    Ok(())
 }
 
 /// After a call: once nothing is left uncommitted, runs again the live
@@ -406,17 +412,19 @@ fn run_recording_reads<T>(
     // SQLite asks the authorizer while compiling a statement: cached ones
     // were compiled without it, so compile them again.
     c.flush_prepared_statement_cache();
-    c.authorizer(Some(move |ctx: AuthContext<'_>| {
+    if let Err(e) = c.authorizer(Some(move |ctx: AuthContext<'_>| {
         if let AuthAction::Read { table_name, .. } = ctx.action {
             reads.lock().unwrap().insert(table_name.to_owned());
         }
         Authorization::Allow
-    }));
+    })) {
+        return (Err(Error::Sqlite(e)), HashSet::new());
+    }
     let result = panic::catch_unwind(AssertUnwindSafe(|| query(&*c)));
-    c.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
-    let result = match result {
-        Ok(r) => r.map_err(Error::Sqlite),
-        Err(_) => Err(Error::WatchPanicked),
+    let removed = c.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
+    let result = match (result, removed) {
+        (Err(_), _) => Err(Error::WatchPanicked),
+        (Ok(r), removed) => r.and_then(|v| removed.map(|()| v)).map_err(Error::Sqlite),
     };
     let read = std::mem::take(&mut *read.lock().unwrap());
     (result, read)
