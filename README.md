@@ -170,18 +170,24 @@ What each iOS screen was checked for: [docs/demo/ios-m3.md](docs/demo/ios-m3.md)
 
 M4 is open as pull requests into `phase/m4`; each is merged after review and the whole phase goes to `staging` for the next pre-release. Design: [docs/polish.md](docs/polish.md).
 
-| Part | What it adds | Pull request |
-|---|---|---|
-| Theme | Material 3 colour roles, dark mode, Android dynamic colour, iOS system colours, `light_dark` | #76, #77 |
-| Fonts | Bundled fonts, weights and italics, text styles per platform, Dynamic Type and the font scale | #78 |
-| Icons | 50 Material Symbols, `icon(Icon::..)` | #79 |
-| Animations | `animate(..)` with tweens and springs, transitions, `.opacity` / `.scale` / `.rotation` | #80, #81 |
-| Scroll effects | `.parallax(..)`, `.scroll_effect(..)`, the scroll offset as state, Material 3 Expressive springs | #83 |
-| Press feedback | Ripple on the whole view or only an icon, highlight, dim, spring scale, Expressive pressed shape | #84 |
-| Buttons | Filled, tonal, elevated, outlined, text and plain styles; sizes; disabled; elevation and shadows | #82, #85 |
-| Controls that move | Switch thumbs and checkboxes on springs, the iOS segment pill that slides | #87 |
-| Text fields | Text areas that grow to `max_lines` then scroll; outlined, filled and plain styles; floating label; help and error text | #88, #89 |
-| Still to come | Date and time pickers, file and folder pickers, large titles, the `morpho` command line tool (`morpho new`) | |
+The stack up to #87 has been **checked on the iPhone 16 Pro simulator (iOS 18.2), in light and dark mode, switched while the app ran** (#91). Every screen redrew with no touch. The fixes this check found are in #91. Screen by screen: [docs/demo/ios-m4.md](docs/demo/ios-m4.md).
+
+| Controls, light | Controls, dark | Buttons, light | Buttons, dark | Home, dark |
+|---|---|---|---|---|
+| <img src="docs/demo/images/ios-m4-controls-light.png" width="160" alt="Toggles page in light mode: green switch, round empty checkbox, slider with a white thumb"> | <img src="docs/demo/images/ios-m4-controls-dark.png" width="160" alt="The same page in dark mode: black page, white text, the checkbox ticked in a blue disc"> | <img src="docs/demo/images/ios-m4-buttons-light.png" width="160" alt="Buttons page in light mode: filled, tonal, outlined, elevated and raised buttons with soft shadows"> | <img src="docs/demo/images/ios-m4-buttons-dark.png" width="160" alt="Buttons page in dark mode: a light pill with a dark label"> | <img src="docs/demo/images/ios-m4-home-dark.png" width="160" alt="Gallery home list in dark mode: dark cards with white titles and grey notes"> |
+
+| Part | What it adds | Pull request | iOS simulator |
+|---|---|---|---|
+| Theme | Material 3 colour roles, dark mode, Android dynamic colour, iOS system colours, `light_dark` | #76, #77 | ✅ Light and dark, switched live |
+| Fonts | Bundled fonts, weights and italics, text styles per platform, Dynamic Type and the font scale | #78 | ✅ Text page, both modes |
+| Icons | 50 Material Symbols, `icon(Icon::..)` | #79 | ✅ In the gallery |
+| Animations | `animate(..)` with tweens and springs, transitions, `.opacity` / `.scale` / `.rotation` | #80, #81 | ✅ Grow and Hide |
+| Scroll effects | `.parallax(..)`, `.scroll_effect(..)`, the scroll offset as state, Material 3 Expressive springs | #83 | In the stack checked |
+| Press feedback | Ripple on the whole view or only an icon, highlight, dim, spring scale, Expressive pressed shape | #84 | ✅ Filled buttons shrink and spring back |
+| Buttons | Filled, tonal, elevated, outlined, text and plain styles; sizes; disabled; elevation and shadows | #82, #85 | ✅ Every style, disabled ignores taps |
+| Controls that move | Switch thumbs and checkboxes on springs, the iOS segment pill that slides | #87 | ✅ Round checkbox fixed in #91 |
+| Text fields | Text areas that grow to `max_lines` then scroll; outlined, filled and plain styles; floating label; help and error text | #88, #89 | Not yet |
+| Still to come | Date and time pickers, file and folder pickers, large titles, the `morpho` command line tool (`morpho new`) | | |
 
 ## Roadmap
 
@@ -192,7 +198,7 @@ M4 is open as pull requests into `phase/m4`; each is merged after review and the
 | **M1i** iOS | The Rust iOS host | 🟡 Simulator done; a physical iPhone next |
 | **M2** Text | Text fields, selection, IME, keyboard avoidance | ✅ Done |
 | **M3** App basics | Navigation, sheets, back, services, files, HTTP, SQLite, lists, tabs, controls | ✅ Done, released in `0.1.0-alpha.2` |
-| **M4** Polish | Theming, fonts, icons, animation, Material and Cupertino styles, pickers, CLI | 🟡 In review (#76 to #89) |
+| **M4** Polish | Theming, fonts, icons, animation, Material and Cupertino styles, pickers, CLI | 🟡 In review (#76 to #91); up to #87 checked on the iOS simulator |
 
 Every pull request is tracked in [docs/progress.md](docs/progress.md); the full plan is in [docs/architecture.md](docs/architecture.md#17-milestones).
 
