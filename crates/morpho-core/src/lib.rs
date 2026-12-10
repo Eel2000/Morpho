@@ -20,6 +20,7 @@ pub mod layout;
 pub mod paths;
 pub mod runtime;
 pub mod text;
+pub mod theme;
 pub mod tree;
 pub mod view;
 
@@ -39,6 +40,7 @@ pub mod prelude {
     };
     pub use crate::rx;
     pub use crate::text::{TextAlign, TextStyle};
+    pub use crate::theme::{appearance, colors, Appearance, ColorScheme, Theme};
     pub use crate::tree::{Axis, Flow, LayoutChildren, LayoutPolicy};
     pub use crate::view::{
         app, button, component, flow, for_each, hstack, image, label, layout, lazy_hstack,

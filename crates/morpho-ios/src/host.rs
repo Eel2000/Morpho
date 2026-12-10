@@ -165,6 +165,25 @@ pub(crate) fn resize(width: f32, height: f32, scale: f32) {
     invalidate();
 }
 
+/// Light or dark, as the system is set.
+pub(crate) fn appearance(dark: bool) {
+    use morpho_core::theme::Appearance;
+    with_host(|h| {
+        h.ui.set_appearance(if dark {
+            Appearance::Dark
+        } else {
+            Appearance::Light
+        })
+    });
+    invalidate();
+}
+
+/// Whether the app is dark: the system's appearance unless the app's theme
+/// forces one.
+pub(crate) fn dark() -> bool {
+    morpho_core::theme::appearance() == morpho_core::theme::Appearance::Dark
+}
+
 /// Status bar, home indicator and cutouts, in points.
 pub(crate) fn safe_area(left: f32, top: f32, right: f32, bottom: f32) {
     with_host(|h| h.ui.set_safe_area(Insets::new(left, top, right, bottom)));

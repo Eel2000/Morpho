@@ -45,6 +45,13 @@ Today each control has its own `mod material { .. }` and `mod cupertino { .. }` 
 - The M3 controls move from their constants to `colors()`: a mechanical change, one pull request per file, with their tests run in both appearances.
 - `Color::PRIMARY` and friends, which exist today as fixed colours, are replaced by the roles.
 
+**Built (M4a part 1):** `crates/morpho-core/src/theme.rs`.
+- `Theme::platform() | material() | cupertino()` with `.accent(..)`, `.appearance(..)`, `.dynamic_color(..)`; `app(root).theme(..)` for the app, `.theme(..)` on a view for its subtree's colours.
+- `colors()` gives a `ColorScheme`: Material 3's roles (`primary` … `scrim`) plus `separator`, `fill` and `grouped_background`. Without an accent: Material's baseline light and dark schemes exactly, and iOS's system colours light and dark. With an accent or the wallpaper: Material's tonal-spot scheme from tonal palettes, computed in CIELAB (same tones as Material's HCT, close hues).
+- `appearance()`; the hosts report the system's: Android (`uiMode`, with the wallpaper's 65 palette colours on Android 12+, protocol 7), iOS (`traitCollectionDidChange:`), the desktop preview (winit's theme). The bar icons and the iOS status bar follow.
+- The window is drawn in `surface`, and text without a colour of its own in `on_surface` (`Color::TEXT` now means "the theme's text colour").
+- Not yet: the controls still use their own constants; they move to the roles next (M4a part 2).
+
 ## 3. Fonts
 
 Today text is drawn in the system font (Skia's font manager), with a size, a colour and bold.

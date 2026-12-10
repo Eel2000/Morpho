@@ -123,6 +123,10 @@ impl ApplicationHandler<Wake> for Host {
                 )
                 .expect("create window"),
         );
+        // Light or dark as the desktop is (unknown on some Linux desktops).
+        if let Some(theme) = window.theme() {
+            self.ui.set_appearance(appearance(theme));
+        }
         let context = softbuffer::Context::new(window.clone()).expect("context");
         self.surface = Some(softbuffer::Surface::new(&context, window.clone()).expect("surface"));
         window.request_redraw();
@@ -132,6 +136,10 @@ impl ApplicationHandler<Wake> for Host {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::ThemeChanged(theme) => {
+                self.ui.set_appearance(appearance(theme));
+                self.request_redraw_if_needed();
+            }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 if let Some(w) = &self.window {
                     w.request_redraw();
@@ -208,4 +216,11 @@ pub fn run(app: impl IntoRoot) {
     });
     event_loop.set_control_flow(ControlFlow::Wait); // idle app draws nothing
     event_loop.run_app(&mut host).expect("run");
+}
+
+fn appearance(theme: winit::window::Theme) -> morpho_core::theme::Appearance {
+    match theme {
+        winit::window::Theme::Dark => morpho_core::theme::Appearance::Dark,
+        winit::window::Theme::Light => morpho_core::theme::Appearance::Light,
+    }
 }

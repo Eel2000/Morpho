@@ -39,6 +39,51 @@ open class MorphoActivity : Activity() {
         MorphoBack.attach(this)
         setContentView(MorphoSurfaceView(this))
         drawEdgeToEdge()
+        reportAppearance()
+    }
+
+    private fun isDark(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    /**
+     * Tells Rust whether the system is light or dark, with the wallpaper's
+     * palettes on Android 12+ (themes with dynamic colour use them), and
+     * turns the bar icons to match.
+     */
+    private fun reportAppearance() {
+        val dark = isDark()
+        MorphoNative.nativeAppearance(dark, dynamicPalettes())
+        barIcons(dark)
+    }
+
+    private fun dynamicPalettes(): IntArray? {
+        if (Build.VERSION.SDK_INT < 31) return null
+        val ids = intArrayOf(
+            android.R.color.system_accent1_0, android.R.color.system_accent1_10, android.R.color.system_accent1_50, android.R.color.system_accent1_100, android.R.color.system_accent1_200, android.R.color.system_accent1_300, android.R.color.system_accent1_400, android.R.color.system_accent1_500, android.R.color.system_accent1_600, android.R.color.system_accent1_700, android.R.color.system_accent1_800, android.R.color.system_accent1_900, android.R.color.system_accent1_1000,
+            android.R.color.system_accent2_0, android.R.color.system_accent2_10, android.R.color.system_accent2_50, android.R.color.system_accent2_100, android.R.color.system_accent2_200, android.R.color.system_accent2_300, android.R.color.system_accent2_400, android.R.color.system_accent2_500, android.R.color.system_accent2_600, android.R.color.system_accent2_700, android.R.color.system_accent2_800, android.R.color.system_accent2_900, android.R.color.system_accent2_1000,
+            android.R.color.system_accent3_0, android.R.color.system_accent3_10, android.R.color.system_accent3_50, android.R.color.system_accent3_100, android.R.color.system_accent3_200, android.R.color.system_accent3_300, android.R.color.system_accent3_400, android.R.color.system_accent3_500, android.R.color.system_accent3_600, android.R.color.system_accent3_700, android.R.color.system_accent3_800, android.R.color.system_accent3_900, android.R.color.system_accent3_1000,
+            android.R.color.system_neutral1_0, android.R.color.system_neutral1_10, android.R.color.system_neutral1_50, android.R.color.system_neutral1_100, android.R.color.system_neutral1_200, android.R.color.system_neutral1_300, android.R.color.system_neutral1_400, android.R.color.system_neutral1_500, android.R.color.system_neutral1_600, android.R.color.system_neutral1_700, android.R.color.system_neutral1_800, android.R.color.system_neutral1_900, android.R.color.system_neutral1_1000,
+            android.R.color.system_neutral2_0, android.R.color.system_neutral2_10, android.R.color.system_neutral2_50, android.R.color.system_neutral2_100, android.R.color.system_neutral2_200, android.R.color.system_neutral2_300, android.R.color.system_neutral2_400, android.R.color.system_neutral2_500, android.R.color.system_neutral2_600, android.R.color.system_neutral2_700, android.R.color.system_neutral2_800, android.R.color.system_neutral2_900, android.R.color.system_neutral2_1000
+        )
+        return IntArray(ids.size) { getColor(ids[it]) }
+    }
+
+    /** Dark bar icons on a light app, light ones on a dark app. */
+    @Suppress("DEPRECATION") // the pre-API 30 flags
+    private fun barIcons(dark: Boolean) {
+        val w = window
+        if (Build.VERSION.SDK_INT >= 30) {
+            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            w.insetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)
+        } else {
+            val lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val flags = w.decorView.systemUiVisibility
+            w.decorView.systemUiVisibility =
+                if (dark) flags and lightFlags.inv() else flags or lightFlags
+        }
     }
 
     /**
@@ -64,12 +109,9 @@ open class MorphoActivity : Activity() {
                 }
             }
         }
-        // Dark bar icons: app content is light until theming lands.
+        // Bar icons follow the appearance (`barIcons`).
         if (Build.VERSION.SDK_INT >= 30) {
             w.setDecorFitsSystemWindows(false)
-            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            w.insetsController?.setSystemBarsAppearance(light, light)
         } else {
             w.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
@@ -161,6 +203,7 @@ open class MorphoActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         MorphoNative.nativeDensity(resources.displayMetrics.density)
+        reportAppearance()
     }
 
     override fun onResume() {

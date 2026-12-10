@@ -85,6 +85,7 @@ pub fn try_use_ctx<T: Clone + 'static>() -> Option<T> {
 pub struct AppBuilder<F> {
     root: F,
     values: Vec<Rc<dyn Any>>,
+    theme: Option<crate::theme::Theme>,
 }
 
 /// Starts an app with `root`, a function that returns the root view.
@@ -92,6 +93,7 @@ pub fn app<F: FnOnce() -> V, V: View>(root: F) -> AppBuilder<F> {
     AppBuilder {
         root,
         values: Vec::new(),
+        theme: None,
     }
 }
 
@@ -100,6 +102,13 @@ impl<F> AppBuilder<F> {
     /// view's own `.provide(..)` of the same type hides it in its subtree.
     pub fn provide<T: Clone + 'static>(mut self, value: T) -> Self {
         self.values.push(Rc::new(value));
+        self
+    }
+
+    /// The app's theme: its design, light or dark, and its colours
+    /// (docs/polish.md §2). [`crate::theme::Theme::platform`] by default.
+    pub fn theme(mut self, theme: crate::theme::Theme) -> Self {
+        self.theme = Some(theme);
         self
     }
 }
@@ -121,6 +130,9 @@ impl<F: FnOnce() -> V, V: View> IntoRoot for F {
 impl<F: FnOnce() -> V, V: View> IntoRoot for AppBuilder<F> {
     type View = Provide<V>;
     fn into_root(self) -> Provide<V> {
+        if let Some(theme) = self.theme {
+            crate::theme::set_app_theme(theme);
+        }
         Provide {
             view: (self.root)(),
             values: self.values,
