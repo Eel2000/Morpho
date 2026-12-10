@@ -347,7 +347,11 @@ impl<V> SwipeRow<V> {
             vec![
                 Modifier::fill_max_width(),
                 Modifier::height(0.5),
-                Modifier::Background(cupertino::separator()),
+                // Material's divider colour, or iOS's opaque separator.
+                Modifier::Background(match self.look {
+                    Look::Material => crate::theme::colors().outline_variant,
+                    Look::Cupertino => cupertino::separator(),
+                }),
                 Modifier::Padding(Insets {
                     left: 16.0,
                     ..Insets::default()
