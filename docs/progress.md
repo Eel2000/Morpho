@@ -18,6 +18,7 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Images from URLs, M3d part 8 ([app-basics.md](app-basics.md) §11), M3d done:** `image(Image::url(..))` through a provided `ImageLoader` (`Http::image_loader()`), with an LRU memory cache; `ImageData` reads JPEG headers too. The gallery's Image page shows a JPEG from the web. Four core tests and three for JPEG headers. Not yet checked on a phone.
 - **Lazy grid, M3d part 7 ([app-basics.md](app-basics.md) §11):** `lazy_vgrid(items, key, cell)` with `Columns::Fixed(n)` or `Columns::Adaptive(min)` and spacing, built on `lazy_vstack`'s rows. A "A lazy grid" page in the gallery (2,000 tiles). Three tests. Not yet checked on a phone.
 - **Picker, M3d part 6 ([app-basics.md](app-basics.md) §11):** `picker(selection, options)` in the menu style (Material's outlined dropdown field, the iOS pop-up button; a menu with a check on the current value) and `.picker_style(PickerStyle::Segmented)` (Material 3's segmented button, the iOS segmented control). On the gallery's controls page. Four tests. Not yet checked on a phone.
 - **Menu, M3d part 5 ([app-basics.md](app-basics.md) §11):** `menu(Glyph::MORE | "Sort" | label(..), [button(..), ..])`: Material 3's menu and the iOS pull-down menu on a layer placed under its button (above it, or kept inside the window, when there is no room), closed by an item, a tap outside or back. On the gallery's controls page. Five tests. Not yet checked on a phone.

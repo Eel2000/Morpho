@@ -86,7 +86,7 @@ impl Page {
             Page::Chips => "flow wraps its children onto new lines; tap a chip to pick it",
             Page::Controls => "Switches, checkboxes, a radio group, a slider, labels, menus, pickers, a spinner and a progress bar",
             Page::Tabs => "A tab_view: each tab keeps its screen, its scroll and its state",
-            Page::Image => "A PNG bundled with the app, fitted and centred",
+            Page::Image => "A PNG bundled with the app, and a JPEG fetched from a URL",
             Page::Async => "A .task that ticks, and a thread that reports progress",
             Page::Strip => "1,000 tiles side by side; only those near the screen are built",
             Page::Grid => "2,000 tiles in as many columns as fit; only the rows near the screen are built",

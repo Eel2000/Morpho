@@ -419,6 +419,14 @@ These are leaf views on top of the pieces above. Their look per platform is in c
 - Pull to refresh comes from the scroll around it: `scroll(lazy_vgrid(..)).refreshable(..)`.
 - Not yet: cells keyed on their own (a row's cells are built again when one of its items changes or the rows are re-cut), sections, horizontal grids.
 
+**Built (M3d part 8, M3d is done):** `image(Image::url(..))`, in `view/url_image.rs`, with `Http::image_loader()` in `morpho-http`.
+- Core does not reach the network: an `ImageLoader` provided above the image fetches the bytes. `morpho_http::Http::image_loader()` makes one that fetches with the client on the I/O thread; tests and other clients give `ImageLoader::new(fetch)` their own async function.
+- The loader keeps the images it fetched in a **memory cache** (32 MiB of encoded bytes by default, `.cache_bytes(..)`), least recently used first out, so a URL shown again draws in its first frame. Clones share the cache.
+- `image(..)` now takes an `ImageSource`: `ImageData` as before, or `Image::url(..)`. Until the image arrives, or if it fails, it is empty and as large as its modifiers make it; with no loader provided it stays empty (and says so on stderr in debug builds).
+- **JPEG:** `ImageData::jpeg` reads the size from the frame header and `ImageData::decode` tells PNG from JPEG, so photos from servers work; Skia decodes both.
+- **Decoding:** core only reads headers; the backend decodes an image the first time it is drawn, and #57 bounds its decoded-image cache. Moving that decode off the UI thread is left for later.
+- Not yet: `Image::file(..)`, WebP, a placeholder or failure view, sharing one fetch between images asking for the same URL at once.
+
 ## 12. Decisions
 
 Accepted on 2026-12-09, as proposed:

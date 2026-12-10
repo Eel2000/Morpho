@@ -3,8 +3,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use super::any::{AnyView, AnyViewState};
 use super::component::{queue, Pending};
-use super::{Cx, IntoReactive, Reactive, View};
+use super::{Cx, IntoReactive, Reactive, View, ViewExt};
 use crate::image::ImageData;
 use crate::layout::{Constraints, Insets, Modifier};
 use crate::runtime::Scope;
@@ -89,13 +90,80 @@ impl Text {
 ///
 /// ```ignore
 /// image(ImageData::png(include_bytes!("../assets/logo.png")).unwrap()).height(185.0)
+/// image(Image::url("https://example.com/cat.jpg")).size(120.0, 120.0)
 /// ```
+///
+/// An image from a URL is fetched by the [`ImageLoader`](super::ImageLoader)
+/// provided above it and shows once it has arrived: until then, or if it
+/// fails, it is empty and as large as its modifiers make it.
 pub struct Image {
-    data: ImageData,
+    source: ImageSource,
 }
 
-pub fn image(data: ImageData) -> Image {
-    Image { data }
+/// What an [`image`] shows: bytes the app has, or a URL.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ImageSource {
+    Data(ImageData),
+    Url(String),
+}
+
+impl From<ImageData> for ImageSource {
+    fn from(data: ImageData) -> Self {
+        ImageSource::Data(data)
+    }
+}
+
+impl Image {
+    /// An image fetched from `url` (PNG or JPEG), through the
+    /// [`ImageLoader`](super::ImageLoader) provided above it.
+    pub fn url(url: impl Into<String>) -> ImageSource {
+        ImageSource::Url(url.into())
+    }
+
+    fn inner(&self) -> AnyView {
+        match &self.source {
+            ImageSource::Data(data) => DataImage { data: data.clone() }.any(),
+            ImageSource::Url(url) => super::url_image::url_image(url.clone()),
+        }
+    }
+}
+
+pub fn image(source: impl Into<ImageSource>) -> Image {
+    Image {
+        source: source.into(),
+    }
+}
+
+impl View for Image {
+    type State = (AnyView, AnyViewState);
+
+    fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
+        let inner = self.inner();
+        let (node, state) = inner.build(cx);
+        (node, (inner, state))
+    }
+
+    fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx) {
+        if self.source == prev.source {
+            return;
+        }
+        let inner = self.inner();
+        inner.rebuild(&state.0, &mut state.1, cx);
+        state.0 = inner;
+    }
+
+    fn teardown(&self, state: Self::State, cx: &mut Cx) {
+        state.0.teardown(state.1, cx);
+    }
+
+    fn node(state: &Self::State) -> NodeId {
+        AnyView::node(&state.1)
+    }
+}
+
+/// The picture itself: a leaf drawing the bytes.
+pub(crate) struct DataImage {
+    pub(crate) data: ImageData,
 }
 
 fn image_kind(data: &ImageData) -> Kind {
@@ -115,7 +183,7 @@ fn image_kind(data: &ImageData) -> Kind {
     }))
 }
 
-impl View for Image {
+impl View for DataImage {
     type State = NodeId;
 
     fn build(&self, cx: &mut Cx) -> (NodeId, NodeId) {
