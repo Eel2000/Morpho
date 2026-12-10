@@ -16,7 +16,7 @@ internal object MorphoNative {
      * Bumped whenever these signatures or their meaning change. Kotlin and Rust
      * must agree; a stale build stops with a clear message instead of a JNI crash.
      */
-    const val PROTOCOL_VERSION = 7
+    const val PROTOCOL_VERSION = 8
 
     /**
      * Creates the app. [context] is the application context, which Rust hands
@@ -40,9 +40,9 @@ internal object MorphoNative {
     /**
      * Light or dark, and on Android 12+ the wallpaper's palettes: 65 colours,
      * 13 shades each of `system_accent1`, `accent2`, `accent3`, `neutral1` and
-     * `neutral2` (null before Android 12).
+     * `neutral2` (null before Android 12), and the font scale the user chose.
      */
-    @JvmStatic external fun nativeAppearance(dark: Boolean, palettes: IntArray?)
+    @JvmStatic external fun nativeAppearance(dark: Boolean, palettes: IntArray?, fontScale: Float)
 
     /** See [Lifecycle]. */
     @JvmStatic external fun nativeLifecycle(state: Int)

@@ -178,6 +178,12 @@ pub(crate) fn appearance(dark: bool) {
     invalidate();
 }
 
+/// The text size the user chose (Dynamic Type), as a factor.
+pub(crate) fn font_scale(scale: f32) {
+    with_host(|h| h.ui.set_font_scale(scale));
+    invalidate();
+}
+
 /// Whether the app is dark: the system's appearance unless the app's theme
 /// forces one.
 pub(crate) fn dark() -> bool {

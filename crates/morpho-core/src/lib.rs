@@ -12,6 +12,7 @@ pub mod demo;
 mod display_list;
 pub mod edit;
 pub mod env;
+pub mod font;
 mod frame;
 mod geometry;
 pub mod image;
@@ -33,6 +34,7 @@ pub mod prelude {
     pub use crate::app::App;
     pub use crate::edit::{Capitalization, Keyboard, Submit};
     pub use crate::env::{look, safe_area, Look};
+    pub use crate::font::{Font, FontFamily, FontWeight};
     pub use crate::image::ImageData;
     pub use crate::layout::{Align, Alignment, Arrangement, Constraints, Insets};
     pub use crate::runtime::{

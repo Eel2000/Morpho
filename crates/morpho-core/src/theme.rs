@@ -49,6 +49,7 @@ pub struct Theme {
     appearance: Option<Appearance>,
     accent: Option<Color>,
     dynamic_color: bool,
+    font_family: Option<crate::font::FontFamilyId>,
 }
 
 impl Theme {
@@ -60,6 +61,7 @@ impl Theme {
             appearance: None,
             accent: None,
             dynamic_color: false,
+            font_family: None,
         }
     }
 
@@ -96,6 +98,13 @@ impl Theme {
     /// system's palettes) instead of the accent. No effect elsewhere.
     pub const fn dynamic_color(mut self, on: bool) -> Self {
         self.dynamic_color = on;
+        self
+    }
+
+    /// The family every text uses unless it names one: a family bundled
+    /// with `app(root).font(..)`.
+    pub fn font_family(mut self, name: &str) -> Self {
+        self.font_family = Some(crate::font::family_id(name));
         self
     }
 
@@ -716,6 +725,7 @@ pub fn set_app_theme(theme: Theme) {
     if let Some(look) = theme.look {
         crate::env::set_look(look);
     }
+    crate::font::set_default_family(theme.font_family);
     set_if_changed(theme_state(), theme);
 }
 

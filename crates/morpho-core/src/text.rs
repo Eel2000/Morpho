@@ -12,7 +12,14 @@ pub struct TextStyle {
     /// Font size in logical pixels.
     pub size: f32,
     pub color: Color,
+    /// Bold, whatever `weight` says (a shortcut for weight 700).
     pub bold: bool,
+    /// 100 (thin) to 900 (black); see [`crate::font::FontWeight`].
+    pub weight: u16,
+    pub italic: bool,
+    /// A bundled family ([`crate::font`]); `None`: the theme's, else the
+    /// system's.
+    pub family: Option<crate::font::FontFamilyId>,
     /// Where lines sit in the width the text is given (a centred heading, a
     /// button label).
     pub align: TextAlign,
@@ -27,14 +34,31 @@ pub enum TextAlign {
     End,
 }
 
+impl TextStyle {
+    /// 16 px, the theme's text colour, regular, the default family.
+    pub const DEFAULT: TextStyle = TextStyle {
+        size: 16.0,
+        color: Color::TEXT,
+        bold: false,
+        weight: 400,
+        italic: false,
+        family: None,
+        align: TextAlign::Start,
+    };
+
+    /// The weight to draw with: `weight`, at least 700 when `bold`.
+    pub fn font_weight(&self) -> u16 {
+        if self.bold {
+            self.weight.max(700)
+        } else {
+            self.weight
+        }
+    }
+}
+
 impl Default for TextStyle {
     fn default() -> Self {
-        Self {
-            size: 16.0,
-            color: Color::TEXT,
-            bold: false,
-            align: TextAlign::Start,
-        }
+        Self::DEFAULT
     }
 }
 

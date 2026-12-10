@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 7;
+pub const PROTOCOL_VERSION: i32 = 8;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -108,10 +108,11 @@ macro_rules! main {
                 _class: jclass,
                 dark: jboolean,
                 palettes: jintArray,
+                font_scale: jfloat,
             ) {
                 // SAFETY: `env` is the live JNI env of this call and
                 // `palettes` a Java int array or null.
-                unsafe { $crate::appearance(env, dark != 0, palettes) }
+                unsafe { $crate::appearance(env, dark != 0, palettes, font_scale) }
             }
 
             #[unsafe(no_mangle)]
@@ -515,12 +516,17 @@ mod host {
         invalidate();
     }
 
-    /// `nativeAppearance`: light or dark, and the wallpaper's palettes
-    /// (Android 12+) for themes with dynamic colour.
+    /// `nativeAppearance`: light or dark, the wallpaper's palettes (Android
+    /// 12+) for themes with dynamic colour, and the font scale.
     ///
     /// # Safety
     /// `env` must be the live JNI env and `palettes` a Java `int[]` or null.
-    pub unsafe fn appearance(env: *mut JNIEnv, dark: bool, palettes: jni_sys::jintArray) {
+    pub unsafe fn appearance(
+        env: *mut JNIEnv,
+        dark: bool,
+        palettes: jni_sys::jintArray,
+        font_scale: f32,
+    ) {
         let colors = if palettes.is_null() {
             None
         } else {
@@ -541,6 +547,7 @@ mod host {
                 morpho_core::theme::Appearance::Light
             });
             host.ui.set_dynamic_palettes(colors);
+            host.ui.set_font_scale(font_scale);
         });
         invalidate();
     }

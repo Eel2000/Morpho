@@ -53,7 +53,7 @@ open class MorphoActivity : Activity() {
      */
     private fun reportAppearance() {
         val dark = isDark()
-        MorphoNative.nativeAppearance(dark, dynamicPalettes())
+        MorphoNative.nativeAppearance(dark, dynamicPalettes(), resources.configuration.fontScale)
         barIcons(dark)
     }
 
