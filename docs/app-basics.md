@@ -407,6 +407,11 @@ These are leaf views on top of the pieces above. Their look per platform is in c
 - A value that is no option shows as the first title in a menu picker and marks no segment.
 - Not yet: the Material field's floating label, the menu matching the field's width, the iOS pill sliding between segments.
 
+**Built (M3d part 7):** `lazy_vgrid(items, key, cell).columns(..).spacing(..)`, in `view/grid.rs`, on `lazy_vstack`: the items are cut into rows of as many cells as there are columns, each row keyed by its first cell, and only the rows near the visible area are built. Cells share the width; the last row keeps the others' column widths.
+- `Columns::Fixed(n)` or `Columns::Adaptive(min)`: as many columns as fit at least `min` wide. The adaptive count follows the width the grid was laid out in (a small layout policy notes it in a state), so the first frame a grid shows it is laid out in one column and the next in the right count, and a rotation re-cuts the rows.
+- Pull to refresh comes from the scroll around it: `scroll(lazy_vgrid(..)).refreshable(..)`.
+- Not yet: cells keyed on their own (a row's cells are built again when one of its items changes or the rows are re-cut), sections, horizontal grids.
+
 ## 12. Decisions
 
 Accepted on 2026-12-09, as proposed:

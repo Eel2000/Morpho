@@ -13,6 +13,7 @@ mod controls;
 mod ctx;
 mod dialog;
 mod for_each;
+mod grid;
 mod icon;
 mod keyed;
 mod label;
@@ -52,6 +53,7 @@ pub use controls::{
 pub(crate) use controls::{slider_thumb, SliderCtl, SpinnerCtl};
 pub use dialog::Dialog;
 pub use for_each::{for_each, ForEach, Row};
+pub use grid::{lazy_vgrid, Columns, LazyGrid};
 pub(crate) use icon::icon;
 pub use icon::Glyph;
 pub use keyed::Keyed;
