@@ -1,4 +1,4 @@
-﻿//! The retained control tree and its layout pass.
+//! The retained control tree and its layout pass.
 //!
 //! Nodes live in an arena and are addressed by [`NodeId`]. Layout follows
 //! `docs/architecture.md` Â§7: constraints down, sizes up, one measurement per
@@ -339,6 +339,11 @@ struct Node {
     /// Painted at this scale around its centre, with its subtree (drawing
     /// only: layout and input keep the node's own size).
     scale: f32,
+    /// A view coming in, or (with `ghost`) the picture of one going out.
+    transition: Option<Box<crate::animation::TransitionRun>>,
+    /// What a view that went out looked like, drawn in its old place while
+    /// it leaves. Only on the empty node that took its place.
+    ghost: Option<Box<Ghost>>,
     /// This node's own size could change.
     dirty: bool,
     /// A descendant is dirty, so the measure body must run again.
@@ -385,6 +390,16 @@ pub struct Tree {
     stats: Stats,
     /// Ripples to draw this frame, set by the app before painting.
     pub(crate) ink: Vec<paint::Ink>,
+    /// Nodes with a transition running.
+    transitions: Vec<NodeId>,
+}
+
+/// A view that went out: its drawing when it left, where it was then.
+pub(crate) struct Ghost {
+    pub(crate) list: crate::DisplayList,
+    pub(crate) frame: Rect,
+    /// Its parent's frame then: the picture follows the parent if it moves.
+    pub(crate) parent: Rect,
 }
 
 impl Tree {
@@ -420,6 +435,8 @@ impl Tree {
             inert: false,
             opacity: 1.0,
             scale: 1.0,
+            transition: None,
+            ghost: None,
             dirty: true,
             child_dirty: false,
             measured_pass: 0,
@@ -795,6 +812,70 @@ impl Tree {
     /// Stops a node and its subtree from taking input; it is still painted.
     pub fn set_inert(&mut self, id: NodeId, inert: bool) {
         self.node_mut(id).inert = inert;
+    }
+
+    /// Starts `transition` on a view that just came in.
+    pub(crate) fn transition_in(&mut self, id: NodeId, transition: crate::animation::Transition) {
+        let run =
+            crate::animation::TransitionRun::new(transition, false, crate::animation::frame_time());
+        self.node_mut(id).transition = Some(Box::new(run));
+        self.transitions.push(id);
+    }
+
+    /// Takes a picture of `old`, a view about to go, for
+    /// [`transition_out`](Self::transition_out).
+    pub(crate) fn picture(&self, old: NodeId) -> Ghost {
+        let mut list = crate::DisplayList::new();
+        self.paint(old, &mut list);
+        let parent = self
+            .node(old)
+            .parent
+            .map_or(Rect::new(0.0, 0.0, 0.0, 0.0), |p| self.frame(p));
+        Ghost {
+            list,
+            frame: self.frame(old),
+            parent,
+        }
+    }
+
+    /// Draws `ghost`, a view that went, on `place` (the empty node that took
+    /// its place) while `transition` takes it out.
+    pub(crate) fn transition_out(
+        &mut self,
+        place: NodeId,
+        ghost: Ghost,
+        transition: crate::animation::Transition,
+    ) {
+        let run =
+            crate::animation::TransitionRun::new(transition, true, crate::animation::frame_time());
+        let node = self.node_mut(place);
+        node.transition = Some(Box::new(run));
+        node.ghost = Some(Box::new(ghost));
+        self.transitions.push(place);
+    }
+
+    /// Moves running transitions to `now`; ended ones stop (a ghost goes).
+    /// True while any runs.
+    pub(crate) fn step_transitions(&mut self, now: f64) -> bool {
+        let mut ids = std::mem::take(&mut self.transitions);
+        ids.retain(|&id| {
+            if !self.contains(id) {
+                return false;
+            }
+            let node = self.node_mut(id);
+            let Some(run) = node.transition.as_mut() else {
+                return false;
+            };
+            if run.step(now) {
+                return true;
+            }
+            node.transition = None;
+            node.ghost = None;
+            false
+        });
+        ids.append(&mut self.transitions);
+        self.transitions = ids;
+        !self.transitions.is_empty()
     }
 
     /// Paints a node and its subtree `scale` times larger around its

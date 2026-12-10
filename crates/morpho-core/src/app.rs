@@ -312,6 +312,11 @@ impl App {
         let swipes_moving = self.step_swipes();
         let refresh_moving = self.step_refresh();
         let spinners_turning = self.step_spinners();
+        // Views coming in and pictures of views going out.
+        let transitions_moving = self
+            .cx
+            .tree
+            .step_transitions(crate::animation::frame_time());
         self.fire_long_press();
         self.step_ripples();
         self.blink_caret();
@@ -336,6 +341,7 @@ impl App {
             || refresh_moving
             || spinners_turning
             || crate::animation::any_moving()
+            || transitions_moving
         {
             runtime::request_frame();
         }

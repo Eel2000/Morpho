@@ -264,6 +264,7 @@ impl MorphoViewController {
         // SAFETY: as above.
         let category = unsafe { self.traitCollection().preferredContentSizeCategory() };
         host::font_scale(content_size_scale(&category.to_string()));
+        host::report_reduce_motion();
         self.setNeedsStatusBarAppearanceUpdate();
     }
 
@@ -283,6 +284,7 @@ define_class!(
     impl MorphoSceneObserver {
         #[unsafe(method(didActivate:))]
         fn did_activate(&self, _n: &NSNotification) {
+            host::report_reduce_motion();
             host::lifecycle(host::lifecycle::ACTIVE);
         }
 

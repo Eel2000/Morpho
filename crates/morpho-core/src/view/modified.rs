@@ -42,6 +42,10 @@ impl<V: View> View for Modified<V> {
     fn node(state: &Self::State) -> NodeId {
         V::node(&state.inner)
     }
+
+    fn view_transition(&self) -> Option<crate::animation::Transition> {
+        self.view.view_transition()
+    }
 }
 
 macro_rules! modifier_methods {
@@ -57,6 +61,13 @@ macro_rules! modifier_methods {
             /// press ripple over it. See [`Clickable`].
             fn clickable(self, on_tap: impl FnMut() + 'static) -> Clickable<Self> {
                 Clickable::new(self, on_tap)
+            }
+            /// How the view comes in and goes out when the optional view
+            /// around it (`cond.then(|| ..)`) changes:
+            /// `.transition(Transition::fade().and(Transition::slide(Edge::Bottom)))`.
+            /// See [`super::Transitioned`].
+            fn transition(self, transition: crate::animation::Transition) -> super::Transitioned<Self> {
+                super::Transitioned::new(self, transition)
             }
             /// Erases the view's type, so different views can come out of
             /// one expression (`match` arms). See [`AnyView`].

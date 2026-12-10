@@ -573,6 +573,7 @@ impl Renderer {
                     opacity,
                     scale,
                     rotation,
+                    offset,
                     pivot,
                 } => {
                     let opacity = opacity.clamp(0.0, 1.0);
@@ -580,6 +581,9 @@ impl Renderer {
                         canvas.save_layer_alpha_f(None, opacity);
                     } else {
                         canvas.save();
+                    }
+                    if *offset != (0.0, 0.0) {
+                        canvas.translate(*offset);
                     }
                     if *scale != 1.0 || *rotation != 0.0 {
                         canvas.translate(*pivot);
@@ -769,6 +773,7 @@ mod tests {
                 opacity: 0.5,
                 scale: 0.5,
                 rotation: 0.0,
+                offset: (0.0, 0.0),
                 pivot: (20.0, 20.0),
             })
             .push(DrawCmd::FillRect {

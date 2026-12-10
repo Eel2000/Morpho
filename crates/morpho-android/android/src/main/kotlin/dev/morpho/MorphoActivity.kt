@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.view.WindowInsetsController
@@ -48,14 +49,23 @@ open class MorphoActivity : Activity() {
 
     /**
      * Tells Rust whether the system is light or dark, with the wallpaper's
-     * palettes on Android 12+ (themes with dynamic colour use them), and
-     * turns the bar icons to match.
+     * palettes on Android 12+ (themes with dynamic colour use them), the
+     * font scale and "Remove animations", and turns the bar icons to match.
      */
     private fun reportAppearance() {
         val dark = isDark()
-        MorphoNative.nativeAppearance(dark, dynamicPalettes(), resources.configuration.fontScale)
+        MorphoNative.nativeAppearance(
+            dark,
+            dynamicPalettes(),
+            resources.configuration.fontScale,
+            reduceMotion(),
+        )
         barIcons(dark)
     }
+
+    /** "Remove animations" (Accessibility) sets the animator scale to 0. */
+    private fun reduceMotion(): Boolean =
+        Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
     private fun dynamicPalettes(): IntArray? {
         if (Build.VERSION.SDK_INT < 31) return null
@@ -208,6 +218,8 @@ open class MorphoActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // "Remove animations" changes no configuration: read it again here.
+        reportAppearance()
         MorphoNative.nativeLifecycle(Lifecycle.RESUMED)
     }
 
