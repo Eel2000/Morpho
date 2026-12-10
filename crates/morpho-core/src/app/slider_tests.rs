@@ -71,7 +71,8 @@ fn a_tap_moves_the_thumb_there_and_snaps() {
     app.pointer_up(300.0, 24.0);
     // (300 - 10) / 380 of 100, rounded.
     assert_eq!(size.get(), 76.0);
-    assert!((thumb(&mut app).x - 0.76 * 380.0).abs() < 0.01);
+    // 0.76 × 380, give or take the pixel grid.
+    assert!((thumb(&mut app).x - 0.76 * 380.0).abs() <= 0.5);
 }
 
 #[test]
@@ -108,16 +109,18 @@ fn a_vertical_drag_scrolls_instead() {
     set_look(Look::Material);
     let value = State::new(0.5f32);
     let mut app = app(scroll(vstack((
+        zstack(spacer().size(10.0, 200.0)),
         slider(value, 0.0..=1.0),
         zstack(spacer().size(10.0, 2000.0)),
     ))));
     let before = thumb(&mut app).y;
-    app.pointer_down(300.0, 40.0);
-    app.pointer_move(303.0, 20.0);
-    app.pointer_move(305.0, 10.0);
-    app.pointer_up(305.0, 10.0);
+    app.pointer_down(300.0, 224.0);
+    app.pointer_move(303.0, 204.0);
+    app.pointer_move(305.0, 194.0);
     assert_eq!(value.get(), 0.5, "the value did not change");
     assert!(thumb(&mut app).y < before, "the page scrolled");
+    app.pointer_up(305.0, 194.0);
+    assert_eq!(value.get(), 0.5);
 }
 
 #[test]
