@@ -29,6 +29,7 @@ mod scroll;
 mod seq;
 mod sheet;
 mod stack;
+mod tabs;
 mod task;
 mod text_field;
 
@@ -73,6 +74,7 @@ pub use seq::ViewSeq;
 pub(crate) use sheet::SheetCtl;
 pub use sheet::{Detent, SheetFrame, SheetFrameState};
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
+pub use tabs::{tab, tab_view, Badge, Tab, TabSeq, TabView};
 pub use task::{TaskExt, WithTask, WithTaskId};
 pub(crate) use text_field::Field;
 pub use text_field::{secure_field, text_field, FieldPaint, TextField, TextFieldState};

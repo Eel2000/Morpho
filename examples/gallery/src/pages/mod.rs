@@ -17,6 +17,7 @@ mod services;
 mod sqlite;
 mod stacks;
 mod strip;
+mod tabs;
 mod tasks;
 mod text;
 
@@ -36,5 +37,6 @@ pub use services::services;
 pub use sqlite::sqlite;
 pub use stacks::stacks;
 pub use strip::strip;
+pub use tabs::tabs;
 pub use tasks::tasks;
 pub use text::text;

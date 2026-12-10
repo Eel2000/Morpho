@@ -10,6 +10,7 @@ pub enum Page {
     Stacks,
     Chips,
     Controls,
+    Tabs,
     Image,
     Async,
     Strip,
@@ -26,13 +27,14 @@ pub enum Page {
 
 impl Page {
     /// The sections, in the order the home screen lists them.
-    pub const SECTIONS: [Page; 17] = [
+    pub const SECTIONS: [Page; 18] = [
         Page::Text,
         Page::Buttons,
         Page::Fields,
         Page::Stacks,
         Page::Chips,
         Page::Controls,
+        Page::Tabs,
         Page::Image,
         Page::Async,
         Page::Strip,
@@ -55,6 +57,7 @@ impl Page {
             Page::Stacks => "Stacks",
             Page::Chips => "Chips in a flow",
             Page::Controls => "Toggles, sliders and progress",
+            Page::Tabs => "Tabs",
             Page::Image => "Image",
             Page::Async => "Async",
             Page::Strip => "A lazy strip",
@@ -79,6 +82,7 @@ impl Page {
             Page::Stacks => "Weights share a row; a zstack layers views and aligns them",
             Page::Chips => "flow wraps its children onto new lines; tap a chip to pick it",
             Page::Controls => "Switches, checkboxes, a radio group, a slider, a spinner and a progress bar",
+            Page::Tabs => "A tab_view: each tab keeps its screen, its scroll and its state",
             Page::Image => "A PNG bundled with the app, fitted and centred",
             Page::Async => "A .task that ticks, and a thread that reports progress",
             Page::Strip => "1,000 tiles side by side; only those near the screen are built",
