@@ -152,3 +152,7 @@ pub(crate) fn url_image(url: String) -> AnyView {
     })
     .any()
 }
+
+#[cfg(test)]
+#[path = "../app/url_image_tests.rs"]
+mod tests;
