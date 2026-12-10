@@ -14,6 +14,7 @@ pub enum Page {
     Image,
     Async,
     Strip,
+    Grid,
     Lists,
     Presented,
     Moving,
@@ -27,7 +28,7 @@ pub enum Page {
 
 impl Page {
     /// The sections, in the order the home screen lists them.
-    pub const SECTIONS: [Page; 18] = [
+    pub const SECTIONS: [Page; 19] = [
         Page::Text,
         Page::Buttons,
         Page::Fields,
@@ -38,6 +39,7 @@ impl Page {
         Page::Image,
         Page::Async,
         Page::Strip,
+        Page::Grid,
         Page::Lists,
         Page::Presented,
         Page::Moving,
@@ -61,6 +63,7 @@ impl Page {
             Page::Image => "Image",
             Page::Async => "Async",
             Page::Strip => "A lazy strip",
+            Page::Grid => "A lazy grid",
             Page::Lists => "Lists",
             Page::Presented => "Sheets and dialogs",
             Page::Moving => "Sheets that move",
@@ -86,6 +89,7 @@ impl Page {
             Page::Image => "A PNG bundled with the app, fitted and centred",
             Page::Async => "A .task that ticks, and a thread that reports progress",
             Page::Strip => "1,000 tiles side by side; only those near the screen are built",
+            Page::Grid => "2,000 tiles in as many columns as fit; only the rows near the screen are built",
             Page::Lists => "Swipe a row for its actions, pull down to refresh",
             Page::Presented => "A sheet, an alert and a confirmation dialog over the screen",
             Page::Moving => "Detents, drag to close, a sheet per item and a full-screen cover",

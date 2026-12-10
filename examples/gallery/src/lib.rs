@@ -49,6 +49,7 @@ pub fn gallery_app() -> impl View {
         Page::Image => pages::image().any(),
         Page::Async => pages::tasks().any(),
         Page::Strip => pages::strip().any(),
+        Page::Grid => pages::grid().any(),
         Page::Lists => pages::lists().any(),
         Page::Presented => pages::presented().any(),
         Page::Moving => pages::moving().any(),
