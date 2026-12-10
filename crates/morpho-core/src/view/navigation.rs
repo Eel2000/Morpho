@@ -33,7 +33,7 @@ use std::rc::{Rc, Weak};
 use super::component::{queue, Pending};
 use super::ctx::{self, Ctx};
 use super::{
-    component, hstack, icon, spacer, text, vstack, zstack, AnyView, AnyViewState, Button, Cx,
+    component, glyph_icon, hstack, spacer, text, vstack, zstack, AnyView, AnyViewState, Button, Cx,
     Glyph, Role, TapHandler, Text, View, ViewExt,
 };
 use crate::env::{look, safe_area, Look};
@@ -338,7 +338,7 @@ fn material_bar(bar: BarInfo, back: Option<Rc<dyn Fn()>>, top: f32) -> AnyView {
     let has_back = back.is_some();
     let back = back.map(|b| {
         // Material's `arrow_back`: a 24 dp icon in a 48 dp touch target.
-        icon(Glyph::ARROW_BACK.color(material::on_surface()), 24.0)
+        glyph_icon(Glyph::ARROW_BACK.color(material::on_surface()), 24.0)
             .padding(12.0)
             .corner_radius(24.0)
             .clickable(move || b())
@@ -394,7 +394,7 @@ fn cupertino_bar(
         };
         // UIKit's back button: the chevron, then the previous title.
         hstack((
-            icon(Glyph::CHEVRON_BACK.color(cupertino::blue()), 12.0),
+            glyph_icon(Glyph::CHEVRON_BACK.color(cupertino::blue()), 12.0),
             text(label).font_size(17.0).color(cupertino::blue()),
         ))
         .spacing(6.0)

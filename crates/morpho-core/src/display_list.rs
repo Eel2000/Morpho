@@ -43,6 +43,15 @@ pub enum DrawCmd {
         color: Color,
         round: bool,
     },
+    /// SVG path data (an icon's outline), filled: its point (px, py) is
+    /// drawn at (x + px × scale, y + py × scale).
+    FillPath {
+        svg: std::rc::Rc<str>,
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: Color,
+    },
     /// A filled circle centred on (`x`, `y`): the press ripple.
     FillCircle {
         x: f32,
@@ -126,7 +135,7 @@ impl DisplayList {
                 // A ripple is round and moving: nothing to line up.
                 DrawCmd::Clear(_) | DrawCmd::FillCircle { .. } | DrawCmd::PopClip => {}
                 // Antialiased lines: snapping would bend the strokes.
-                DrawCmd::StrokePath { .. } => {}
+                DrawCmd::StrokePath { .. } | DrawCmd::FillPath { .. } => {}
                 // A moving group: its contents are snapped already.
                 DrawCmd::PushLayer { .. } | DrawCmd::PopLayer => {}
             }

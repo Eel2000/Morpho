@@ -273,6 +273,13 @@ pub enum Content {
     Field(crate::view::FieldPaint),
     /// A line icon, as large as fits in the content box, centred.
     Icon(crate::view::Glyph),
+    /// A filled SVG path in its view box (x, y, width, height), as large as
+    /// fits in the content box, centred.
+    Svg {
+        svg: std::rc::Rc<str>,
+        view: [f32; 4],
+        color: crate::Color,
+    },
     /// A refresh indicator, drawn in the content box.
     Spinner(crate::view::Spinner),
 }

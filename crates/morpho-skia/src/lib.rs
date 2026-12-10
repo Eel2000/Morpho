@@ -470,6 +470,25 @@ impl Renderer {
                     paint.set_color(sk_color(*color));
                     canvas.draw_round_rect(sk_rect(*rect), *radius, *radius, &paint);
                 }
+                DrawCmd::FillPath {
+                    svg,
+                    x,
+                    y,
+                    scale,
+                    color,
+                } => {
+                    if let Some(path) = skia_safe::Path::from_svg(svg.as_ref()) {
+                        let mut fill = Paint::default();
+                        fill.set_anti_alias(true);
+                        fill.set_style(PaintStyle::Fill);
+                        fill.set_color(sk_color(*color));
+                        canvas.save();
+                        canvas.translate((*x, *y));
+                        canvas.scale((*scale, *scale));
+                        canvas.draw_path(&path, &fill);
+                        canvas.restore();
+                    }
+                }
                 DrawCmd::StrokeRoundRect {
                     rect,
                     radius,

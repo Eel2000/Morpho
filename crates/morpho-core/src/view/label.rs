@@ -2,7 +2,7 @@
 //! buttons (docs/controls.md §2).
 
 use super::any::{AnyView, AnyViewState};
-use super::{component, hstack, icon, text, Cx, Glyph, View, ViewExt};
+use super::{component, hstack, text, tinted, Cx, Icon, View, ViewExt};
 use crate::env::{look, Look};
 use crate::layout::Align;
 use crate::tree::NodeId;
@@ -12,7 +12,7 @@ use crate::Color;
 #[derive(Clone, PartialEq)]
 pub struct Label {
     pub(crate) title: String,
-    pub(crate) icon: Glyph,
+    pub(crate) icon: Icon,
     color: Option<Color>,
 }
 
@@ -23,10 +23,10 @@ pub struct Label {
 /// label("Settings", Glyph::SETTINGS)
 /// label("Delete", Glyph::TRASH).color(Color::rgb(0xB3, 0x26, 0x1E))
 /// ```
-pub fn label(title: impl Into<String>, icon: Glyph) -> Label {
+pub fn label(title: impl Into<String>, icon: impl Into<Icon>) -> Label {
     Label {
         title: title.into(),
-        icon,
+        icon: icon.into(),
         color: None,
     }
 }
@@ -48,7 +48,7 @@ impl Label {
             };
             let color = this.color.unwrap_or(default);
             hstack((
-                icon(this.icon.clone().color(color), icon_size),
+                tinted(&this.icon, color, icon_size),
                 text(this.title.clone()).font_size(text_size).color(color),
             ))
             .spacing(8.0)

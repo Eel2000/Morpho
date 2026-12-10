@@ -21,8 +21,8 @@ use std::rc::Rc;
 use super::any::{AnyView, AnyViewState};
 use super::label::Label;
 use super::{
-    component, hstack, icon, text, vstack, zstack, Button, Cx, Glyph, Present, Role, Text, View,
-    ViewExt,
+    component, glyph_icon, hstack, text, tinted, vstack, zstack, Button, Cx, Glyph, Icon, Present,
+    Role, Text, View, ViewExt,
 };
 use crate::env::{look, Look};
 use crate::layer::{Appearance, Curve, LayerStyle, Timing};
@@ -77,14 +77,20 @@ pub(crate) mod cupertino {
 /// What opens a [`menu`]: an icon, a word, or a [`Label`].
 #[derive(Clone, PartialEq)]
 pub enum MenuTrigger {
-    Icon(Glyph),
+    Icon(Icon),
     Text(String),
     Label(Label),
 }
 
 impl From<Glyph> for MenuTrigger {
     fn from(glyph: Glyph) -> Self {
-        MenuTrigger::Icon(glyph)
+        MenuTrigger::Icon(glyph.into())
+    }
+}
+
+impl From<Icon> for MenuTrigger {
+    fn from(icon: Icon) -> Self {
+        MenuTrigger::Icon(icon)
     }
 }
 
@@ -240,13 +246,11 @@ fn trigger_view(trigger: &MenuTrigger, look: Look) -> AnyView {
         Look::Cupertino => cupertino::blue(),
     };
     match (trigger, look) {
-        (MenuTrigger::Icon(glyph), Look::Material) => icon(glyph.clone().color(tint), 24.0)
+        (MenuTrigger::Icon(icon), Look::Material) => tinted(icon, tint, 24.0)
             .padding(12.0)
             .corner_radius(24.0)
             .any(),
-        (MenuTrigger::Icon(glyph), Look::Cupertino) => {
-            icon(glyph.clone().color(tint), 22.0).padding(11.0).any()
-        }
+        (MenuTrigger::Icon(icon), Look::Cupertino) => tinted(icon, tint, 22.0).padding(11.0).any(),
         (MenuTrigger::Text(title), Look::Material) => text(title.clone())
             .font_size(14.0)
             .color(material::primary())
@@ -418,7 +422,7 @@ fn material_row(row: &PopupRow) -> impl View {
         _ => material::on_surface(),
     };
     let check = row.checked.map(|on| {
-        zstack(on.then(|| icon(Glyph::CHECK.color(material::on_surface()), 24.0))).width(24.0)
+        zstack(on.then(|| glyph_icon(Glyph::CHECK.color(material::on_surface()), 24.0))).width(24.0)
     });
     // A missing check still takes a gap in a stack: no check, no gap.
     let gap = if check.is_some() { 12.0 } else { 0.0 };
@@ -436,7 +440,7 @@ fn cupertino_row(row: &PopupRow) -> impl View {
         _ => cupertino::label(),
     };
     let check = row.checked.map(|on| {
-        zstack(on.then(|| icon(Glyph::CHECK.color(cupertino::label()), 18.0))).width(18.0)
+        zstack(on.then(|| glyph_icon(Glyph::CHECK.color(cupertino::label()), 18.0))).width(18.0)
     });
     let gap = if check.is_some() { 8.0 } else { 0.0 };
     hstack((check, text(row.title.clone()).font_size(17.0).color(color)))

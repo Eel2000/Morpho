@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
 use super::menu::{anchored, PopupRow};
-use super::{component, hstack, icon, text, zstack, Cx, Glyph, Role, Text, View, ViewExt};
+use super::{component, glyph_icon, hstack, text, zstack, Cx, Glyph, Role, Text, View, ViewExt};
 use crate::env::{look, Look};
 use crate::layout::{Align, Alignment, Insets};
 use crate::runtime::{state, State};
@@ -178,7 +178,7 @@ fn menu_button(title: String, look: Look) -> AnyView {
                 .font_size(16.0)
                 .color(material::on_surface())
                 .weight(1.0),
-            icon(
+            glyph_icon(
                 Glyph::CHEVRON_DOWN.color(material::on_surface_variant()),
                 24.0,
             ),
@@ -193,7 +193,7 @@ fn menu_button(title: String, look: Look) -> AnyView {
         .any(),
         Look::Cupertino => hstack((
             text(title).font_size(17.0).color(cupertino::blue()),
-            icon(Glyph::CHEVRON_UP_DOWN.color(cupertino::blue()), 14.0),
+            glyph_icon(Glyph::CHEVRON_UP_DOWN.color(cupertino::blue()), 14.0),
         ))
         .spacing(4.0)
         .alignment(Align::Center)
@@ -262,7 +262,7 @@ fn material_segment(title: &str, on: bool, i: usize, count: usize) -> AnyView {
     } else {
         (None, material::on_surface())
     };
-    let check = on.then(|| icon(Glyph::CHECK.color(color), 18.0));
+    let check = on.then(|| glyph_icon(Glyph::CHECK.color(color), 18.0));
     let content = hstack((check, text(title.to_string()).font_size(14.0).color(color)))
         .spacing(8.0)
         .alignment(Align::Center);
