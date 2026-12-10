@@ -6,6 +6,20 @@ use crate::components::{heading, primary_button, screen};
 use crate::routes::Page;
 use crate::theme::{DANGER, MUTED};
 
+/// An order to pick with the pickers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sort {
+    Newest,
+    Oldest,
+    Popular,
+}
+
+const SORTS: [(&str, Sort); 3] = [
+    ("Newest", Sort::Newest),
+    ("Oldest", Sort::Oldest),
+    ("Popular", Sort::Popular),
+];
+
 /// A size to pick in the radio group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Cup {
@@ -14,8 +28,8 @@ enum Cup {
     Large,
 }
 
-/// Toggles in both styles, a radio group, a slider, labels, menus, a
-/// spinner and a progress bar that fills over a few seconds.
+/// Toggles in both styles, a radio group, a slider, labels, menus,
+/// pickers, a spinner and a progress bar that fills over a few seconds.
 #[component]
 pub fn controls() -> impl View {
     let wifi = state(true);
@@ -24,6 +38,7 @@ pub fn controls() -> impl View {
     let cup = state(Cup::Medium);
     let level = state(40.0f32);
     let last = state(String::from("Nothing picked yet"));
+    let sort = state(Sort::Newest);
     let done = state(0.0f32);
     let running = state(false);
 
@@ -123,6 +138,15 @@ pub fn controls() -> impl View {
                 text(last.get()).font_size(13.0).color(MUTED),
             ))
             .spacing(8.0),
+            vstack((
+                heading("Pickers"),
+                picker(sort, SORTS),
+                picker(sort, SORTS).picker_style(PickerStyle::Segmented),
+                text(format!("Sorted by {:?}", sort.get()))
+                    .font_size(13.0)
+                    .color(MUTED),
+            ))
+            .spacing(12.0),
             vstack((
                 heading("Progress"),
                 hstack((

@@ -18,6 +18,7 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Picker, M3d part 6 ([app-basics.md](app-basics.md) §11):** `picker(selection, options)` in the menu style (Material's outlined dropdown field, the iOS pop-up button; a menu with a check on the current value) and `.picker_style(PickerStyle::Segmented)` (Material 3's segmented button, the iOS segmented control). On the gallery's controls page. Four tests. Not yet checked on a phone.
 - **Menu, M3d part 5 ([app-basics.md](app-basics.md) §11):** `menu(Glyph::MORE | "Sort" | label(..), [button(..), ..])`: Material 3's menu and the iOS pull-down menu on a layer placed under its button (above it, or kept inside the window, when there is no room), closed by an item, a tap outside or back. On the gallery's controls page. Five tests. Not yet checked on a phone.
 - **Label, M3d part 4 ([app-basics.md](app-basics.md) §11):** `label(title, glyph).color(..)`, and eight more line glyphs (plus, pencil, bin, gear, the two "more" dots, two chevrons). On the gallery's controls page. Two tests. `button(label(..))` waits for the button styles.
 - **Tabs, M3d part 3 ([app-basics.md](app-basics.md) §11):** `tab_view` with `tab(label, glyph, screen)`, `.selection(..)` and `.badge(..)`: Material 3's navigation bar and the iOS tab bar; each tab keeps its screen, navigation stack, scroll position and state while another is shown, and back only pops the shown tab's stack. A "Tabs" page in the gallery. Five tests. Not yet checked on a phone.

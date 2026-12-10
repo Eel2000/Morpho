@@ -401,6 +401,12 @@ These are leaf views on top of the pieces above. Their look per platform is in c
 - **Looks:** Material 3's menu (rows 48 dp, 16 dp text, 4 dp corners, 112 to 280 dp wide in steps of 56) and the iOS pull-down menu (250 pt, rows 44 pt, 13 pt corners, hairlines between rows). Material's width is estimated from the longest title: rows fill the list's width, so the list cannot take its width from them.
 - Not yet: icons in items (they come with `button(label(..))`), submenus, sections, a shadow (the list has a thin edge instead), long-press context menus (post-V1).
 
+**Built (M3d part 6):** `picker(selection, options).picker_style(..)`, in `view/picker.rs`; options are titles and values, like `radio_group`.
+- `PickerStyle::Menu` (the default) is a button showing the current title that opens the menu's popup (part 5) with every option and a check on the current one; picking one sets `selection` and closes it. Material: an outlined 56 dp field with a down arrow (the exposed dropdown menu, without a floating label yet). iOS: the title in blue with up and down chevrons (the pop-up button).
+- `PickerStyle::Segmented`: the options side by side in equal widths. Material 3's segmented button (40 dp, outlined, the chosen segment filled with a check); the iOS segmented control (a 32 pt grey track, the chosen segment a white pill, dividers between the others).
+- A value that is no option shows as the first title in a menu picker and marks no segment.
+- Not yet: the Material field's floating label, the menu matching the field's width, the iOS pill sliding between segments.
+
 ## 12. Decisions
 
 Accepted on 2026-12-09, as proposed:
