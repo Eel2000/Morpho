@@ -18,6 +18,8 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Controls, M3d part 1 ([app-basics.md](app-basics.md) §11):** `toggle` (switch and checkbox), `radio_group`, `progress()` (a turning spinner) and `progress_value(..)` (a bar), in the Material and Cupertino looks, and a "Toggles and progress" page in the gallery. Seven tests. Not yet checked on a phone.
+
 - **Back needed a third press to leave the gallery (fixed):** two copies of `MorphoActivity` were stacked in one task when the app was started by xtask (`am start -n`, no launcher intent) and then from its icon, so back showed home twice. `MorphoActivity` is now `singleTop` in both manifests (fast path and the Gradle template) and xtask starts it with the launcher's intent. On the Galaxy Note20: one activity after an xtask start, a launcher start and a bare `am start`; a page, back, back leaves the app. Two xtask tests keep both manifests on `singleTop` and the start on the launcher's intent.
 
 - **Lists, M3c part 1 ([app-basics.md](app-basics.md) §6):**
@@ -25,7 +27,6 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
   - Two changes to the design's sketch: actions are an iterator of buttons (like `alert`), and `refreshable` takes a function returning a future, as each pull needs a new one.
   - **Gallery:** a "Lists" page: 40 messages to swipe, flag and delete, refreshed by a pull.
   - **Tested:** 13 tests (lazy rows, opening and closing, a short drag, vertical drags still scroll, a touch elsewhere closes without tapping, one row open at a time, full swipe with and without a destructive first action, refresh until the future completes, a short pull, Cupertino rows moving down, a pull on rows that fit, separators). On the Galaxy Note20: rows open with Flag and Delete, Delete and a full swipe remove a row, taps flag rows, the indicator shows while pulled and a refresh adds a message, flings still scroll. Not run: iOS (CI builds it), the Cupertino look on a phone.
-- **Controls, M3d part 1 ([app-basics.md](app-basics.md) §11):** `toggle` (switch and checkbox), `radio_group`, `progress()` (a turning spinner) and `progress_value(..)` (a bar), in the Material and Cupertino looks, and a "Toggles and progress" page in the gallery. Seven tests. Not yet checked on a phone.
 - **SQLite, M3b part 4 ([app-basics.md](app-basics.md) §10):** **M3b is done.**
   - A new crate, `morpho-sqlite`: rusqlite with the bundled SQLite, one thread per database that owns the connection, `db.call(|c| ..)` awaited on the UI thread, calls in order. `Db::open` (relative to the data folder) and `Db::memory()`. Migrations numbered by position in `user_version`, each in a transaction; a failed one is rolled back and reported by every call; a database from a newer app is refused. WAL and foreign keys on. A panic in a call is raised where it is awaited. No Tokio.
   - **Gallery:** a "SQLite" page: a list in `gallery.db` (two migrations) to add to, tick, delete from and clear, with the version and the file's path.
