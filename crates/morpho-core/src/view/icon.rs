@@ -377,9 +377,11 @@ impl Source {
     }
 }
 
-/// An icon `width` wide: a line glyph or a filled path.
+/// An icon `width` wide: a line glyph or a filled path. Public only as
+/// [`IconView`]'s state; nothing outside the crate can name it.
+#[doc(hidden)]
 #[derive(Clone, PartialEq)]
-pub(crate) struct IconLeaf {
+pub struct IconLeaf {
     source: Source,
     width: f32,
 }
