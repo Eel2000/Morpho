@@ -1,8 +1,12 @@
 name: Publish to crates.io
 
-# Started by hand (Actions > Publish to crates.io > Run workflow), on the
-# branch or tag to publish. docs/publishing.md explains the first release.
+# A release is a tag `v<version>` on `main`: pushing it publishes the
+# workspace. Started by hand (Actions > Publish to crates.io > Run workflow),
+# it only checks the packages unless told otherwise. docs/publishing.md
+# explains the first release.
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -27,6 +31,22 @@ jobs:
       HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is the workspace's version, on main
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match the workspace's version $version."
+            exit 1
+          fi
+          # Releases come from main. The first alpha was published from
+          # pull request #71, before it reached main.
+          if [ "$GITHUB_REF_NAME" != "v0.1.0-alpha.1" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "The tag $GITHUB_REF_NAME is not on main."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
       - name: Linux system libraries
         run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev
@@ -34,9 +54,9 @@ jobs:
       # create a crate through trusted publishing); later ones use OIDC.
       - name: Token from trusted publishing
         id: auth
-        if: ${{ !inputs.dry_run && env.HAS_TOKEN != 'true' }}
+        if: ${{ inputs.dry_run != true && env.HAS_TOKEN != 'true' }}
         uses: rust-lang/crates-io-auth-action@v1
       - name: Publish
-        run: cargo publish --workspace ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: cargo publish --workspace ${{ inputs.dry_run == true && '--dry-run' || '' }}
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}
