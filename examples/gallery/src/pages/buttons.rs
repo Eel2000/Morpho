@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{primary_button, screen, tonal_button};
 use crate::routes::Page;
-use crate::theme::{card, danger, danger_light, ink, muted};
+use crate::theme::{card, danger, danger_light, ink, muted, on_ink};
 
 /// Button styles and a `.clickable` row; every tap counts.
 #[component]
@@ -46,6 +46,7 @@ pub fn buttons() -> impl View {
             .spacing(8.0),
             button("A pill across the width", tap)
                 .background(ink())
+                .color(on_ink())
                 .corner_radius(24.0)
                 .fill_max_width(),
             hstack((

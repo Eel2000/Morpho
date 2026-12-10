@@ -204,3 +204,17 @@ fn a_pressed_filled_button_shrinks_on_ios_and_springs_back() {
     assert!(!app.needs_frame());
     set_look(Look::Material);
 }
+
+#[test]
+fn a_label_colour_wins_over_the_style() {
+    for look in [Look::Material, Look::Cupertino] {
+        set_look(look);
+        let ink = Color::rgb(0xE6, 0xE1, 0xE5);
+        let on_ink = Color::rgb(0x14, 0x12, 0x18);
+        let mut app = app(button("Save", || {}).background(ink).color(on_ink));
+        let list = app.frame();
+        assert_eq!(fill(&list), Some(ink), "{look:?}");
+        assert_eq!(label(&list).1, on_ink, "{look:?}");
+    }
+    set_look(Look::Material);
+}

@@ -26,6 +26,12 @@ pub fn ink() -> Color {
     light_dark(Color::rgb(0x1C, 0x1B, 0x1F), Color::rgb(0xE6, 0xE1, 0xE5))
 }
 
+/// Text on an `ink()` fill. Not 0x1C1B1F, which is `Color::TEXT`: text
+/// in that colour follows the theme and would turn white in dark mode.
+pub fn on_ink() -> Color {
+    light_dark(Color::WHITE, Color::rgb(0x14, 0x12, 0x18))
+}
+
 pub fn danger() -> Color {
     light_dark(Color::rgb(0xC6, 0x28, 0x28), Color::rgb(0xFF, 0x6B, 0x6B))
 }
