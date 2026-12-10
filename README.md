@@ -180,9 +180,9 @@ The stack up to #87 has been **checked on the iPhone 16 Pro simulator (iOS 18.2)
 |---|---|---|---|
 | Theme | Material 3 colour roles, dark mode, Android dynamic colour, iOS system colours, `light_dark` | #76, #77 | ✅ Light and dark, switched live |
 | Fonts | Bundled fonts, weights and italics, text styles per platform, Dynamic Type and the font scale | #78 | ✅ Text page, both modes |
-| Icons | 50 Material Symbols, `icon(Icon::..)` | #79 | ✅ In the gallery |
+| Icons | 50 Material Symbols, `icon(Icon::..)` | #79 | In the build checked, not checked on its own |
 | Animations | `animate(..)` with tweens and springs, transitions, `.opacity` / `.scale` / `.rotation` | #80, #81 | ✅ Grow and Hide |
-| Scroll effects | `.parallax(..)`, `.scroll_effect(..)`, the scroll offset as state, Material 3 Expressive springs | #83 | In the stack checked |
+| Scroll effects | `.parallax(..)`, `.scroll_effect(..)`, the scroll offset as state, Material 3 Expressive springs | #83 | In the build checked, not checked on its own |
 | Press feedback | Ripple on the whole view or only an icon, highlight, dim, spring scale, Expressive pressed shape | #84 | ✅ Filled buttons shrink and spring back |
 | Buttons | Filled, tonal, elevated, outlined, text and plain styles; sizes; disabled; elevation and shadows | #82, #85 | ✅ Every style, disabled ignores taps |
 | Controls that move | Switch thumbs and checkboxes on springs, the iOS segment pill that slides | #87 | ✅ Round checkbox fixed in #91 |
