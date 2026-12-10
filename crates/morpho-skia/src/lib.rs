@@ -1,7 +1,7 @@
 //! Skia backend: measures text for layout and replays a core `DisplayList`
 //! onto a Skia surface.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -285,13 +285,32 @@ impl TextSystem for SkiaText {
     }
 }
 
+/// Decoded image memory kept for images that are not drawn any more, in
+/// bytes (4 per pixel). Images drawn in the current frame always stay.
+const IMAGE_CACHE_BYTES: usize = 64 * 1024 * 1024;
+
+/// A decoded image and when it was last drawn.
+struct CachedImage {
+    /// Kept so its key stays unique while cached.
+    _data: ImageData,
+    image: Option<SkImage>,
+    /// Decoded size, 4 bytes per pixel.
+    bytes: usize,
+    /// The [`Renderer::frame`] it was last drawn in.
+    used: u64,
+}
+
 /// Draws display lists. Share its [`SkiaText`] with the app so layout and
 /// drawing measure text the same way.
 pub struct Renderer {
     text: Rc<SkiaText>,
-    /// Decoded images by [`ImageData::key`]. The `ImageData` is kept so its
-    /// key stays unique while cached.
-    images: RefCell<HashMap<usize, (ImageData, Option<SkImage>)>>,
+    /// Decoded images by [`ImageData::key`], least recently drawn dropped
+    /// first once they take more than `image_budget` bytes.
+    images: RefCell<HashMap<usize, CachedImage>>,
+    image_bytes: Cell<usize>,
+    image_budget: usize,
+    /// Counts `replay` calls.
+    frame: Cell<u64>,
 }
 
 impl Default for Renderer {
@@ -305,6 +324,9 @@ impl Renderer {
         Self {
             text: Rc::new(SkiaText::new()),
             images: RefCell::new(HashMap::new()),
+            image_bytes: Cell::new(0),
+            image_budget: IMAGE_CACHE_BYTES,
+            frame: Cell::new(0),
         }
     }
 
@@ -316,16 +338,54 @@ impl Renderer {
     /// The decoded image, decoding it the first time. `None` if Skia cannot
     /// decode the bytes (nothing is drawn then).
     fn decoded(&self, image: &ImageData) -> Option<SkImage> {
+        let frame = self.frame.get();
         let mut images = self.images.borrow_mut();
-        let entry = images.entry(image.key()).or_insert_with(|| {
-            let decoded = SkImage::from_encoded(Data::new_copy(image.bytes()));
-            (image.clone(), decoded)
-        });
-        entry.1.clone()
+        if let Some(entry) = images.get_mut(&image.key()) {
+            entry.used = frame;
+            return entry.image.clone();
+        }
+        let bytes = image.width() as usize * image.height() as usize * 4;
+        let decoded = SkImage::from_encoded(Data::new_copy(image.bytes()));
+        images.insert(
+            image.key(),
+            CachedImage {
+                _data: image.clone(),
+                image: decoded.clone(),
+                bytes,
+                used: frame,
+            },
+        );
+        self.image_bytes.set(self.image_bytes.get() + bytes);
+        decoded
+    }
+
+    /// Drops the images drawn longest ago until the cache fits its budget.
+    /// Images drawn in this frame stay.
+    fn trim_images(&self) {
+        if self.image_bytes.get() <= self.image_budget {
+            return;
+        }
+        let frame = self.frame.get();
+        let mut images = self.images.borrow_mut();
+        let mut old: Vec<(u64, usize)> = images
+            .iter()
+            .filter(|(_, e)| e.used < frame)
+            .map(|(&k, e)| (e.used, k))
+            .collect();
+        old.sort_unstable();
+        for (_, key) in old {
+            if self.image_bytes.get() <= self.image_budget {
+                break;
+            }
+            if let Some(entry) = images.remove(&key) {
+                self.image_bytes.set(self.image_bytes.get() - entry.bytes);
+            }
+        }
     }
 
     /// Draw a display list (logical pixels) onto any Skia canvas.
     pub fn replay(&self, list: &DisplayList, canvas: &Canvas) {
+        self.frame.set(self.frame.get() + 1);
         let mut paint = Paint::default();
         paint.set_anti_alias(true);
         for cmd in list.commands() {
@@ -450,6 +510,7 @@ impl Renderer {
                 } => magnify(canvas, *source, *dest, *radius),
             }
         }
+        self.trim_images();
     }
 
     /// Renders into `pixels`, a `width` x `height` buffer of device pixels
@@ -514,6 +575,35 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn images_not_drawn_any_more_leave_the_cache_past_its_budget() {
+        const PNG: &[u8] = include_bytes!("test-red-16.png"); // 16 x 16: 1 KiB decoded
+        let mut renderer = Renderer::new();
+        renderer.image_budget = 2048; // two images
+        let images: Vec<_> = (0..4).map(|_| ImageData::png(PNG).unwrap()).collect();
+        let draw = |which: &[usize]| {
+            let mut list = DisplayList::new();
+            for &i in which {
+                list.push(DrawCmd::Image {
+                    image: images[i].clone(),
+                    rect: Rect::new(0.0, 0.0, 16.0, 16.0),
+                });
+            }
+            renderer.render_bgra(&list, 16, 16, 1.0).expect("render");
+        };
+        // Drawn in one frame, all three stay, over the budget.
+        draw(&[0, 1, 2]);
+        assert_eq!(renderer.images.borrow().len(), 3);
+        // Next frame: 0 and 3. The two drawn longest ago go first.
+        draw(&[0, 3]);
+        let mut kept: Vec<usize> = renderer.images.borrow().keys().copied().collect();
+        kept.sort_unstable();
+        let mut wanted = vec![images[0].key(), images[3].key()];
+        wanted.sort_unstable();
+        assert_eq!(kept, wanted);
+        assert_eq!(renderer.image_bytes.get(), 2048);
+    }
 
     fn pixel(buf: &[u8], w: i32, x: i32, y: i32) -> [u8; 4] {
         let i = ((y * w + x) * 4) as usize;
