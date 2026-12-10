@@ -1525,7 +1525,7 @@ fn a_press_ripples_from_the_finger_and_grows_to_cover_the_view() {
     assert!((r - end).abs() < 0.01, "covering the corners: {r}");
     assert_eq!(
         (color.a, color.r),
-        (26, Color::TEXT.r),
+        (26, crate::theme::colors().on_surface.r),
         "10% of the text colour"
     );
     assert!(app.needs_frame(), "held, the ripple stays");

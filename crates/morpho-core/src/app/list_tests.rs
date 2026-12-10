@@ -388,11 +388,15 @@ fn hairlines(frame: &DisplayList) -> usize {
 
 #[test]
 fn cupertino_lists_have_separators_between_rows_and_material_ones_none() {
+    // One app at a time: apps on one thread share its runtime, and a look
+    // change reaches every component that reads the colours.
     let three = Setup { rows: 3, ..SETUP };
     let mut f = Fixture::new(Look::Cupertino, three, Gate::default());
     assert_eq!(hairlines(&f.app.frame()), 2);
+    drop(f);
     let mut f = Fixture::new(Look::Material, three, Gate::default());
     assert_eq!(hairlines(&f.app.frame()), 0);
+    drop(f);
     let mut f = Fixture::new(
         Look::Material,
         Setup {
