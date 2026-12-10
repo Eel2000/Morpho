@@ -396,7 +396,8 @@ impl App {
             let (k, z) = press_spring(look, out);
             let goal = if out { 0.0 } else { 1.0 };
             let c = 2.0 * z * k.sqrt();
-            let mut dt = (now - r.stepped).clamp(0.0, 0.1) as f32;
+            // A long gap (no frames while nothing showed) is caught up, up to 1 s.
+            let mut dt = (now - r.stepped).clamp(0.0, 1.0) as f32;
             while dt > 0.0 {
                 let h = dt.min(1.0 / 240.0);
                 r.velocity += (-k * (r.amount - goal) - c * r.velocity) * h;
@@ -411,7 +412,8 @@ impl App {
                 .released
                 .is_none_or(|up| now < fade_out_start(r.start, up) + RIPPLE_FADE_OUT);
             // Only scales and shapes move on the spring.
-            let springs = r.effect.scale.is_some() || r.effect.corner.is_some();
+            let springs =
+                r.effect.scale.is_some() || r.effect.corner.is_some() || r.effect.lift.is_some();
             let springing = springs && (r.amount.abs() > 0.002 || r.velocity.abs() > 0.02);
             tree.contains(r.node) && tree.contains(r.target) && (fading || springing)
         });

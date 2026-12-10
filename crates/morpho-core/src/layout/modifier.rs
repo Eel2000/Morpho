@@ -137,6 +137,12 @@ pub enum Modifier {
     /// How a press on the node with the `Ripple` before it shows (the
     /// platform's way when absent). Does not change layout.
     Press(crate::view::PressEffect),
+    /// Material's shadows for this elevation (dp) under the box of
+    /// everything before it. Does not change layout.
+    Elevation(f32),
+    /// A shadow under the box of everything before it. Does not change
+    /// layout.
+    Shadow(crate::view::Shadow),
     /// Where the press effect of the tappable view around this one draws
     /// (a tab's icon pill rather than the whole tab). Does not change
     /// layout.

@@ -2,7 +2,7 @@
 
 use super::{Content, Kind, NodeId, Tree};
 use crate::layout::Modifier;
-use crate::view::RippleKind;
+use crate::view::{RippleKind, Shadow};
 use crate::{Color, DisplayList, DrawCmd, Rect, Size};
 
 /// Opacity of the pressed ripple (Material 3 pressed state layer).
@@ -181,6 +181,19 @@ impl Tree {
             .rposition(|m| matches!(m, Modifier::Ripple(_)));
         let press_box = ripple_at.map_or(boxes[layers], |i| boxes[i]);
 
+        // A press that lifts the view: its elevation grows on the spring.
+        let lift: f32 = presses
+            .iter()
+            .filter_map(|ink| ink.effect.lift.map(|dp| dp * ink.amount.max(0.0)))
+            .sum();
+        let elevated = node
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::Elevation(_)));
+        if lift > 0.0 && !elevated {
+            push_shadows(&Shadow::material(lift), press_box, radius, list);
+        }
+
         // Outer decorations first, so inner ones draw on top of them.
         for k in (1..=layers).rev() {
             let rect = boxes[k - 1];
@@ -195,6 +208,10 @@ impl Tree {
                 Modifier::Background(color) => {
                     list.push(DrawCmd::FillRect { rect, color });
                 }
+                Modifier::Elevation(dp) => {
+                    push_shadows(&Shadow::material(dp + lift), rect, radius, list);
+                }
+                Modifier::Shadow(shadow) => push_shadows(&[shadow], rect, radius, list),
                 Modifier::Border { width, color } => {
                     list.push(DrawCmd::StrokeRoundRect {
                         rect,
@@ -475,6 +492,20 @@ fn paint_ink(
         },
     });
     list.push(DrawCmd::PopClip);
+}
+
+/// Shadows under the rounded `rect`, skipping any that would not show.
+fn push_shadows(shadows: &[Shadow], rect: Rect, radius: f32, list: &mut DisplayList) {
+    for s in shadows.iter().filter(|s| s.color.a > 0) {
+        list.push(DrawCmd::Shadow {
+            rect,
+            radius,
+            offset: s.offset,
+            blur: s.blur,
+            spread: s.spread,
+            color: s.color,
+        });
+    }
 }
 
 /// An unbounded ripple: a disc from the centre of `bounds`, growing to

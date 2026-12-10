@@ -16,6 +16,17 @@ pub enum DrawCmd {
         radius: f32,
         color: Color,
     },
+    /// A soft shadow of the rounded `rect`: grown by `spread`, moved by
+    /// `offset`, blurred over `blur` (CSS `box-shadow`). Drawn before the
+    /// shape it falls from.
+    Shadow {
+        rect: Rect,
+        radius: f32,
+        offset: (f32, f32),
+        blur: f32,
+        spread: f32,
+        color: Color,
+    },
     /// An outline whose stroke lies fully inside `rect`.
     StrokeRoundRect {
         rect: Rect,
@@ -128,6 +139,7 @@ impl DisplayList {
                 DrawCmd::FillRect { rect, .. }
                 | DrawCmd::FillRoundRect { rect, .. }
                 | DrawCmd::StrokeRoundRect { rect, .. }
+                | DrawCmd::Shadow { rect, .. }
                 | DrawCmd::Image { rect, .. }
                 | DrawCmd::PushClip { rect, .. } => *rect = rect.snapped(scale),
                 // Only where the loupe sits: its content is a scaled copy.

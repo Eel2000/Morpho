@@ -24,6 +24,7 @@ pub struct PressEffect {
     pub(crate) dim: Option<f32>,
     pub(crate) highlight: Option<Color>,
     pub(crate) corner: Option<f32>,
+    pub(crate) lift: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +101,15 @@ impl PressEffect {
         }
     }
 
+    /// Raises the view by `dp` of elevation while pressed: its shadow grows
+    /// as if it came up to meet the finger, and settles back on release.
+    pub fn lift(dp: f32) -> Self {
+        PressEffect {
+            lift: Some(dp.max(0.0)),
+            ..Self::default()
+        }
+    }
+
     /// Both effects; where both set the same thing, `other` wins.
     pub fn and(self, other: PressEffect) -> Self {
         PressEffect {
@@ -109,6 +119,7 @@ impl PressEffect {
             dim: other.dim.or(self.dim),
             highlight: other.highlight.or(self.highlight),
             corner: other.corner.or(self.corner),
+            lift: other.lift.or(self.lift),
         }
     }
 

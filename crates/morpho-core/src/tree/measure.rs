@@ -207,6 +207,8 @@ impl Tree {
             | Modifier::IgnoresSafeArea
             | Modifier::Ripple(_)
             | Modifier::Press(_)
+            | Modifier::Elevation(_)
+            | Modifier::Shadow(_)
             | Modifier::PressTarget
             | Modifier::Opacity(_)
             | Modifier::Scale(_)
