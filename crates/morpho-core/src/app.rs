@@ -305,6 +305,9 @@ impl App {
             apply_pending(&mut self.cx);
             self.layout();
         }
+        // `scroll(..).scroll_offset(state)`: the state follows the offset,
+        // and an offset the app set scrolls there.
+        let offsets_moved = self.cx.tree.sync_scroll_states();
         self.place_layers();
         // Menus next to their buttons, now that both are laid out.
         self.place_popups();
@@ -340,6 +343,7 @@ impl App {
             || swipes_moving
             || refresh_moving
             || spinners_turning
+            || offsets_moved
             || crate::animation::any_moving()
             || transitions_moving
         {

@@ -112,6 +112,25 @@ Plus `animation_controller()` for gestures and sequences: a value a finger can d
 
 **Built (M4b part 2):** `animation_controller(initial)` gives a handle that handlers move: `snap_to`, `animate_to`, `animate_to_with_velocity` (a released finger's speed), `stop`, `value`, `target`, `velocity` and `is_running`. Moving it starts the component's body again. `.transition(Transition::fade().and(Transition::slide(Edge::Bottom)))` works on views inside an optional view (`cond.then(|| ..)`); a `.transition` placed before other modifiers still counts. `Transition` covers `fade`, `scale(from)`, `slide(edge)`, `offset(x, y)`, `.and(..)` and `.animation(..)` (default: a 0.25 s standard tween). A view coming in is drawn with the transition's effect (a node field the tree steps each frame); `PushLayer` gains an `offset`. A view going out does not stay in the tree. Instead, a picture of it, its drawing commands taken before teardown, is drawn on the empty node that takes its place, following its parent, until the exit ends. It takes no input, and what follows it moves up at once (SwiftUI's behaviour; Compose's shrinking is not done). The first build of a screen shows views without their transition. With reduced motion, transitions become a 0.15 s fade. The hosts now report the setting: Android's "Remove animations" (`ANIMATOR_DURATION_SCALE` at 0, read again on resume, JNI protocol 9) and iOS's Reduce Motion (read with the traits and when the scene becomes active). The gallery has an Animations screen. Still to come: `.animation(animation, value)`, the deferred `Animated<T>` reads, and transitions on `for_each` rows and `AnyView` branches.
 
+**Scroll-driven effects and Material 3 Expressive motion (added 2026-12-10, built in M4b part 3):**
+
+- `.parallax(speed)` inside a scroll moves a view at `speed` times the scroll's speed: 1 normal, 0.5 half speed (a header image behind the content), 0 fixed.
+- `.scroll_effect(|phase| VisualEffect::IDENTITY.opacity(..).scale(..).rotation(..).offset(..))`, like SwiftUI's `scrollTransition` and `visualEffect`. A `ScrollPhase` gives:
+  - the scroll offset;
+  - the view's position and length;
+  - the visible length;
+  - `progress()`: 0 while wholly visible, towards -1 or 1 as it leaves past the start or end edge;
+  - `center()`.
+- Both are read while painting, so scrolling never runs a body: rows that fade or shrink at the edges, carousels that scale the centred card, a header that fades as it scrolls away.
+- `scroll(..).scroll_offset(state)` mirrors the offset in a state after each frame that moved it. Setting the state scrolls there. This is for what needs layout (a collapsing bar).
+- Android 16 draws with **Material 3 Expressive**, whose motion is spring physics. `Animation::spatial(MotionSpeed::Fast | Default | Slow)` (position, size) and `Animation::effects(..)` (colour, opacity) use its six spring tokens.
+  - In the app's `MotionScheme`, `Expressive` (the default) has spatial springs that overshoot a little: 800/0.6, 380/0.8 and 200/0.8 (stiffness/damping).
+  - `Standard` gives 1400, 700 and 300 at 0.9.
+  - Effects are 3800, 1600 and 800 at 1 in both.
+  - On iOS both become critically damped springs of 0.3, 0.5 and 0.7 s, like SwiftUI's.
+  - The controls move to these tokens with M4c.
+- Still to come: stretching a header when the content is pulled past its start (iOS bounce), and `.parallax` relative to the view's own place (cards in a list); `.scroll_effect` covers both meanwhile.
+
 ## 6. Platform styles
 
 controls.md §1 asks for the full platform look on the controls people touch most. M4c brings the ones still drawn the Material way on iOS or not styled at all.

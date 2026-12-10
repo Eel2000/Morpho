@@ -63,6 +63,17 @@ impl Tree {
                 _ => {}
             }
         }
+        // `.scroll_effect(..)` and `.parallax(..)`: from where the view sits
+        // in its scroll, read at each paint, so scrolling never recomposes.
+        if let Some(effect) = &node.scroll_effect {
+            if let Some(phase) = self.scroll_phase(id, x, y) {
+                let e = effect(phase);
+                opacity *= e.opacity.clamp(0.0, 1.0);
+                scale *= e.scale.max(0.0);
+                rotation += e.rotation;
+                offset = (offset.0 + e.offset.0, offset.1 + e.offset.1);
+            }
+        }
         // On iOS a pressed control dims instead of rippling, and brightens
         // back as the press fades.
         if self.highlights() {
@@ -76,7 +87,14 @@ impl Tree {
         if node.hidden
             || opacity <= 0.0
             || scale <= 0.0
-            || clip.is_some_and(|c| !c.intersects(&Rect::new(x, y, size.width, size.height)))
+            || clip.is_some_and(|c| {
+                !c.intersects(&Rect::new(
+                    x + offset.0,
+                    y + offset.1,
+                    size.width,
+                    size.height,
+                ))
+            })
         {
             return;
         }

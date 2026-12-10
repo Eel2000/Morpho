@@ -5,7 +5,8 @@ use crate::routes::Page;
 use crate::theme::MUTED;
 
 /// Animations: values that follow a state with `animate`, a controller
-/// nudged with a speed, and a view that comes and goes with a transition.
+/// nudged with a speed, a view that comes and goes with a transition, and
+/// views drawn from where they sit in a scroll.
 #[component]
 pub fn motion() -> impl View {
     let big = state(false);
@@ -13,10 +14,11 @@ pub fn motion() -> impl View {
     let shown = state(true);
     let c = colors();
 
-    // A springy size and a colour that follow `big`, an angle for `turned`.
+    // A size on Material 3 Expressive's spatial spring and a colour that
+    // follow `big`, an angle for `turned`.
     let size = animate(
         if big.get() { 140.0 } else { 64.0 },
-        Animation::spring().damping(0.55),
+        Animation::spatial(MotionSpeed::Default),
     );
     let tint = animate(
         if big.get() { c.tertiary } else { c.primary },
@@ -63,6 +65,34 @@ pub fn motion() -> impl View {
                     .corner_radius(12.0)
                     .transition(Transition::fade().and(Transition::slide(Edge::Bottom)))
             }),
+            heading(".parallax and .scroll_effect"),
+            // Scrolls at half the page's speed.
+            text("I scroll at half speed")
+                .padding(12.0)
+                .background(c.tertiary_container)
+                .corner_radius(12.0)
+                .parallax(0.5),
+            // Cards shrink and fade as they move away from the middle.
+            scroll(
+                hstack(for_each(
+                    0..10,
+                    |i| *i,
+                    move |_| {
+                        block(c.primary_container)
+                            .size(120.0, 120.0)
+                            .corner_radius(16.0)
+                            .scroll_effect(|p| {
+                                let away = p.center().abs().min(1.0);
+                                VisualEffect::IDENTITY
+                                    .scale(1.0 - 0.2 * away)
+                                    .opacity(1.0 - 0.5 * away)
+                            })
+                    },
+                ))
+                .spacing(12.0),
+            )
+            .axis(Axis::Horizontal)
+            .height(130.0),
             text(if reduce_motion() {
                 "Reduce motion is on: values jump, transitions fade"
             } else {

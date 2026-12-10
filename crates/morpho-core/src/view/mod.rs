@@ -84,7 +84,7 @@ pub use picker::{picker, Picker, PickerStyle};
 pub use present::{Present, PresentState};
 pub use provide::{app, try_use_ctx, use_ctx, AppBuilder, IntoRoot, Provide};
 pub use reactive::{IntoReactive, Reactive};
-pub use scroll::{scroll, Scroll};
+pub use scroll::{scroll, Scroll, ScrollEffect, ScrollPhase, VisualEffect};
 pub use seq::ViewSeq;
 pub(crate) use sheet::SheetCtl;
 pub use sheet::{Detent, SheetFrame, SheetFrameState};
