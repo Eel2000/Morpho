@@ -4,7 +4,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{heading, primary_button, screen};
 use crate::routes::Page;
-use crate::theme::MUTED;
+use crate::theme::{DANGER, MUTED};
 
 /// A size to pick in the radio group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,8 +14,8 @@ enum Cup {
     Large,
 }
 
-/// Toggles in both styles, a radio group, a slider, a spinner and a
-/// progress bar that fills over a few seconds.
+/// Toggles in both styles, a radio group, a slider, labels, a spinner and
+/// a progress bar that fills over a few seconds.
 #[component]
 pub fn controls() -> impl View {
     let wifi = state(true);
@@ -85,6 +85,14 @@ pub fn controls() -> impl View {
                     .color(MUTED),
             ))
             .spacing(8.0),
+            vstack((
+                heading("Labels"),
+                label("Settings", Glyph::SETTINGS),
+                label("Edit", Glyph::PENCIL),
+                label("Delete", Glyph::TRASH).color(DANGER),
+                label("Add", Glyph::PLUS),
+            ))
+            .spacing(12.0),
             vstack((
                 heading("Progress"),
                 hstack((

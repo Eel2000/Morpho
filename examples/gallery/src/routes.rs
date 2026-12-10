@@ -81,7 +81,7 @@ impl Page {
             Page::Fields => "The platform keyboard, with composition, selection and the magnifier",
             Page::Stacks => "Weights share a row; a zstack layers views and aligns them",
             Page::Chips => "flow wraps its children onto new lines; tap a chip to pick it",
-            Page::Controls => "Switches, checkboxes, a radio group, a slider, a spinner and a progress bar",
+            Page::Controls => "Switches, checkboxes, a radio group, a slider, labels, a spinner and a progress bar",
             Page::Tabs => "A tab_view: each tab keeps its screen, its scroll and its state",
             Page::Image => "A PNG bundled with the app, fitted and centred",
             Page::Async => "A .task that ticks, and a thread that reports progress",
