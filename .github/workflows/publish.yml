@@ -1,7 +1,8 @@
 name: Publish to crates.io
 
-# A release is a tag `v<version>` on `main`: pushing it publishes the
-# workspace. Started by hand (Actions > Publish to crates.io > Run workflow),
+# Pushing a tag `v<version>` publishes the workspace: a pre-release
+# (`0.2.0-alpha.1`, `-beta.1`, `-rc.1`) is tagged on `staging`, a release
+# (`0.2.0`) on `main`. Started by hand (Actions > Publish to crates.io > Run workflow),
 # it only checks the packages unless told otherwise. docs/publishing.md
 # explains the first release.
 on:
@@ -35,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: The tag is the workspace's version, on main
+      - name: The tag is the workspace's version, on its branch
         if: ${{ github.event_name == 'push' }}
         run: |
           version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
@@ -43,10 +44,14 @@ jobs:
             echo "The tag $GITHUB_REF_NAME does not match the workspace's version $version."
             exit 1
           fi
-          # Releases come from main. The first alpha was published from
-          # pull request #71, before it reached main.
-          if [ "$GITHUB_REF_NAME" != "v0.1.0-alpha.1" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "The tag $GITHUB_REF_NAME is not on main."
+          # Pre-releases come from staging, releases from main. The first
+          # alpha, v0.1.0-alpha.1, was tagged on pull request #71's branch.
+          case "$version" in
+            *-*) branch=staging ;;
+            *) branch=main ;;
+          esac
+          if [ "$GITHUB_REF_NAME" != "v0.1.0-alpha.1" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
+            echo "The tag $GITHUB_REF_NAME is not on $branch: a pre-release is tagged on staging, a release on main."
             exit 1
           fi
       - uses: dtolnay/rust-toolchain@stable
