@@ -278,6 +278,8 @@ impl App {
             self.layout();
         }
         self.place_layers();
+        // Menus next to their buttons, now that both are laid out.
+        self.place_popups();
         // After layout, which gives the actions' widths.
         let swipes_moving = self.step_swipes();
         let refresh_moving = self.step_refresh();
@@ -808,6 +810,7 @@ mod layers;
 mod magnifier;
 mod menu;
 mod navigate;
+mod popup;
 mod refresh;
 mod select;
 mod sheets;
@@ -827,6 +830,8 @@ mod input_tests;
 mod layer_tests;
 #[cfg(test)]
 mod list_tests;
+#[cfg(test)]
+mod menu_tests;
 #[cfg(test)]
 mod provide_tests;
 #[cfg(test)]

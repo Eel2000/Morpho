@@ -402,6 +402,12 @@ These are leaf views on top of the pieces above. Their look per platform is in c
 **Built (M3d part 4):** `label(title, glyph)` with `.color(..)`, in `view/label.rs`: the icon before the title, 8 apart and centred on each other, in one colour (the look's text colour unless set). Material: a 24 dp icon with 16 dp text; iOS: 22 pt with 17 pt. More line glyphs for labels, menus and pickers: `PLUS`, `PENCIL`, `TRASH`, `SETTINGS`, `MORE`, `MORE_HORIZONTAL`, `CHEVRON_DOWN`, `CHEVRON_UP_DOWN`.
 - Not yet: `button(label(..), ..)`. Buttons still take a string; a label inside one comes with the button styles (`ButtonStyle`, controls.md §4), which are not built. Until then a label can be made tappable with `.clickable(..)`.
 
+**Built (M3d part 5):** `menu(trigger, items)`, in `view/menu.rs` and `app/popup.rs`. The trigger is a `Glyph` (an icon in a 48 dp / 44 pt target), a word, or a `label`; the items are buttons, in an array, a `Vec` or a tuple, and `Role::Destructive` ones are red.
+- The list is a presented layer: modal without a scrim, so a tap outside closes it and reaches nothing below, and back closes it (`wants_back` is true while it shows). Tapping an item closes the menu and runs it. It grows in from smaller and fades (Material 0.15 s; iOS 0.3 s).
+- **Placement:** the layer lays the list out at the window's top left; after layout the app moves it under its button: from the button's start (Material) or on the button's side of the window (iOS), above the button when there is no room below, always 8 from the window's edges and inside the safe area and clear of the keyboard.
+- **Looks:** Material 3's menu (rows 48 dp, 16 dp text, 4 dp corners, 112 to 280 dp wide in steps of 56) and the iOS pull-down menu (250 pt, rows 44 pt, 13 pt corners, hairlines between rows). Material's width is estimated from the longest title: rows fill the list's width, so the list cannot take its width from them.
+- Not yet: icons in items (they come with `button(label(..))`), submenus, sections, a shadow (the list has a thin edge instead), long-press context menus (post-V1).
+
 ## 12. Decisions
 
 Accepted on 2026-12-09, as proposed:

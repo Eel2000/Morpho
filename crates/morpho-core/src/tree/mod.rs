@@ -770,6 +770,11 @@ impl Tree {
         self.node_mut(id).translation = translation;
     }
 
+    /// The node's translation (see [`Tree::set_translation`]).
+    pub(crate) fn translation(&self, id: NodeId) -> (f32, f32) {
+        self.node(id).translation
+    }
+
     /// Hides a node and its subtree: not painted, no input. Layout still
     /// runs, so showing it again needs no relayout.
     pub fn set_hidden(&mut self, id: NodeId, hidden: bool) {

@@ -14,8 +14,8 @@ enum Cup {
     Large,
 }
 
-/// Toggles in both styles, a radio group, a slider, labels, a spinner and
-/// a progress bar that fills over a few seconds.
+/// Toggles in both styles, a radio group, a slider, labels, menus, a
+/// spinner and a progress bar that fills over a few seconds.
 #[component]
 pub fn controls() -> impl View {
     let wifi = state(true);
@@ -23,6 +23,7 @@ pub fn controls() -> impl View {
     let terms = state(false);
     let cup = state(Cup::Medium);
     let level = state(40.0f32);
+    let last = state(String::from("Nothing picked yet"));
     let done = state(0.0f32);
     let running = state(false);
 
@@ -93,6 +94,35 @@ pub fn controls() -> impl View {
                 label("Add", Glyph::PLUS),
             ))
             .spacing(12.0),
+            vstack((
+                heading("Menus"),
+                hstack((
+                    text("A note").weight(1.0),
+                    menu(
+                        Glyph::MORE,
+                        [
+                            button("Edit", move || last.set("Edit".into())),
+                            button("Share", move || last.set("Share".into())),
+                            button("Delete", move || last.set("Delete".into()))
+                                .role(Role::Destructive),
+                        ],
+                    ),
+                ))
+                .alignment(Align::Center),
+                hstack((
+                    text("Sort by").weight(1.0),
+                    menu(
+                        "Sort",
+                        [
+                            button("Newest", move || last.set("Newest".into())),
+                            button("Oldest", move || last.set("Oldest".into())),
+                        ],
+                    ),
+                ))
+                .alignment(Align::Center),
+                text(last.get()).font_size(13.0).color(MUTED),
+            ))
+            .spacing(8.0),
             vstack((
                 heading("Progress"),
                 hstack((
