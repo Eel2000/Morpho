@@ -374,6 +374,12 @@ These are leaf views on top of the pieces above. Their look per platform is in c
 | `image(url)` | `morpho-http`, decoding on the worker pool, a memory cache |
 | `lazy_vgrid` | `lazy_vstack`'s machinery with rows of cells |
 
+**Built (M3d part 1):** `toggle` (`ToggleStyle::Switch` and `Checkbox`), `radio_group`, `progress()` and `progress_value(..)`, in `view/controls.rs`. How it came out:
+- They are drawn from stacks and modifiers (rounded boxes, outlines, the `Glyph::CHECK` line icon), each in a component of its own that reads the state, so a change redraws the control without running the screen's body. Tapping anywhere on a toggle's row flips it; tapping a radio row picks it.
+- Sizes follow the platforms: Material 3's 52 × 32 switch (thumb 24 on, 16 off), 18 pt checkbox and 20 pt radio; the iOS 51 × 31 green switch, a Reminders-style circle for the checkbox, and a checkmark on the chosen row of a radio group, with hairlines between rows.
+- `progress()` reuses pull to refresh's spinner without its disc (`Spinner::framed`); the app turns every shown spinner each frame (`app/spinner.rs`) and stops asking for frames when none is left. `progress_value` takes an `f32`, a `State<f32>`, a `Derived<f32>` or a closure (`IntoFraction`); outside 0 to 1 it is clamped.
+- Not animated yet: a switch's thumb jumps. `slider` needs a drag and is its own pull request; `label` waits for public icons (M4).
+
 ## 12. Decisions
 
 Accepted on 2026-12-09, as proposed:

@@ -4,6 +4,7 @@
 mod background;
 mod buttons;
 mod chips;
+mod controls;
 mod fields;
 mod home;
 mod http;
@@ -22,6 +23,7 @@ mod text;
 pub use background::background;
 pub use buttons::buttons;
 pub use chips::chips;
+pub use controls::controls;
 pub use fields::fields;
 pub use home::home;
 pub use http::http;

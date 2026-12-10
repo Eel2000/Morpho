@@ -263,6 +263,7 @@ impl App {
         // After layout, which gives the actions' widths.
         let swipes_moving = self.step_swipes();
         let refresh_moving = self.step_refresh();
+        let spinners_turning = self.step_spinners();
         self.fire_long_press();
         self.step_ripples();
         self.blink_caret();
@@ -284,6 +285,7 @@ impl App {
             || sheets_moving
             || swipes_moving
             || refresh_moving
+            || spinners_turning
         {
             runtime::request_frame();
         }
@@ -778,10 +780,13 @@ mod navigate;
 mod refresh;
 mod select;
 mod sheets;
+mod spinner;
 mod stacks;
 mod swipe;
 
 pub use select::TextGestures;
+#[cfg(test)]
+mod controls_tests;
 #[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]

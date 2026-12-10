@@ -42,6 +42,16 @@ impl Glyph {
         color: Color::BLACK,
     };
 
+    /// Material Symbols' `check`, on a 24 × 24 grid: checkboxes and the
+    /// chosen row of an iOS radio group.
+    pub const CHECK: Glyph = Glyph {
+        paths: &[&[(5.0, 12.5), (9.5, 17.0), (19.0, 7.5)]],
+        view: (24.0, 24.0),
+        width: 2.5,
+        round: true,
+        color: Color::BLACK,
+    };
+
     pub const fn color(mut self, color: Color) -> Self {
         self.color = color;
         self
