@@ -20,6 +20,7 @@ mod layout;
 mod lazy;
 mod leaf;
 mod list;
+mod menu;
 mod modified;
 mod navigation;
 mod option;
@@ -60,6 +61,8 @@ pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
 pub use leaf::{button, image, spacer, text, Button, Image, Role, Spacer, Text};
 pub use list::{list, List, Refreshable, RefreshableState, Spinner};
 pub(crate) use list::{spinner_size, RefreshCtl, SwipeCtl};
+pub(crate) use menu::PopupCtl;
+pub use menu::{menu, Menu, MenuItems, MenuTrigger};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
 pub use navigation::{
@@ -120,6 +123,8 @@ pub struct Cx {
     pub(crate) spinners: Vec<std::rc::Weak<SpinnerCtl>>,
     /// Sliders the finger can move. Dead ones are dropped.
     pub(crate) sliders: Vec<std::rc::Weak<SliderCtl>>,
+    /// Open menus and pickers, placed next to their button after layout.
+    pub(crate) popups: Vec<std::rc::Weak<PopupCtl>>,
 }
 
 impl Cx {
@@ -140,6 +145,7 @@ impl Cx {
             refreshers: Vec::new(),
             spinners: Vec::new(),
             sliders: Vec::new(),
+            popups: Vec::new(),
         }
     }
 
