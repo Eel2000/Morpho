@@ -71,10 +71,10 @@ impl Shadow {
         let fade = e.min(1.0);
         let alpha = |base: f32| (base * fade).round() as u8;
         [
-            Shadow::new(Color::rgba(0, 0, 0, alpha(77)))
+            Shadow::new(Color::rgba(0, 0, 0, alpha(77.0)))
                 .offset(0.0, mix(a.1, b.1))
                 .blur(mix(a.2, b.2)),
-            Shadow::new(Color::rgba(0, 0, 0, alpha(38)))
+            Shadow::new(Color::rgba(0, 0, 0, alpha(38.0)))
                 .offset(0.0, mix(a.3, b.3))
                 .blur(mix(a.4, b.4))
                 .spread(mix(a.5, b.5)),

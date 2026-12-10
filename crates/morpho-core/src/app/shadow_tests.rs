@@ -8,7 +8,7 @@ use crate::prelude::*;
 use crate::text::FixedWidthText;
 use crate::{DisplayList, DrawCmd};
 
-fn app(root: impl View) -> (App, Rc<Cell<f64>>) {
+fn setup(root: impl View) -> (App, Rc<Cell<f64>>) {
     let mut app = App::new(root, Rc::new(FixedWidthText));
     app.resize(Size::new(400.0, 800.0));
     let now = Rc::new(Cell::new(0.0));
@@ -73,7 +73,7 @@ fn elevation_and_shadow_modifiers_draw_under_the_background() {
         .background(Color::WHITE)
         .corner_radius(12.0)
         .elevation(3.0);
-    let (mut app, _) = app(vstack(card).padding(20.0));
+    let (mut app, _) = setup(vstack(card).padding(20.0));
     let (found, under) = shadows(&app.frame());
     assert_eq!(found, vec![(1.0, 2.0, 0.0, 77), (2.0, 6.0, 2.0, 38)]);
     assert!(under, "shadows first, then the card");
@@ -83,21 +83,21 @@ fn elevation_and_shadow_modifiers_draw_under_the_background() {
             .offset(0.0, 4.0)
             .blur(12.0),
     );
-    let (mut app, _) = app(vstack(soft));
+    let (mut app, _) = setup(vstack(soft));
     assert_eq!(shadows(&app.frame()).0, vec![(4.0, 12.0, 0.0, 50)]);
 }
 
 #[test]
 fn an_elevated_button_is_raised_and_a_filled_one_rises_when_pressed() {
     set_look(Look::Material);
-    let (mut app, _) = app(vstack(
+    let (mut app, _) = setup(vstack(
         button("Save", || {}).button_style(ButtonStyle::Elevated),
     ));
     let (found, under) = shadows(&app.frame());
     assert_eq!(found.len(), 2, "level 1");
     assert!(under);
 
-    let (mut app, now) = app(vstack(button("Save", || {})));
+    let (mut app, now) = setup(vstack(button("Save", || {})));
     let list = app.frame();
     assert!(shadows(&list).0.is_empty(), "flat at rest (Material 3)");
     app.pointer_down(10.0, 10.0);
@@ -114,15 +114,15 @@ fn an_elevated_button_is_raised_and_a_filled_one_rises_when_pressed() {
 #[test]
 fn ios_filled_buttons_have_a_soft_shadow_and_overrides_win() {
     set_look(Look::Cupertino);
-    let (mut app, _) = app(vstack(button("Save", || {})));
+    let (mut app, _) = setup(vstack(button("Save", || {})));
     assert_eq!(shadows(&app.frame()).0, vec![(2.0, 8.0, 0.0, 31)]);
-    let (mut app, _) = app(vstack(button("Save", || {}).elevation(6.0)));
+    let (mut app, _) = setup(vstack(button("Save", || {}).elevation(6.0)));
     assert_eq!(
         shadows(&app.frame()).0.len(),
         2,
         "Material levels on request"
     );
-    let (mut app, _) = app(vstack(button("Save", || {}).disabled(true)));
+    let (mut app, _) = setup(vstack(button("Save", || {}).disabled(true)));
     assert!(shadows(&app.frame()).0.is_empty(), "disabled: flat");
     set_look(Look::Material);
 }
