@@ -342,7 +342,9 @@ pub fn progress() -> Progress {
 }
 
 /// What the app turns each frame: a spinner's node, and when it started.
-pub(crate) struct SpinnerCtl {
+/// Public only as [`Progress`]'s state; nothing outside the crate can name it.
+#[doc(hidden)]
+pub struct SpinnerCtl {
     pub(crate) node: NodeId,
     pub(crate) look: Look,
     pub(crate) start: Cell<Option<f64>>,

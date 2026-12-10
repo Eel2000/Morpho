@@ -59,7 +59,10 @@ fn a_toggle_flips_its_state_from_anywhere_on_its_row() {
     let mut app = app(vstack((toggle("Dark mode", dark), text("below"))));
     let frame = app.frame();
     let label = find(&frame, "Dark mode");
-    assert!(filled(&frame, M3_PRIMARY).is_empty(), "off: no filled track");
+    assert!(
+        filled(&frame, M3_PRIMARY).is_empty(),
+        "off: no filled track"
+    );
     tap(&mut app, label);
     assert!(dark.get());
     let on = app.frame();
@@ -129,7 +132,11 @@ fn a_radio_group_sets_the_chosen_value() {
         let size = State::new(Size3::M);
         let mut app = app(radio_group(
             size,
-            [("Small", Size3::S), ("Medium", Size3::M), ("Large", Size3::L)],
+            [
+                ("Small", Size3::S),
+                ("Medium", Size3::M),
+                ("Large", Size3::L),
+            ],
         ));
         let frame = app.frame();
         let (small, large) = (find(&frame, "Small"), find(&frame, "Large"));
