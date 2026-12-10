@@ -24,7 +24,9 @@ Changes that touch touch handling, text input, the hosts or anything visual shou
 
 ## Branches and pull requests
 
-- Branch from `staging` and open your pull request against `staging`. `main` only receives `staging` at release points.
+- **One branch per phase.** Each milestone has its branch, `phase/m3`, `phase/m4` and so on, made from `staging`. Branch from the phase branch and open your pull request against it.
+- A phase branch is tried as a whole, on phones, before it goes further: it is merged into `staging` only with the maintainer's approval. `main` only receives `staging` at release points.
+- Fixes and docs that belong to no phase go to the current phase's branch.
 - One feature or fix per pull request, with its tests.
 - Describe what changed, why, and how you tested it. Screenshots help for anything visual.
 - If you add or change a control, add it to the gallery ([examples/gallery](examples/gallery/src)) so it can be tried.

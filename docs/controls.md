@@ -296,11 +296,11 @@ App::new(root)
 | **M1** Core | `vstack`, `hstack`, `zstack`, `spacer`, `divider`, `text`, `image` (assets, icons), `button`, `scroll`, `canvas`, `layout` |
 | **M2** Text | `text_field`, `secure_field`, `search_field`, selectable `text` |
 | **M3** App basics | `list` (+ swipe actions, refreshable), `lazy_vgrid`, `for_each`, `navigation_stack`, `tab_view`, `sheet`, `alert`, `confirmation_dialog`, `menu`, `toggle`, `radio_group`, `picker`, `slider`, `progress`, `label`, `image` (URL). Design: [app-basics.md](app-basics.md) |
-| **M4** Polish | `date_picker`, `time_picker`; full Material and Cupertino styles for the controls listed in §1; `ButtonStyle` and other custom styles; dynamic colour |
+| **M4** Polish | `date_picker`, `time_picker`; full Material and Cupertino styles for the controls listed in §1; `ButtonStyle` and other custom styles; dynamic colour; fonts bundled with the app (`Font::custom(..)` and families); custom animations (`.animation(..)` and an API to animate any value) |
 
 ## 9. After V1
 
-Wheel picker style · stepper · long-press context menus · `form` / `section` grouped settings style · snackbar / toast · horizontal pager and carousel · `searchable` navigation-bar search · drag and drop · web view · map · video player · rich-text editor · charts library (paid add-on candidate) · animations beyond basic transitions.
+Wheel picker style · stepper · long-press context menus · `form` / `section` grouped settings style · snackbar / toast · horizontal pager and carousel · `searchable` navigation-bar search · drag and drop · web view · map · video player · rich-text editor · charts library (paid add-on candidate). (Custom animations moved to M4.)
 
 ## 10. Decisions
 

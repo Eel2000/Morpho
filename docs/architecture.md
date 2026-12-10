@@ -529,7 +529,7 @@ Android and iOS can both be developed on a Mac (iOS requires one); Windows works
 | **M2i** iOS text | `UITextInput` bridge | The same checklist passes on iOS, including Japanese input |
 | **M2.5** Seam spike (postponed) | Throwaway native `Button` and `TextField` handlers on Android | Counter and login screens run with native controls and unchanged app code |
 | **M3** App basics | `list` (lazy), `navigation_stack`, `.sheet`, `.task`, `background` (`morpho-io`), `morpho-http`, `morpho-sqlite`; design in [app-basics.md](app-basics.md) | The todo example from dsl.md runs on both platforms |
-| **M4** Polish | Material and Cupertino styles for `Button`, `TextField`, `Toggle`, navigation bars; `morpho-cli`; budgets in CI | Experimental release |
+| **M4** Polish | Material and Cupertino styles for `Button`, `TextField`, `Toggle`, navigation bars; **fonts** (font files bundled with the app, families and weights, next to the system fonts); **custom animations** (an animation API apps can use, beyond the built-in transitions); `morpho-cli`; budgets in CI | Experimental release |
 
 ## 18. Risks
 
