@@ -45,6 +45,7 @@ pub fn gallery_app() -> impl View {
         Page::Stacks => pages::stacks().any(),
         Page::Chips => pages::chips().any(),
         Page::Controls => pages::controls().any(),
+        Page::Tabs => pages::tabs().any(),
         Page::Image => pages::image().any(),
         Page::Async => pages::tasks().any(),
         Page::Strip => pages::strip().any(),

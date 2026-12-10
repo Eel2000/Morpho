@@ -392,6 +392,13 @@ These are leaf views on top of the pieces above. Their look per platform is in c
 - The finger, like a swipe row's: past the touch slop, a drag more horizontal than vertical becomes the slider's (a vertical one scrolls), and the press and ripple of what holds the slider are cancelled. Material: a tap moves the thumb to the finger and a drag keeps it under the finger. Cupertino, as `UISlider`: a tap does nothing and a drag moves the thumb by as much as the finger. Values snap to the step and stay in the range; the finger may leave the slider while it drags. `on_editing_changed` hears `true` when a drag takes the slider (or a tap lands) and `false` when it ends or the system takes the pointer.
 - Not yet: the thumb does not grow while pressed (Material) and there is no haptic tick per step.
 
+**Built (M3d part 3):** `tab_view((tab(label, glyph, screen), ..)).selection(state)`, with `.badge(..)` on a tab, in `view/tabs.rs`.
+- Every tab's screen is built once, in one `zstack`; the ones not shown are hidden (not painted, no input, their navigation stack ignored by back) and keep their state, tasks, stack and scroll positions, as `UITabBarController` and Compose's saved state do. `.selection(..)` is the shown tab's index, for switching from code; without it the tab view keeps its own.
+- The bar: Material 3's navigation bar (80 dp, the icon in a 64 × 32 pill when selected, labels under the icons) or the iOS tab bar (49 pt, a hairline above, blue for the selected tab, grey for the others). Both fill the home indicator's area below them, as the top bars fill the status bar's.
+- `.badge(..)` takes a closure, read again when the states it reads change: a count (none at 0, "99+" past 99), `true` for a dot, or text.
+- Icons: controls.md's `Icon::Home` is the coming icon API (M4); until then a tab takes a `Glyph`, now public with `HOME`, `SEARCH`, `PERSON`, `LIST` and `STAR` added to the line glyphs.
+- Not yet: tapping the selected tab does not pop its stack to the root or scroll to the top; switching is instant, without Material's fade.
+
 ## 12. Decisions
 
 Accepted on 2026-12-09, as proposed:

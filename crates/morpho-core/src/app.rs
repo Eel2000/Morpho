@@ -836,6 +836,8 @@ mod slider_tests;
 #[cfg(test)]
 mod stack_tests;
 #[cfg(test)]
+mod tab_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tick_tests;
