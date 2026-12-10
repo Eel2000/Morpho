@@ -199,7 +199,7 @@ impl Db {
                 // Ends when every `Db` is dropped; the connection closes then.
                 for job in inbox {
                     job(&mut conn);
-                    if let Ok(c) = &conn {
+                    if let Ok(c) = &mut conn {
                         refresh_watchers(c, &changed);
                     }
                 }
@@ -308,7 +308,7 @@ impl Db {
             }
         });
         self.send(Box::new(move |conn: &mut Conn| {
-            let read = run(conn.as_ref());
+            let read = run(conn.as_mut().map_err(|e| &*e));
             WATCHERS.with(|w| w.borrow_mut().push(Watcher { id, read, run }));
         }));
         id
@@ -336,7 +336,7 @@ impl fmt::Debug for Db {
 pub type Watched<T> = Option<Result<T>>;
 
 /// Runs a watched query again; returns the tables it read.
-type Rerun = Box<dyn FnMut(std::result::Result<&Connection, &Error>) -> HashSet<String> + Send>;
+type Rerun = Box<dyn FnMut(std::result::Result<&mut Connection, &Error>) -> HashSet<String> + Send>;
 
 /// A live query, on its database's thread.
 struct Watcher {
@@ -379,7 +379,7 @@ fn track_changes(c: &mut Connection, changed: &Arc<Mutex<HashSet<String>>>) {
 
 /// After a call: once nothing is left uncommitted, runs again the live
 /// queries that read a table it changed.
-fn refresh_watchers(c: &Connection, changed: &Mutex<HashSet<String>>) {
+fn refresh_watchers(c: &mut Connection, changed: &Mutex<HashSet<String>>) {
     if !c.is_autocommit() {
         return;
     }
@@ -390,7 +390,7 @@ fn refresh_watchers(c: &Connection, changed: &Mutex<HashSet<String>>) {
     WATCHERS.with(|w| {
         for watcher in w.borrow_mut().iter_mut() {
             if !watcher.read.is_disjoint(&changed) {
-                watcher.read = (watcher.run)(Ok(c));
+                watcher.read = (watcher.run)(Ok(&mut *c));
             }
         }
     });
@@ -398,7 +398,7 @@ fn refresh_watchers(c: &Connection, changed: &Mutex<HashSet<String>>) {
 
 /// Runs `query`, recording which tables it reads.
 fn run_recording_reads<T>(
-    c: &Connection,
+    c: &mut Connection,
     query: &impl Fn(&Connection) -> rusqlite::Result<T>,
 ) -> (Result<T>, HashSet<String>) {
     let read = Arc::new(Mutex::new(HashSet::new()));
@@ -412,7 +412,7 @@ fn run_recording_reads<T>(
         }
         Authorization::Allow
     }));
-    let result = panic::catch_unwind(AssertUnwindSafe(|| query(c)));
+    let result = panic::catch_unwind(AssertUnwindSafe(|| query(&*c)));
     c.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
     let result = match result {
         Ok(r) => r.map_err(Error::Sqlite),
