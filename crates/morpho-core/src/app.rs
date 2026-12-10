@@ -827,6 +827,6 @@ mod stack_tests;
 #[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod url_image_tests;
+#[cfg(test)]
+mod tests;
