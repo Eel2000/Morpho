@@ -287,7 +287,7 @@ impl Motion {
                     let run = total.floor().min(runs - 1.0);
                     ((total - run).min(1.0), run)
                 };
-                if self.animation.autoreverse && run as u64 % 2 == 1 {
+                if self.animation.autoreverse && !(run as u64).is_multiple_of(2) {
                     t = 1.0 - t;
                 }
                 let k = curve.apply(t as f32);
@@ -295,7 +295,7 @@ impl Motion {
                     self.value[i] = self.from[i] + (self.to[i] - self.from[i]) * k;
                 }
                 if duration <= 0.0 || elapsed >= duration * runs {
-                    if !(self.animation.autoreverse && runs as u64 % 2 == 0) {
+                    if !(self.animation.autoreverse && (runs as u64).is_multiple_of(2)) {
                         self.value = self.to.clone();
                     }
                     self.done = true;
