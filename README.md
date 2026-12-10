@@ -108,7 +108,7 @@ More, including the desktop preview and the press ripple, in [docs/demo/images](
 | **M1** Core | Reactive runtime, layout, basic controls, touch | ✅ Mostly done |
 | **M1i** iOS | The Rust iOS host | 🟡 Simulator done; iPhone next |
 | **M2** Text | Text fields, selection, IME, keyboard avoidance | ✅ Done |
-| **M3** App basics | Navigation, sheets, back, services, files, HTTP, SQLite, `list` | 🟡 M3a and M3b done; M3c next |
+| **M3** App basics | Navigation, sheets, back, services, files, HTTP, SQLite, `list` | 🟡 M3a and M3b done; M3c in review (phone checks next) |
 | **M4** Polish | Material and Cupertino styling, CLI, first release on crates.io | ⏳ Planned |
 
 Every pull request is tracked in [docs/progress.md](docs/progress.md); the full plan is in [docs/architecture.md](docs/architecture.md#17-milestones).
