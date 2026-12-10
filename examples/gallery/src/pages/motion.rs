@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{block, heading, primary_button, screen, tonal_button};
 use crate::routes::Page;
-use crate::theme::MUTED;
+use crate::theme::muted;
 
 /// Animations: values that follow a state with `animate`, a controller
 /// nudged with a speed, a view that comes and goes with a transition, and
@@ -106,7 +106,7 @@ pub fn motion() -> impl View {
                 "Turn on Remove animations / Reduce Motion to see them jump"
             })
             .font_size(13.0)
-            .color(MUTED),
+            .color(muted()),
         ))
         .spacing(12.0),
     )

@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{primary_button, screen, tonal_button};
 use crate::routes::Page;
-use crate::theme::{ACCENT, ACCENT_LIGHT, MUTED};
+use crate::theme::{accent, accent_light, muted};
 
 /// A sheet, an alert and a confirmation dialog over the screen; each
 /// reports what was chosen.
@@ -22,7 +22,7 @@ pub fn presented() -> impl View {
                 tonal_button("Confirmation", move || dialog_open.set(true)).weight(1.0),
             ))
             .spacing(8.0),
-            text(outcome).font_size(14.0).color(MUTED),
+            text(outcome).font_size(14.0).color(muted()),
         ))
         .spacing(8.0),
     )
@@ -57,8 +57,8 @@ fn rating_sheet(open: State<bool>, outcome: State<String>) -> impl View {
         .map(|n| {
             let on = n <= rating.get();
             button(if on { "★" } else { "☆" }, move || rating.set(n))
-                .background(if on { ACCENT } else { ACCENT_LIGHT })
-                .color(if on { Color::WHITE } else { ACCENT })
+                .background(if on { accent() } else { accent_light() })
+                .color(if on { Color::WHITE } else { accent() })
                 .corner_radius(8.0)
                 .weight(1.0)
         })
@@ -70,8 +70,8 @@ fn rating_sheet(open: State<bool>, outcome: State<String>) -> impl View {
              the keyboard. Drag-to-dismiss and detents come later.",
         )
         .font_size(15.0)
-        .color(MUTED),
-        text("Rate the gallery").font_size(14.0).color(MUTED),
+        .color(muted()),
+        text("Rate the gallery").font_size(14.0).color(muted()),
         hstack(stars).spacing(6.0),
         hstack((
             tonal_button("Close", move || open.set(false)),

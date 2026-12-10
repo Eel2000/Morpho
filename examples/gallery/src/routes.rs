@@ -83,7 +83,7 @@ impl Page {
     pub fn note(self) -> &'static str {
         match self {
             Page::Text => "Sizes, weight, colour and alignment",
-            Page::Buttons => "Buttons ripple, and so does any view with .clickable",
+            Page::Buttons => "Buttons answer a press, and so does any view with .clickable",
             Page::Fields => "The platform keyboard, with composition, selection and the magnifier",
             Page::Stacks => "Weights share a row; a zstack layers views and aligns them",
             Page::Chips => "flow wraps its children onto new lines; tap a chip to pick it",

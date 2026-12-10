@@ -3,7 +3,7 @@ use std::time::Duration;
 use morpho_core::prelude::*;
 
 use crate::routes::Page;
-use crate::theme::{ACCENT, MUTED};
+use crate::theme::{accent, muted};
 
 /// One message in the list.
 #[derive(Clone, PartialEq)]
@@ -77,14 +77,14 @@ pub fn lists() -> impl View {
 
     vstack((
         vstack((
-            text(Page::Lists.note()).font_size(14.0).color(MUTED),
+            text(Page::Lists.note()).font_size(14.0).color(muted()),
             text(format!(
                 "{} messages · {} refreshes · tap a row to flag it",
                 messages.get().len(),
                 refreshes.get()
             ))
             .font_size(13.0)
-            .color(ACCENT),
+            .color(accent()),
         ))
         .spacing(4.0)
         .padding(16.0)
@@ -99,13 +99,13 @@ fn row(m: Message) -> impl View {
     hstack((
         vstack((
             text(m.from).bold(),
-            text(m.text).font_size(14.0).color(MUTED),
+            text(m.text).font_size(14.0).color(muted()),
         ))
         .spacing(2.0)
         .weight(1.0),
         text(if m.flagged { "⚑" } else { "" })
             .font_size(18.0)
-            .color(ACCENT),
+            .color(accent()),
     ))
     .spacing(12.0)
     .padding_insets(Insets::symmetric(16.0, 12.0))

@@ -513,18 +513,26 @@ struct Page {
     bar_state: Option<AnyViewState>,
 }
 
+/// Gives a page its background in the current look and light or dark. Run
+/// again when the stack is rebuilt: a theme or appearance change reruns
+/// every component, and pages made before the host reported dark mode would
+/// otherwise stay light.
+fn paint_page(cx: &mut Cx, node: NodeId) {
+    let background = match look() {
+        Look::Material => material::surface(),
+        Look::Cupertino => cupertino::page(),
+    };
+    cx.tree.set_modifiers(
+        node,
+        vec![Modifier::Background(background), Modifier::MatchParentSize],
+    );
+}
+
 impl Page {
     fn new(cx: &mut Cx, prev: Option<State<BarInfo>>, back: Option<Rc<dyn Fn()>>) -> Page {
         let info = State::new_unowned(BarInfo::default());
         let node = cx.tree.insert(Kind::VStack(StackProps::default()));
-        let background = match look() {
-            Look::Material => material::surface(),
-            Look::Cupertino => cupertino::page(),
-        };
-        cx.tree.set_modifiers(
-            node,
-            vec![Modifier::Background(background), Modifier::MatchParentSize],
-        );
+        paint_page(cx, node);
         let holder = cx.tree.insert(Kind::ZStack {
             alignment: Alignment::TOP_START,
         });
@@ -1014,6 +1022,9 @@ impl<Root: View, R: Clone + PartialEq + 'static, V: View> View for NavigationSta
         self.root.rebuild(&prev.root, &mut state.root, cx);
         cx.ctx = outer;
         host.rebuild_screens(cx);
+        for page in host.pages() {
+            paint_page(cx, page);
+        }
         host.sync(cx);
     }
 

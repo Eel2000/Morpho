@@ -1020,6 +1020,21 @@ mod app_tests {
     }
 
     #[test]
+    fn a_navigation_page_turns_dark() {
+        // The page is made once, before the host reports dark mode: it must
+        // still take the dark surface when the system switches.
+        let mut app = start(component(|| {
+            navigation_stack(text("home")).destination(|_: u32| text("next").any())
+        }));
+        let light = ColorScheme::MATERIAL_LIGHT.surface;
+        let dark = ColorScheme::MATERIAL_DARK.surface;
+        assert!(fills(&mut app, light) > 0);
+        app.set_appearance(Appearance::Dark);
+        assert_eq!(fills(&mut app, light), 0, "no light page left");
+        assert!(fills(&mut app, dark) > 0);
+    }
+
+    #[test]
     fn the_ios_tab_bar_turns_dark() {
         let mut app = start(tab_view((
             tab("One", Glyph::HOME, text("one")),
