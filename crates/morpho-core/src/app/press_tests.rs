@@ -6,9 +6,10 @@ use std::rc::Rc;
 use crate::env::set_look;
 use crate::prelude::*;
 use crate::text::FixedWidthText;
+use crate::view::Text;
 use crate::{DisplayList, DrawCmd, Rect};
 
-fn app(root: impl View) -> (App, Rc<Cell<f64>>) {
+fn setup(root: impl View) -> (App, Rc<Cell<f64>>) {
     let mut app = App::new(root, Rc::new(FixedWidthText));
     app.resize(Size::new(400.0, 800.0));
     let now = Rc::new(Cell::new(0.0));
@@ -63,7 +64,7 @@ fn circles(list: &DisplayList) -> Vec<(f32, f32, f32)> {
 #[test]
 fn a_marked_part_takes_the_ripple_instead_of_the_whole_view() {
     set_look(Look::Material);
-    let (mut app, now) = app(row(None, true));
+    let (mut app, now) = setup(row(None, true));
     let list = press(&mut app, &now);
     assert_eq!(circles(&list).len(), 1);
     let clip = clips(&list)[0];
@@ -73,7 +74,7 @@ fn a_marked_part_takes_the_ripple_instead_of_the_whole_view() {
         "the icon only"
     );
 
-    let (mut app, now) = app(row(None, false));
+    let (mut app, now) = setup(row(None, false));
     let list = press(&mut app, &now);
     assert_eq!(clips(&list)[0].width, 300.0, "unmarked: the whole row");
 }
@@ -81,7 +82,7 @@ fn a_marked_part_takes_the_ripple_instead_of_the_whole_view() {
 #[test]
 fn an_unbounded_ripple_is_round_from_the_centre_and_unclipped() {
     set_look(Look::Material);
-    let (mut app, now) = app(row(Some(PressEffect::unbounded_ripple()), true));
+    let (mut app, now) = setup(row(Some(PressEffect::unbounded_ripple()), true));
     let list = press(&mut app, &now);
     assert!(clips(&list).is_empty());
     let (x, y, r) = circles(&list)[0];
@@ -93,7 +94,7 @@ fn an_unbounded_ripple_is_round_from_the_centre_and_unclipped() {
 fn a_highlight_fills_behind_the_content_while_pressed() {
     set_look(Look::Material);
     let red = Color::rgb(255, 0, 0);
-    let (mut app, now) = app(row(Some(PressEffect::highlight(red)), false));
+    let (mut app, now) = setup(row(Some(PressEffect::highlight(red)), false));
     let list = press(&mut app, &now);
     let cmds = list.commands();
     let fill = cmds
@@ -120,7 +121,7 @@ fn a_highlight_fills_behind_the_content_while_pressed() {
 fn a_scale_and_a_dim_combine() {
     set_look(Look::Material);
     let effect = PressEffect::scale(0.9).and(PressEffect::dim(0.5));
-    let (mut app, now) = app(row(Some(effect), false));
+    let (mut app, now) = setup(row(Some(effect), false));
     let list = press(&mut app, &now);
     let (opacity, scale) = list
         .commands()
@@ -136,7 +137,7 @@ fn a_scale_and_a_dim_combine() {
 #[test]
 fn ios_dims_by_default() {
     set_look(Look::Cupertino);
-    let (mut app, now) = app(row(None, false));
+    let (mut app, now) = setup(row(None, false));
     let list = press(&mut app, &now);
     assert!(circles(&list).is_empty());
     assert!(list
