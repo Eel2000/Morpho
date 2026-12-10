@@ -398,8 +398,10 @@ fn material_row(row: &PopupRow) -> impl View {
     let check = row.checked.map(|on| {
         zstack(on.then(|| icon(Glyph::CHECK.color(material::ON_SURFACE), 24.0))).width(24.0)
     });
+    // A missing check still takes a gap in a stack: no check, no gap.
+    let gap = if check.is_some() { 12.0 } else { 0.0 };
     hstack((check, text(row.title.clone()).font_size(16.0).color(color)))
-        .spacing(12.0)
+        .spacing(gap)
         .alignment(Align::Center)
         .padding_insets(Insets::symmetric(12.0, 0.0))
         .height(48.0)
@@ -414,8 +416,9 @@ fn cupertino_row(row: &PopupRow) -> impl View {
     let check = row
         .checked
         .map(|on| zstack(on.then(|| icon(Glyph::CHECK.color(cupertino::LABEL), 18.0))).width(18.0));
+    let gap = if check.is_some() { 8.0 } else { 0.0 };
     hstack((check, text(row.title.clone()).font_size(17.0).color(color)))
-        .spacing(8.0)
+        .spacing(gap)
         .alignment(Align::Center)
         .padding_insets(Insets::symmetric(16.0, 0.0))
         .height(44.0)
