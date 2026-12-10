@@ -147,10 +147,17 @@ fn ios_segments_raise_the_chosen_one_on_a_grey_track() {
     tap(&mut app, find(&frame, "Popular").0);
     assert_eq!(sort.get(), Sort::Top);
     // The pill slides there on a spring rather than jumping.
-    assert_eq!(fills(&app.frame(), Color::WHITE)[0].x, start, "still at the start");
+    assert_eq!(
+        fills(&app.frame(), Color::WHITE)[0].x,
+        start,
+        "still at the start"
+    );
     clock.set(clock.get() + 0.1);
     let midway = fills(&app.frame(), Color::WHITE)[0].x;
-    assert!(midway > start + 10.0 && midway < 250.0, "on its way: {midway}");
+    assert!(
+        midway > start + 10.0 && midway < 250.0,
+        "on its way: {midway}"
+    );
     clock.set(clock.get() + 2.0);
     app.frame();
     let end = fills(&app.frame(), Color::WHITE)[0].x;
