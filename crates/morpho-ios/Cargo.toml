@@ -4,13 +4,18 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Morpho's iOS host in Rust (objc2), with the Swift app template in ios/"
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gui", "ui", "mobile", "ios"]
+categories = ["gui", "os::macos-apis"]
 
 # The host (and its dependencies) exists only on iOS, so other targets build
 # an empty crate. `ios/` holds the Swift app template that calls
 # `morpho_start`.
 [target.'cfg(target_os = "ios")'.dependencies]
-morpho-core = { path = "../morpho-core" }
-morpho-skia = { path = "../morpho-skia" }
+morpho-core.workspace = true
+morpho-skia.workspace = true
 objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-core-foundation = "0.3"

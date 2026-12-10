@@ -3,7 +3,7 @@
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn main() {
-    morpho_desktop::run(counter::counter);
+    morpho_ui::preview(counter::counter);
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]

@@ -1,0 +1,37 @@
+[package]
+name = "morpho-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Morpho, a Rust UI framework for Android and iOS drawn with Skia: the one crate an app depends on"
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gui", "ui", "mobile", "android", "ios"]
+categories = ["gui"]
+
+[features]
+default = ["io"]
+# background(..) and background_stream(..) on the I/O thread.
+io = ["dep:morpho-io"]
+# The HTTP client, and image(Image::url(..)) through Http::image_loader().
+http = ["io", "dep:morpho-http"]
+# SQLite with migrations and live queries.
+sqlite = ["dep:morpho-sqlite"]
+
+[dependencies]
+morpho-core.workspace = true
+morpho-io = { workspace = true, optional = true }
+morpho-http = { workspace = true, optional = true }
+morpho-sqlite = { workspace = true, optional = true }
+
+# The platform's host: the one the app is built for.
+[target.'cfg(target_os = "android")'.dependencies]
+morpho-android.workspace = true
+
+[target.'cfg(target_os = "ios")'.dependencies]
+morpho-ios.workspace = true
+
+# Elsewhere, the desktop window that previews the app.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+morpho-desktop.workspace = true

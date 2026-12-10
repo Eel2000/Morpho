@@ -1,0 +1,42 @@
+name: Publish to crates.io
+
+# Started by hand (Actions > Publish to crates.io > Run workflow), on the
+# branch or tag to publish. docs/publishing.md explains the first release.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only package and build the crates; upload nothing"
+        type: boolean
+        default: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    name: cargo publish --workspace
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      # Trusted publishing: GitHub's OIDC token is exchanged on crates.io for
+      # a short-lived publishing token.
+      id-token: write
+    env:
+      HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux system libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev
+      # The first release of a crate needs an API token (crates.io cannot
+      # create a crate through trusted publishing); later ones use OIDC.
+      - name: Token from trusted publishing
+        id: auth
+        if: ${{ !inputs.dry_run && env.HAS_TOKEN != 'true' }}
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish
+        run: cargo publish --workspace ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}

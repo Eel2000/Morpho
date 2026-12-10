@@ -4,8 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "The core of Morpho, a Rust UI framework for Android and iOS: reactive state, views, layout, input and text editing"
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gui", "ui", "mobile", "android", "ios"]
+categories = ["gui"]
 
 [dependencies]
-morpho-macros = { path = "../morpho-macros", version = "0.0.1" }
+morpho-macros.workspace = true
 ropey = { version = "1.6", default-features = false, features = ["simd"] }
 unicode-segmentation = "1"

@@ -2,7 +2,7 @@
 //! title bar, a picture, a headline, a subheadline and a full-width button
 //! that counts clicks. Same layout, Morpho's own logo and words.
 
-use morpho_core::prelude::*;
+use morpho_ui::prelude::*;
 
 /// The accent of the MAUI template's buttons.
 const ACCENT: Color = Color::rgb(0x51, 0x2B, 0xD4);
@@ -69,10 +69,7 @@ fn title_bar(title: String) -> impl View {
 }
 
 // The Android and iOS entry points. Desktop uses src/main.rs.
-#[cfg(target_os = "android")]
-morpho_android::main!(counter);
-#[cfg(target_os = "ios")]
-morpho_ios::main!(counter);
+morpho_ui::main!(counter);
 
 #[cfg(test)]
 mod tests {
