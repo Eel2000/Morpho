@@ -298,6 +298,16 @@ spawn(async move {
 - **The hosts come with the crates:** the Kotlin host, its resources and the Gradle template are packaged in the published `morpho-android` crate, the Swift template in `morpho-ios`. The CLI finds them through `cargo metadata` (the version the app resolved), so an app always gets the host matching its Morpho version, and no clone is needed.
 - The xtask code moves into `morpho-cli`'s library; this repository keeps `cargo xtask` as a thin wrapper for its examples.
 
+**Built (M4e part 2, 2026-12-11):**
+
+- `crates/morpho-cli`, with the `morpho` binary. The xtask code moved there unchanged, apart from where it looks. `xtask` is now ten lines calling `morpho_cli::main_with("cargo xtask", args, Some("counter"))`.
+- **Where things are** comes from `cargo metadata` (`layout.rs`): the workspace root, the target folder, the package of the current folder, each app's folder, and the hosts inside the `morpho-android` and `morpho-ios` packages. Those are the repository's copies in this repository, or cargo's registry copies for an app taking Morpho from crates.io, so an app gets the host of the Morpho version it resolved.
+- **`morpho new NAME [--path DIR]`** writes the layout above: `Cargo.toml` with `morpho-ui` from crates.io (at the CLI's own version), `lib.rs` (a navigation stack and `morpho_ui::main!`), `main.rs` (the preview), `routes.rs`, `theme.rs`, `pages/home.rs` and `pages/details.rs`, `components/card.rs`, `assets/`, `.gitignore` and a README. It refuses a folder that is not empty, and names that Cargo, Android or iOS would reject. `--morpho-path` takes Morpho from a clone instead: a new CI job, "morpho new makes an app that builds", creates an app so and builds it.
+- **`morpho doctor`** checks cargo, the Rust targets, the Android SDK, NDK, adb, a JDK and cargo-ndk, and on a Mac Xcode and xcrun. It says how to install what is missing and changes nothing.
+- **`morpho android build|run|release` and `morpho ios build|run`** are xtask's commands. `--app` defaults to the package of the current folder.
+- Not yet: `--template` and `--id` for `new`; `release` for an app outside the repository (it needs a Gradle project; `morpho new` does not write one yet); `run desktop` (it is `cargo run`).
+- **Publishing:** `morpho-cli` is new on crates.io, so its first publish needs the API token (trusted publishing cannot create a crate). The publish workflow lists it last.
+
 **crates.io:**
 
 - All crates share one version, starting at `0.1.0`, published in dependency order (macros, core, skia, io, http, sqlite, files, android, ios, desktop, ui, cli) by a release workflow started by a tag: a pre-release (`-alpha`, `-beta`, `-rc`) tagged on `staging`, a release on `main` (the rule of 2026-12-10, docs/publishing.md).

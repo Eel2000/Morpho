@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use crate::bail;
 use crate::util::{
-    capture, cmd, exec, home, parse_flags, root, take_switches, tool_in, which, Result,
+    capture, cmd, exec, home, parse_flags, take_switches, target_dir, tool_in, which, Result,
 };
 use gradle::GradleProject;
 
@@ -41,7 +41,6 @@ const COMPILE_SDK: &str = "36";
 const NDK_VERSION: &str = "27.2.12479018";
 
 /// The app built when `--app` is not given.
-pub const DEFAULT_APP: &str = "counter";
 
 pub struct Options {
     /// The app's Cargo package.
@@ -61,7 +60,7 @@ impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
         let ([full, debug, detach], rest) = take_switches(args, ["--full", "--debug", "--detach"]);
         let mut opts = Options {
-            app: DEFAULT_APP.to_string(),
+            app: crate::layout::default_app(),
             abis: Vec::new(),
             avd: None,
             serial: None,
@@ -129,7 +128,7 @@ impl App {
 
     /// Build output of the fast path: `target/android/<app>`.
     fn out_dir(&self) -> PathBuf {
-        root().join("target").join("android").join(&self.name)
+        target_dir().join("android").join(&self.name)
     }
 }
 
@@ -162,9 +161,12 @@ pub fn release(opts: &Options) -> Result {
     let Some(project) = &app.gradle else {
         bail!(
             "release builds go through Gradle, and `{}` has no Gradle project \
-             (expected examples/{}/android; copy examples/counter/android)",
+             (expected {}; copy examples/counter/android from the Morpho repository)",
             app.name,
-            app.name
+            crate::layout::get()
+                .app_dir(&app.name)
+                .join("android")
+                .display()
         );
     };
     let bundle = project.bundle_release(&sdk, &opts.abis)?;
@@ -520,6 +522,48 @@ fn java_tool(name: &str) -> Result<PathBuf> {
         })
 }
 
+/// What `morpho doctor` reports for Android: each check, and what to do
+/// when it fails.
+pub fn doctor_checks() -> Vec<(String, std::result::Result<String, String>)> {
+    let mut checks = Vec::new();
+    let sdk = Sdk::find().map_err(|e| e.to_string());
+    checks.push((
+        "Android SDK".to_string(),
+        sdk.as_ref()
+            .map(|s| s.home.display().to_string())
+            .map_err(Clone::clone),
+    ));
+    if let Ok(sdk) = &sdk {
+        checks.push((
+            "Android NDK".to_string(),
+            sdk.ndk()
+                .map(|p| p.display().to_string())
+                .map_err(|e| e.to_string()),
+        ));
+        checks.push((
+            "adb".to_string(),
+            sdk.adb()
+                .map(|p| p.display().to_string())
+                .map_err(|e| e.to_string()),
+        ));
+    }
+    let jdk = std::env::var_os("JAVA_HOME")
+        .map(|p| format!("JAVA_HOME = {}", PathBuf::from(p).display()))
+        .or_else(|| which("java").map(|p| p.display().to_string()))
+        .or_else(|| studio_jdk().map(|p| format!("Android Studio's JDK, {}", p.display())))
+        .ok_or_else(|| {
+            "no JDK: install Android Studio or a JDK (17 or newer), or set JAVA_HOME".to_string()
+        });
+    checks.push(("JDK".to_string(), jdk));
+    checks.push((
+        "cargo-ndk".to_string(),
+        which("cargo-ndk")
+            .map(|p| p.display().to_string())
+            .ok_or_else(|| "not installed: cargo install cargo-ndk".to_string()),
+    ));
+    checks
+}
+
 /// Serials of devices and emulators that adb can talk to.
 fn online_devices(adb: &Path) -> Result<Vec<String>> {
     let list = capture(cmd(adb).arg("devices"))?;
@@ -660,7 +704,7 @@ mod launch_tests {
     fn both_manifests_keep_one_activity() {
         let fast = include_str!("../../templates/AndroidManifest.xml");
         let gradle =
-            include_str!("../../../examples/counter/android/app/src/main/AndroidManifest.xml");
+            include_str!("../../../../examples/counter/android/app/src/main/AndroidManifest.xml");
         for manifest in [fast, gradle] {
             assert!(manifest.contains(r#"android:launchMode="singleTop""#));
         }

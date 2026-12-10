@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/morpho-core", "crates/morpho-macros", "crates/morpho-skia", "crates/morpho-desktop", "crates/morpho-ios", "crates/morpho-android", "crates/morpho-io", "crates/morpho-http", "crates/morpho-sqlite", "crates/morpho-ui", "examples/counter", "examples/clickable", "examples/todo", "examples/gallery", "xtask"]
+members = ["crates/morpho-core", "crates/morpho-macros", "crates/morpho-skia", "crates/morpho-desktop", "crates/morpho-ios", "crates/morpho-android", "crates/morpho-io", "crates/morpho-http", "crates/morpho-sqlite", "crates/morpho-ui", "crates/morpho-cli", "examples/counter", "examples/clickable", "examples/todo", "examples/gallery", "xtask"]
 
 [workspace.package]
 version = "0.1.0-alpha.1"
@@ -20,7 +20,7 @@ morpho-sqlite = { path = "crates/morpho-sqlite", version = "0.1.0-alpha.1" }
 morpho-android = { path = "crates/morpho-android", version = "0.1.0-alpha.1" }
 morpho-ios = { path = "crates/morpho-ios", version = "0.1.0-alpha.1" }
 morpho-desktop = { path = "crates/morpho-desktop", version = "0.1.0-alpha.1" }
-morpho-ui = { path = "crates/morpho-ui", version = "0.1.0-alpha.1" }
+morpho-ui = { path = "crates/morpho-ui", "crates/morpho-cli", version = "0.1.0-alpha.1" }
 
 [profile.release]
 opt-level = "s"

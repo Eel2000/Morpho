@@ -80,7 +80,7 @@ jobs:
           set -uo pipefail
           version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
           agent="morpho-publish (https://github.com/Eel2000/Morpho)"
-          for crate in morpho-macros morpho-core morpho-io morpho-skia morpho-sqlite morpho-http morpho-android morpho-ios morpho-desktop morpho-ui; do
+          for crate in morpho-macros morpho-core morpho-io morpho-skia morpho-sqlite morpho-http morpho-android morpho-ios morpho-desktop morpho-ui morpho-cli; do
             if curl -sfA "$agent" "https://crates.io/api/v1/crates/$crate/$version" > /dev/null; then
               echo "$crate $version is already on crates.io"
               continue

@@ -18,6 +18,8 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **`morpho` command, M4e part 2 ([polish.md](polish.md) §9):** a new crate, `morpho-cli`, with `morpho new` (an app laid out as project-structure.md says, taking `morpho-ui` from crates.io), `morpho doctor` (what each platform needs), and the Android and iOS build commands, which moved there from xtask and find the workspace, the app and the hosts through `cargo metadata`. `cargo xtask` is a thin wrapper over it. A CI job creates an app and builds it. Five new tests (layout, names, templates, writing an app). Not yet run on a phone outside the repository.
+
 - **Text field styles, M4c part 4 ([polish.md](polish.md) §6):** outlined, filled and plain fields per platform; Material's floating label that rises onto the outline as the field is focused or filled; supporting text; an error state that turns the field red with its message. The gallery shows them. Four tests. Not yet checked on a phone.
 - **Text areas, M4 ([polish.md](polish.md) §6):** `text_field(..).multiline(3).max_lines(8)` grows to eight lines, then scrolls its text inside (drags, the wheel and the caret move it); a drag at its end goes on to the page. Three tests. Not yet checked on a phone.
 - **Moving controls, M4c part 3 ([polish.md](polish.md) §6):** the switch's thumb slides (and grows on Material) on a spring while its colours cross-fade, the checkbox's mark grows in, and the iOS segmented picker's pill slides to the chosen segment. Animated springs catch up after a gap between frames. Tests updated for the motion, one new check of the sliding pill. Not yet checked on a phone.

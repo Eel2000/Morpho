@@ -1314,6 +1314,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "morpho-cli"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "zip",
+]
+
+[[package]]
 name = "morpho-core"
 version = "0.0.1"
 dependencies = [
@@ -3474,8 +3483,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 name = "xtask"
 version = "0.0.0"
 dependencies = [
- "sha2",
- "zip",
+ "morpho-cli",
 ]
 
 [[package]]
