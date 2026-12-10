@@ -25,7 +25,7 @@ Morpho is a mobile-first, cross-platform UI framework for Rust.
 | Modifiers | SwiftUI-style chaining, stored Compose-style as one ordered list per control |
 | Theming | Material on Android, Cupertino on iOS, chosen automatically |
 | Layout and measuring | Jetpack Compose's model: constraints down, sizes up, single-pass measurement, modifiers in layout |
-| Licence | MIT core; paid dev tools, support and commercial terms (see §18) |
+| Licence | MIT or Apache-2.0 core (dual, the user's choice); paid dev tools, support and commercial terms (see §18) |
 | Crate names | `morpho-*` prefix (see §18) |
 
 ## 2. Design rules
@@ -443,13 +443,13 @@ Settled on 2026-12-02.
 
 ### Licence and paid parts
 
-- **Core framework:** MIT. Free for everyone, including commercial apps.
+- **Core framework:** MIT or Apache-2.0, at the user's option (dual-licensed since 2026-12-11, like Rust's own crates; Apache-2.0 adds a patent grant). Free for everyone, including commercial apps.
 - **Paid:**
   - developer tools: hot reload, visual inspector, advanced previews;
   - support contracts and commercial terms for companies.
 - **Not paid:** pro widgets and cloud iOS builds are not planned for now.
 - **Possible later:** a paid licence for companies, depending on how the Rust community responds.
-  - Code already released under MIT stays MIT forever, so a company licence could only apply to new versions.
+  - Code already released under MIT (or MIT or Apache-2.0) stays so forever, so a company licence could only apply to new versions.
   - To keep that option open, decide before the first public release, and require a Contributor License Agreement (CLA) from outside contributors. Without a CLA, their code cannot be relicensed.
 
 ### Name and crates

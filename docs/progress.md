@@ -18,6 +18,8 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Dual licence (2026-12-11):** Morpho is now MIT or Apache-2.0 at the user's choice, like Rust and most crates: `LICENSE` became `LICENSE-MIT`, `LICENSE-APACHE` added, `license = "MIT OR Apache-2.0"` for every crate, the README, CONTRIBUTING (contributions are dual-licensed) and the licence notes in dsl.md and architecture.md. Takes effect for the next published version.
+
 - **`morpho` command, M4e part 2 ([polish.md](polish.md) §9):** a new crate, `morpho-cli`, with `morpho new` (an app laid out as project-structure.md says, taking `morpho-ui` from crates.io), `morpho doctor` (what each platform needs), and the Android and iOS build commands, which moved there from xtask and find the workspace, the app and the hosts through `cargo metadata`. `cargo xtask` is a thin wrapper over it. A CI job creates an app and builds it. Five new tests (layout, names, templates, writing an app). Not yet run on a phone outside the repository.
 
 - **Text field styles, M4c part 4 ([polish.md](polish.md) §6):** outlined, filled and plain fields per platform; Material's floating label that rises onto the outline as the field is focused or filled; supporting text; an error state that turns the field red with its message. The gallery shows them. Four tests. Not yet checked on a phone.

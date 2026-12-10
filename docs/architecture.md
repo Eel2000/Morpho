@@ -552,7 +552,7 @@ Settled on 2026-12-02.
 | Text buffer for editing | **`ropey`** | Mature, fast edits on large texts, built-in char and UTF-16 index conversion |
 | Android rendering view | **`SurfaceView`** | Own compositor layer: best performance and battery. Mixing with native views later is harder but solvable (see below) |
 | Gradle and Xcode projects | **Apps keep them** | `morpho new` generates them once into the app's repository. Developers edit them freely (icons, permissions, SDKs); `morpho-cli` builds the Rust part and calls Gradle and Xcode |
-| Template code licence | **MIT, same as core** (default; not yet confirmed) | Simple and consistent; users can modify and ship it |
+| Template code licence | **MIT or Apache-2.0, same as core** (dual since 2026-12-11) | Simple and consistent; users can modify and ship it |
 
 ### Consequences
 
