@@ -13,6 +13,7 @@ use std::rc::Rc;
 use super::any::{AnyView, AnyViewState};
 use super::menu::{anchored, PopupRow};
 use super::{component, glyph_icon, hstack, text, zstack, Cx, Glyph, Role, Text, View, ViewExt};
+use crate::animation::{animate, Animation, MotionSpeed};
 use crate::env::{look, Look};
 use crate::layout::{Align, Alignment, Insets};
 use crate::runtime::{state, State};
@@ -211,6 +212,12 @@ fn segments<T: Clone + PartialEq + 'static>(
 ) -> AnyView {
     let count = options.len();
     let picked = options.iter().position(|(_, v)| v == chosen);
+    // iOS: the white pill slides to the chosen segment on a spring.
+    let slot = animate(
+        picked.unwrap_or(0) as f32,
+        Animation::spatial(MotionSpeed::Default),
+    )
+    .clamp(0.0, count.saturating_sub(1) as f32);
     let views: Vec<AnyView> = options
         .iter()
         .enumerate()
@@ -241,13 +248,16 @@ fn segments<T: Clone + PartialEq + 'static>(
             .border(1.0, material::outline())
             .corner_radius(20.0)
             .any(),
-        Look::Cupertino => hstack(views)
-            .padding(2.0)
-            .height(32.0)
-            .fill_max_width()
-            .background(cupertino::track())
-            .corner_radius(9.0)
-            .any(),
+        Look::Cupertino => zstack((
+            picked.map(|_| sliding_pill(slot, count)),
+            hstack(views).fill_max_size(),
+        ))
+        .padding(2.0)
+        .height(32.0)
+        .fill_max_width()
+        .background(cupertino::track())
+        .corner_radius(9.0)
+        .any(),
     }
 }
 
@@ -282,24 +292,44 @@ fn material_segment(title: &str, on: bool, i: usize, count: usize) -> AnyView {
     hstack((divider, cell.weight(1.0))).fill_max_size().any()
 }
 
-/// iOS: the chosen segment a white raised pill on the grey track.
+/// iOS: the white raised pill under the chosen segment, `slot` segments
+/// from the start (between two while it slides): empty space weighted
+/// before and after it.
+fn sliding_pill(slot: f32, count: usize) -> AnyView {
+    let gap = |weight: f32| zstack(Vec::<Text>::new()).weight(weight.max(0.0));
+    hstack((
+        gap(slot),
+        zstack(Vec::<Text>::new())
+            .background(crate::theme::light_dark(
+                Color::WHITE,
+                Color::rgb(0x63, 0x63, 0x66),
+            ))
+            .border(0.5, Color::rgba(0, 0, 0, 10))
+            .corner_radius(7.0)
+            .shadow(
+                crate::view::Shadow::new(Color::rgba(0, 0, 0, 20))
+                    .offset(0.0, 3.0)
+                    .blur(8.0),
+            )
+            .fill_max_height()
+            .weight(1.0),
+        gap(count as f32 - 1.0 - slot),
+    ))
+    .fill_max_size()
+    .any()
+}
+
+/// iOS: a segment's title (and the divider before it); the chosen one's
+/// pill is drawn under all of them by [`sliding_pill`].
 fn cupertino_segment(title: &str, on: bool, divider: bool) -> AnyView {
     let label = text(title.to_string())
         .font_size(13.0)
         .color(cupertino::label());
     let label = if on { label.bold() } else { label };
-    let cell = zstack(label).alignment(Alignment::CENTER).fill_max_size();
-    let cell = if on {
-        cell.background(crate::theme::light_dark(
-            Color::WHITE,
-            Color::rgb(0x63, 0x63, 0x66),
-        ))
-        .border(0.5, Color::rgba(0, 0, 0, 10))
-        .corner_radius(7.0)
-        .any()
-    } else {
-        cell.any()
-    };
+    let cell = zstack(label)
+        .alignment(Alignment::CENTER)
+        .fill_max_size()
+        .any();
     let divider = divider.then(|| {
         zstack(Vec::<Text>::new())
             .background(cupertino::divider())

@@ -385,7 +385,7 @@ impl Motion {
             }
             Kind::Spring { stiffness, damping } => {
                 let c = 2.0 * damping * stiffness.sqrt();
-                let mut dt = (now - self.last).clamp(0.0, 0.1) as f32;
+                let mut dt = (now - self.last).clamp(0.0, 1.0) as f32;
                 // Small steps keep the integration stable at any frame rate.
                 while dt > 0.0 {
                     let h = dt.min(1.0 / 240.0);

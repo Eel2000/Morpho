@@ -14,6 +14,7 @@ use super::any::{AnyView, AnyViewState};
 use super::{
     component, glyph_icon, hstack, layout, spacer, text, vstack, zstack, Cx, Glyph, View, ViewExt,
 };
+use crate::animation::{animate, Animation, MotionSpeed};
 use crate::env::{look, Look};
 use crate::layout::{Align, Constraints, Insets, Modifier};
 use crate::runtime::{Derived, State};
@@ -139,9 +140,15 @@ impl Toggle {
         component(move || {
             let look = look();
             let value = on.get();
+            // The thumb and mark move on a fast spatial spring (a little
+            // bounce on Material 3 Expressive), the colours on an effects
+            // spring.
+            let goal = if value { 1.0 } else { 0.0 };
+            let travel = animate(goal, Animation::spatial(MotionSpeed::Fast));
+            let tint = animate(goal, Animation::effects(MotionSpeed::Fast)).clamp(0.0, 1.0);
             let control = match style {
-                ToggleStyle::Switch => switch(value, look),
-                ToggleStyle::Checkbox => checkbox(value, look),
+                ToggleStyle::Switch => switch(travel, tint, look),
+                ToggleStyle::Checkbox => checkbox(travel, tint, look),
             };
             let label_color = match look {
                 Look::Material => material::on_surface(),
@@ -158,56 +165,89 @@ impl Toggle {
     }
 }
 
-/// The switch alone, on or off.
-fn switch(on: bool, look: Look) -> AnyView {
+/// `from` blended towards `to` by `t` (0 to 1), channel by channel.
+fn mix(from: Color, to: Color, t: f32) -> Color {
+    let t = t.clamp(0.0, 1.0);
+    let ch = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+    Color::rgba(
+        ch(from.r, to.r),
+        ch(from.g, to.g),
+        ch(from.b, to.b),
+        ch(from.a, to.a),
+    )
+}
+
+/// The switch alone, `travel` of the way from off (0) to on (1) for the
+/// thumb, `tint` for the colours.
+fn switch(travel: f32, tint: f32, look: Look) -> AnyView {
     match look {
-        // Material 3: a 52 × 32 track; the thumb is 24 on, 16 off.
-        Look::Material if on => zstack((
-            shape(52.0, 32.0, material::primary(), 16.0),
-            shape(24.0, 24.0, crate::theme::colors().on_primary, 12.0).offset(24.0, 4.0),
-        ))
-        .any(),
-        Look::Material => zstack((
-            shape(52.0, 32.0, material::surface_container_highest(), 16.0)
-                .border(2.0, material::outline()),
-            shape(16.0, 16.0, material::outline(), 8.0).offset(8.0, 8.0),
-        ))
-        .any(),
-        // iOS: a 51 × 31 track, green when on, and a 27 point thumb.
+        // Material 3: a 52 × 32 track; the thumb grows from 16 (off) to 24
+        // (on) as it slides, and the outline fades as the track fills.
+        Look::Material => {
+            let track = mix(
+                material::surface_container_highest(),
+                material::primary(),
+                tint,
+            );
+            let edge = material::outline();
+            let edge = edge.with_alpha((f32::from(edge.a) * (1.0 - tint)).round() as u8);
+            let thumb = mix(material::outline(), crate::theme::colors().on_primary, tint);
+            let size = (16.0 + 8.0 * travel).max(0.0);
+            let centre = 16.0 + 20.0 * travel;
+            zstack((
+                shape(52.0, 32.0, track, 16.0).border(2.0, edge),
+                shape(size, size, thumb, size / 2.0).offset(centre - size / 2.0, 16.0 - size / 2.0),
+            ))
+            .any()
+        }
+        // iOS: a 51 × 31 track that turns green, and a 27 point thumb that
+        // slides on a spring.
         Look::Cupertino => {
-            let track = if on {
-                cupertino::green()
-            } else {
-                cupertino::switch_off()
-            };
-            let x = if on { 22.0 } else { 2.0 };
+            let track = mix(cupertino::switch_off(), cupertino::green(), tint);
             zstack((
                 shape(51.0, 31.0, track, 15.5),
                 shape(27.0, 27.0, Color::WHITE, 13.5)
                     .border(0.5, cupertino::THUMB_EDGE)
-                    .offset(x, 2.0),
+                    .offset(2.0 + 20.0 * travel, 2.0),
             ))
             .any()
         }
     }
 }
 
-/// The checkbox alone, ticked or not.
-fn checkbox(on: bool, look: Look) -> AnyView {
+/// The checkbox alone: the box fills with `tint` and the mark grows in
+/// with `travel`.
+fn checkbox(travel: f32, tint: f32, look: Look) -> AnyView {
+    let mark = travel.max(0.0);
     match look {
-        Look::Material if on => zstack((
-            shape(18.0, 18.0, material::primary(), 2.0),
-            glyph_icon(Glyph::CHECK.color(crate::theme::colors().on_primary), 14.0)
-                .offset(2.0, 2.0),
-        ))
-        .any(),
-        Look::Material => ring(18.0, 18.0, 2.0, material::on_surface_variant(), 2.0).any(),
-        Look::Cupertino if on => zstack((
-            shape(22.0, 22.0, cupertino::blue(), 11.0),
-            glyph_icon(Glyph::CHECK.color(Color::WHITE), 14.0).offset(4.0, 4.0),
-        ))
-        .any(),
-        Look::Cupertino => ring(22.0, 22.0, 1.5, cupertino::gray(), 11.0).any(),
+        Look::Material => {
+            let fill = material::primary();
+            let fill = fill.with_alpha((f32::from(fill.a) * tint).round() as u8);
+            let edge = mix(material::on_surface_variant(), material::primary(), tint);
+            zstack((
+                shape(18.0, 18.0, fill, 2.0).border(2.0, edge),
+                (mark > 0.01).then(|| {
+                    glyph_icon(Glyph::CHECK.color(crate::theme::colors().on_primary), 14.0)
+                        .offset(2.0, 2.0)
+                        .scale(mark)
+                }),
+            ))
+            .any()
+        }
+        Look::Cupertino => {
+            let fill = cupertino::blue();
+            let fill = fill.with_alpha((f32::from(fill.a) * tint).round() as u8);
+            let edge = mix(cupertino::gray(), cupertino::blue(), tint);
+            zstack((
+                shape(22.0, 22.0, fill, 11.0).border(1.5, edge),
+                (mark > 0.01).then(|| {
+                    glyph_icon(Glyph::CHECK.color(Color::WHITE), 14.0)
+                        .offset(4.0, 4.0)
+                        .scale(mark)
+                }),
+            ))
+            .any()
+        }
     }
 }
 

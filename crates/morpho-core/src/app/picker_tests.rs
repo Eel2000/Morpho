@@ -135,7 +135,7 @@ fn segments_share_the_width_and_mark_the_chosen_one() {
 
 #[test]
 fn ios_segments_raise_the_chosen_one_on_a_grey_track() {
-    let (mut app, sort, _) = app(Look::Cupertino, PickerStyle::Segmented);
+    let (mut app, sort, clock) = app(Look::Cupertino, PickerStyle::Segmented);
     let frame = app.frame();
     let track = fills(&frame, Color::rgb(0xEE, 0xEE, 0xEF));
     assert_eq!(track.len(), 1);
@@ -143,7 +143,17 @@ fn ios_segments_raise_the_chosen_one_on_a_grey_track() {
     let pill = fills(&frame, Color::WHITE);
     assert_eq!(pill.len(), 1);
     assert_eq!(pill[0].height, 28.0);
+    let start = pill[0].x;
     tap(&mut app, find(&frame, "Popular").0);
     assert_eq!(sort.get(), Sort::Top);
+    // The pill slides there on a spring rather than jumping.
+    assert_eq!(fills(&app.frame(), Color::WHITE)[0].x, start, "still at the start");
+    clock.set(clock.get() + 0.1);
+    let midway = fills(&app.frame(), Color::WHITE)[0].x;
+    assert!(midway > start + 10.0 && midway < 250.0, "on its way: {midway}");
+    clock.set(clock.get() + 2.0);
+    app.frame();
+    let end = fills(&app.frame(), Color::WHITE)[0].x;
+    assert!(end > 250.0, "under the third segment: {end}");
     set_look(Look::Material);
 }
