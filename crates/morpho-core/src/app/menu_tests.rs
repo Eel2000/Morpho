@@ -58,6 +58,8 @@ impl Fixture {
 
     /// Lets every transition finish.
     fn settle(&mut self) -> DisplayList {
+        // A frame starts the transitions, the next ones run after they end.
+        self.app.frame();
         self.clock.set(self.clock.get() + 1.0);
         self.app.frame();
         self.app.frame()
@@ -167,9 +169,22 @@ fn back_closes_it() {
 fn an_ios_menu_is_250_wide_on_the_buttons_side() {
     let mut f = Fixture::new(Look::Cupertino);
     let frame = f.open();
-    let edit = find(&frame, "Edit");
+    let list = frame
+        .commands()
+        .iter()
+        .find_map(|cmd| match cmd {
+            DrawCmd::FillRoundRect { rect, color, .. }
+                if *color == Color::rgb(0xF2, 0xF2, 0xF2) =>
+            {
+                Some(*rect)
+            }
+            _ => None,
+        })
+        .expect("the list is drawn");
     // 250 wide, ending 8 from the right edge; titles 16 in.
-    assert_eq!(edit.x, 400.0 - 8.0 - 250.0 + 16.0);
+    assert_eq!(list.width, 250.0);
+    assert_eq!(list.x + list.width, 400.0 - 8.0);
+    assert_eq!(find(&frame, "Edit").x, list.x + 16.0);
     let red = text_of(&frame, "Delete").unwrap().1;
     assert_eq!(red, Color::rgb(0xFF, 0x3B, 0x30));
     set_look(Look::Material);
