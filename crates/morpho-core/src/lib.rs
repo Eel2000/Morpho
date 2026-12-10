@@ -41,9 +41,11 @@ pub mod prelude {
     pub use crate::text::{TextAlign, TextStyle};
     pub use crate::tree::{Axis, Flow, LayoutChildren, LayoutPolicy};
     pub use crate::view::{
-        app, button, component, flow, for_each, hstack, image, layout, lazy_hstack, lazy_vstack,
-        list, navigation_stack, scroll, secure_field, spacer, text, text_field, try_use_ctx,
-        use_ctx, use_navigator, vstack, zstack, Detent, Navigator, Role, TaskExt, View, ViewExt,
+        app, button, component, flow, for_each, hstack, image, label, layout, lazy_hstack,
+        lazy_vgrid, lazy_vstack, list, menu, navigation_stack, picker, progress, progress_value,
+        radio_group, scroll, secure_field, slider, spacer, tab, tab_view, text, text_field, toggle,
+        try_use_ctx, use_ctx, use_navigator, vstack, zstack, Columns, Detent, Glyph, Image,
+        ImageLoader, Navigator, PickerStyle, Role, TaskExt, ToggleStyle, View, ViewExt,
     };
     pub use crate::{Color, Size};
 }

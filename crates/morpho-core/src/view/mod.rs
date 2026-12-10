@@ -9,18 +9,23 @@
 mod any;
 mod clickable;
 mod component;
+mod controls;
 mod ctx;
 mod dialog;
 mod for_each;
+mod grid;
 mod icon;
 mod keyed;
+mod label;
 mod layout;
 mod lazy;
 mod leaf;
 mod list;
+mod menu;
 mod modified;
 mod navigation;
 mod option;
+mod picker;
 mod present;
 mod provide;
 mod reactive;
@@ -28,8 +33,10 @@ mod scroll;
 mod seq;
 mod sheet;
 mod stack;
+mod tabs;
 mod task;
 mod text_field;
+mod url_image;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -40,17 +47,26 @@ pub use clickable::{Clickable, ClickableState};
 #[doc(hidden)]
 pub use component::private as __private;
 pub use component::{component, component_with, not_skippable, Component, Handler, Props};
+pub use controls::{
+    progress, progress_value, radio_group, slider, toggle, IntoFraction, Progress, ProgressValue,
+    RadioGroup, Slider, Toggle, ToggleStyle,
+};
+pub(crate) use controls::{slider_thumb, SliderCtl, SpinnerCtl};
 pub use dialog::Dialog;
 pub use for_each::{for_each, ForEach, Row};
+pub use grid::{lazy_vgrid, Columns, LazyGrid};
 pub(crate) use icon::icon;
 pub use icon::Glyph;
 pub use keyed::Keyed;
+pub use label::{label, Label};
 pub use layout::{flow, layout, CustomLayout};
 pub(crate) use lazy::LazyHost;
 pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
-pub use leaf::{button, image, spacer, text, Button, Image, Role, Spacer, Text};
+pub use leaf::{button, image, spacer, text, Button, Image, ImageSource, Role, Spacer, Text};
 pub use list::{list, List, Refreshable, RefreshableState, Spinner};
 pub(crate) use list::{spinner_size, RefreshCtl, SwipeCtl};
+pub(crate) use menu::PopupCtl;
+pub use menu::{menu, Menu, MenuItems, MenuTrigger};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
 pub use navigation::{
@@ -59,6 +75,7 @@ pub use navigation::{
 };
 pub(crate) use navigation::{NavHost, EDGE_SWIPE_WIDTH};
 pub use option::OptionState;
+pub use picker::{picker, Picker, PickerStyle};
 pub use present::{Present, PresentState};
 pub use provide::{app, try_use_ctx, use_ctx, AppBuilder, IntoRoot, Provide};
 pub use reactive::{IntoReactive, Reactive};
@@ -67,9 +84,11 @@ pub use seq::ViewSeq;
 pub(crate) use sheet::SheetCtl;
 pub use sheet::{Detent, SheetFrame, SheetFrameState};
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
+pub use tabs::{tab, tab_view, Badge, Tab, TabSeq, TabView};
 pub use task::{TaskExt, WithTask, WithTaskId};
 pub(crate) use text_field::Field;
 pub use text_field::{secure_field, text_field, FieldPaint, TextField, TextFieldState};
+pub use url_image::ImageLoader;
 
 pub(crate) use component::apply_pending;
 
@@ -106,6 +125,12 @@ pub struct Cx {
     pub(crate) swipes: Vec<std::rc::Weak<SwipeCtl>>,
     /// Scrolls that refresh when pulled. Dead ones are dropped.
     pub(crate) refreshers: Vec<std::rc::Weak<RefreshCtl>>,
+    /// Spinners from `progress()`, turned each frame.
+    pub(crate) spinners: Vec<std::rc::Weak<SpinnerCtl>>,
+    /// Sliders the finger can move. Dead ones are dropped.
+    pub(crate) sliders: Vec<std::rc::Weak<SliderCtl>>,
+    /// Open menus and pickers, placed next to their button after layout.
+    pub(crate) popups: Vec<std::rc::Weak<PopupCtl>>,
 }
 
 impl Cx {
@@ -124,6 +149,9 @@ impl Cx {
             sheets: Vec::new(),
             swipes: Vec::new(),
             refreshers: Vec::new(),
+            spinners: Vec::new(),
+            sliders: Vec::new(),
+            popups: Vec::new(),
         }
     }
 

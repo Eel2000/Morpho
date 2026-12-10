@@ -12,6 +12,8 @@ description = "Morpho's HTTP client: reqwest on the I/O thread, awaited on the U
 webpki-roots = ["dep:webpki-root-certs"]
 
 [dependencies]
+# `ImageLoader`, which `Http::image_loader` makes.
+morpho-core = { path = "../morpho-core" }
 morpho-io = { path = "../morpho-io" }
 # rustls through the platform verifier, with ring as the crypto provider:
 # aws-lc-rs (reqwest's default) needs cmake to cross-compile for Android.
@@ -29,5 +31,4 @@ jni = { version = "0.22", default-features = false }
 ndk-context = "0.1"
 
 [dev-dependencies]
-morpho-core = { path = "../morpho-core" }
 serde = { version = "1", features = ["derive"] }

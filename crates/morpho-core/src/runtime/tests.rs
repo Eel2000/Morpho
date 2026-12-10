@@ -343,3 +343,56 @@ fn remember_inside_a_key_may_create_state_inside_init() {
     recompose();
     assert!(!n.is_alive(), "freed with its key");
 }
+
+// Run order: parents first, each derived just before its owner.
+
+#[test]
+fn a_derived_runs_just_before_the_scope_that_made_it() {
+    let n = State::new(1);
+    let log = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (l1, l2) = (log.clone(), log.clone());
+    let _parent = Scope::new(move || {
+        n.get();
+        l1.borrow_mut().push("parent");
+    });
+    let l3 = l2.clone();
+    let _child = Scope::new(move || {
+        let (l2, l3) = (l2.clone(), l3.clone());
+        let doubled = remember(move || {
+            derived(move || {
+                l2.borrow_mut().push("derived");
+                n.get() * 2
+            })
+        });
+        doubled.get();
+        l3.borrow_mut().push("child");
+    });
+    log.borrow_mut().clear();
+    n.set(2);
+    recompose();
+    assert_eq!(*log.borrow(), ["parent", "derived", "child"]);
+}
+
+#[test]
+fn chained_derived_values_settle_in_one_pass() {
+    let n = State::new(1);
+    let seen = Rc::new(Cell::new(0));
+    let s = seen.clone();
+    let _scope = Scope::new(move || {
+        let a = remember(|| derived(move || n.get() + 1));
+        let b = remember(|| derived(move || a.get() * 10));
+        s.set(b.get());
+    });
+    n.set(4);
+    recompose();
+    assert_eq!(seen.get(), 50);
+    assert!(!has_invalid_scopes());
+}
+
+#[test]
+fn an_idle_pass_runs_nothing() {
+    let scopes: Vec<_> = (0..1000).map(|_| Scope::new(|| {})).collect();
+    assert!(!has_invalid_scopes());
+    assert_eq!(recompose(), 0);
+    drop(scopes);
+}

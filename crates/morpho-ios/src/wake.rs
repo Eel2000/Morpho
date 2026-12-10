@@ -64,10 +64,10 @@ pub fn after(seconds: f64, f: fn()) {
 }
 
 /// Points the runtime's wake hook at the main dispatch queue: any thread
-/// can then get `request_frame` called on the main thread. Call it on the
+/// can then get `on_wake` called on the main thread. Call it on the
 /// main thread.
-pub fn install_wake_hook(request_frame: fn()) {
-    let context = request_frame as *mut c_void;
+pub fn install_wake_hook(on_wake: fn()) {
+    let context = on_wake as *mut c_void;
     let context = context as usize; // `Send` for the hook
     morpho_core::runtime::set_wake_hook(move || {
         if PENDING.swap(true, Ordering::AcqRel) {

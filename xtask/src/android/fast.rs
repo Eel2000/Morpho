@@ -60,6 +60,27 @@ fn manifest(app: &App) -> String {
         .replace("@LIB_NAME@", &app.lib_name)
         .replace("@LABEL@", &app.label)
         .replace("@PERMISSIONS@", &app.network.permissions())
+        .replace("@NETWORK_CONFIG@", app.network.application_attributes())
+}
+
+/// The rustls verifier's `res` folder, if the app checks certificates with
+/// it: its network security config.
+fn verifier_res(app: &App) -> Result<Option<PathBuf>> {
+    match &app.network.verifier {
+        Some(version) => Ok(Some(super::verifier::component(version)?.res)),
+        None => Ok(None),
+    }
+}
+
+/// Hashes the files below `dir`, by their paths relative to it and their
+/// contents.
+fn hash_files(hash: &mut Sha256, dir: &Path) -> Result {
+    for file in files_under(dir, None)? {
+        hash.update(file.strip_prefix(dir)?.to_string_lossy().as_bytes());
+        hash.update([0]);
+        hash.update(fs::read(&file)?);
+    }
+    Ok(())
 }
 
 /// The compiled Kotlin host: `classes*.dex` in `dir`.
@@ -77,11 +98,10 @@ pub fn fingerprint(app: &App, abis: &[String], host: &HostDex) -> Result<String>
         .chain_update(&host.key)
         .chain_update([0])
         .chain_update(abis.join(","));
-    let res = host_res_dir();
-    for file in files_under(&res, None)? {
-        hash.update(file.strip_prefix(&res)?.to_string_lossy().as_bytes());
+    hash_files(&mut hash, &host_res_dir())?;
+    if let Some(res) = verifier_res(app)? {
         hash.update([0]);
-        hash.update(fs::read(&file)?);
+        hash_files(&mut hash, &res)?;
     }
     Ok(hex(&hash.finalize()))
 }
@@ -128,7 +148,7 @@ fn files_under(dir: &Path, ext: Option<&str>) -> Result<Vec<PathBuf>> {
 pub fn host_dex(sdk: &Sdk, app: &App) -> Result<HostDex> {
     let sources = host_sources()?;
     let jars = match &app.network.verifier {
-        Some(version) => vec![super::verifier::classes_jar(version)?],
+        Some(version) => vec![super::verifier::component(version)?.jar],
         None => Vec::new(),
     };
     let kotlinc = kotlin::find()?;
@@ -217,21 +237,27 @@ pub fn package(sdk: &Sdk, app: &App, abis: &[String], host: &HostDex) -> Result<
     let manifest_path = out.join("AndroidManifest.xml");
     fs::write(&manifest_path, manifest(app))?;
 
-    // The host's icon, launch screen and theme. Fast to compile; done every time.
-    let compiled_res = out.join("res.zip");
-    exec(
-        cmd(sdk.build_tool("aapt2")?)
-            .args(["compile", "--dir"])
-            .arg(host_res_dir())
-            .arg("-o")
-            .arg(&compiled_res),
-    )?;
+    // The host's icon, launch screen and theme, and the rustls verifier's
+    // network security config. Fast to compile; done every time.
+    let mut compiled = vec![(host_res_dir(), out.join("res.zip"))];
+    if let Some(res) = verifier_res(app)? {
+        compiled.push((res, out.join("verifier-res.zip")));
+    }
+    for (dir, zip) in &compiled {
+        exec(
+            cmd(sdk.build_tool("aapt2")?)
+                .args(["compile", "--dir"])
+                .arg(dir)
+                .arg("-o")
+                .arg(zip),
+        )?;
+    }
 
     let resources = out.join("resources.apk");
     exec(
         cmd(sdk.build_tool("aapt2")?)
             .arg("link")
-            .arg(&compiled_res)
+            .args(compiled.iter().map(|(_, zip)| zip))
             .arg("-o")
             .arg(&resources)
             .arg("-I")
@@ -346,4 +372,50 @@ fn debug_keystore() -> Result<PathBuf> {
 
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::android::verifier::Network;
+
+    fn app(verifier: Option<&str>) -> App {
+        App {
+            name: "gallery".into(),
+            lib_name: "gallery".into(),
+            package: "dev.morpho.gallery".into(),
+            label: "Gallery".into(),
+            network: Network {
+                internet: verifier.is_some(),
+                verifier: verifier.map(Into::into),
+            },
+            gradle: None,
+        }
+    }
+
+    /// The `<application ...>` start tag of `manifest`.
+    fn application_tag(manifest: &str) -> &str {
+        let start = manifest.find("<application").unwrap();
+        let end = start + manifest[start..].find('>').unwrap();
+        &manifest[start..=end]
+    }
+
+    #[test]
+    fn with_the_verifier_the_application_points_at_its_network_config() {
+        let manifest = manifest(&app(Some("0.2.0")));
+        let tag = application_tag(&manifest);
+        assert!(tag.contains(r#"android:networkSecurityConfig="@xml/network_security_config""#));
+        assert!(tag.contains(r#"android:theme="@style/Theme.Morpho""#));
+        assert!(manifest.contains("android.permission.INTERNET"));
+        assert!(!manifest.contains("@NETWORK_CONFIG@"));
+        assert_eq!(manifest.matches("networkSecurityConfig").count(), 1);
+    }
+
+    #[test]
+    fn without_it_the_manifest_has_no_network_config() {
+        let manifest = manifest(&app(None));
+        assert!(!manifest.contains("networkSecurityConfig"));
+        assert!(!manifest.contains("@NETWORK_CONFIG@"));
+        assert!(application_tag(&manifest).contains(r#"android:theme="@style/Theme.Morpho""#));
+    }
 }

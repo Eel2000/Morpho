@@ -71,6 +71,17 @@ fn request_frame() {
     });
 }
 
+/// A task woke or a value was sent from another thread: schedule a frame,
+/// or in the background, where there are none, run that work now. The next
+/// frame shows the result.
+fn wake() {
+    if IN_BACKGROUND.get() {
+        with_host(|h| h.ui.tick());
+    } else {
+        request_frame();
+    }
+}
+
 /// Marks the host for a redraw and schedules a frame.
 fn invalidate() {
     with_host(|h| h.dirty = true);
@@ -94,7 +105,7 @@ pub unsafe fn start<A: IntoRoot>(window_scene: *mut c_void, app: impl FnOnce() -
     let mut ui = App::new(app().into_root(), renderer.text());
     ui.set_text_gestures(morpho_core::app::TextGestures::Ios);
     ui.on_frame_request(request_frame);
-    crate::wake::install_wake_hook(request_frame);
+    crate::wake::install_wake_hook(wake);
     HOST.set(Some(Host {
         ui,
         renderer,

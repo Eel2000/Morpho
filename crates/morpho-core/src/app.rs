@@ -24,6 +24,8 @@ const FLING_STOP_SPEED: f32 = 50.0;
 const WHEEL_LINE: f32 = 40.0;
 /// Only the last part of a drag sets the fling speed.
 const VELOCITY_WINDOW: f64 = 0.1;
+/// No fling when the finger was still for this long before release (s).
+const FLING_MAX_PAUSE: f64 = 0.05;
 /// Inside a scroll a press shows only after this long without moving, so
 /// starting a drag does not flash a ripple (Android's tap timeout).
 const TAP_TIMEOUT: f64 = 0.1;
@@ -108,6 +110,7 @@ pub struct App {
     sheet_drag: Option<sheets::SheetDrag>,
     /// What the finger does to list rows with swipe actions.
     swipe: swipe::SwipeTouch,
+    slider: slider::SliderTouch,
     /// A tap ran its action and no frame has shown the result yet. Taps
     /// until then are ignored: they would act on a screen that is out of
     /// date (a second tap on a row that already pushed a screen would push
@@ -158,6 +161,7 @@ impl App {
             edge: None,
             sheet_drag: None,
             swipe: swipe::SwipeTouch::default(),
+            slider: slider::SliderTouch::default(),
             tapped: false,
         }
     }
@@ -221,21 +225,35 @@ impl App {
         at.map(|t| (t - (self.clock)()).max(0.0))
     }
 
-    /// Recomposes what changed, lays out and paints. Logical pixels.
-    pub fn frame(&mut self) -> DisplayList {
-        self.needs_frame.set(false);
-        // Values sent from other threads, tasks that woke, then the
-        // components they invalidated. Tasks started by views that just
-        // appeared run in the next round.
+    /// Runs the app's work without drawing: applies values sent from other
+    /// threads, polls tasks that woke, and recomposes the components they
+    /// changed. Hosts call it while there is no window to draw into (the app
+    /// is in the background), so downloads, timers and saves keep going for
+    /// as long as the system lets the process run. The next
+    /// [`frame`](Self::frame) shows the result.
+    pub fn tick(&mut self) {
+        self.run_work();
+    }
+
+    /// Values sent from other threads, tasks that woke, then the components
+    /// they invalidated. Tasks started by views that just appeared run in
+    /// the next round.
+    fn run_work(&mut self) {
         for _ in 0..4 {
             runtime::apply_sent();
             runtime::run_ready();
-            runtime::recompose();
-            apply_pending(&mut self.cx);
+            let cx = &mut self.cx;
+            runtime::recompose_with(|| apply_pending(cx));
             if !runtime::has_work() {
                 break;
             }
         }
+    }
+
+    /// Recomposes what changed, lays out and paints. Logical pixels.
+    pub fn frame(&mut self) -> DisplayList {
+        self.needs_frame.set(false);
+        self.run_work();
         // Layers that finished leaving go; new ones start moving.
         self.step_layers();
         apply_pending(&mut self.cx);
@@ -260,9 +278,12 @@ impl App {
             self.layout();
         }
         self.place_layers();
+        // Menus next to their buttons, now that both are laid out.
+        self.place_popups();
         // After layout, which gives the actions' widths.
         let swipes_moving = self.step_swipes();
         let refresh_moving = self.step_refresh();
+        let spinners_turning = self.step_spinners();
         self.fire_long_press();
         self.step_ripples();
         self.blink_caret();
@@ -284,6 +305,7 @@ impl App {
             || sheets_moving
             || swipes_moving
             || refresh_moving
+            || spinners_turning
         {
             runtime::request_frame();
         }
@@ -495,6 +517,11 @@ impl App {
             self.pressed = None;
             self.ime.pressed = None;
         }
+        if self.slider_down(x, y) {
+            // A slider takes taps and drags; what holds it does not.
+            self.pressed = None;
+            self.ime.pressed = None;
+        }
         if let Some(node) = self.pressed {
             self.press(node, x, y, !scrolls.is_empty());
         }
@@ -523,6 +550,9 @@ impl App {
             return;
         }
         if self.sheet_drag_move(x, y) {
+            return;
+        }
+        if self.slider_move(x, y) {
             return;
         }
         if self.swipe_move(x, y) {
@@ -604,7 +634,7 @@ impl App {
             self.scrim_press = None;
             return;
         }
-        if self.swipe_up() {
+        if self.swipe_up() || self.slider_up(x, y) {
             self.pointer = None;
             self.pressed = None;
             self.ime.pressed = None;
@@ -674,6 +704,7 @@ impl App {
     pub fn pointer_cancel(&mut self) {
         self.edge_swipe_cancel();
         self.swipe_cancel();
+        self.slider_cancel();
         self.sheet_drag_cancel();
         self.ime.touch = None;
         self.scrim_press = None;
@@ -717,6 +748,10 @@ impl App {
         let (Some(first), Some(last)) = (samples.first(), samples.last()) else {
             return;
         };
+        // Held still, then released: the drag ends where it is.
+        if (self.clock)() - last.0 > FLING_MAX_PAUSE {
+            return;
+        }
         let dt = (last.0 - first.0) as f32;
         if dt <= 0.0 {
             return;
@@ -775,24 +810,41 @@ mod layers;
 mod magnifier;
 mod menu;
 mod navigate;
+mod popup;
 mod refresh;
 mod select;
 mod sheets;
+mod slider;
+mod spinner;
 mod stacks;
 mod swipe;
 
 pub use select::TextGestures;
 #[cfg(test)]
+mod controls_tests;
+#[cfg(test)]
 mod dialog_tests;
+#[cfg(test)]
+mod input_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
 mod list_tests;
 #[cfg(test)]
+mod menu_tests;
+#[cfg(test)]
+mod picker_tests;
+#[cfg(test)]
 mod provide_tests;
 #[cfg(test)]
 mod sheet_tests;
 #[cfg(test)]
+mod slider_tests;
+#[cfg(test)]
 mod stack_tests;
 #[cfg(test)]
+mod tab_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tick_tests;

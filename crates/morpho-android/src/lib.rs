@@ -403,12 +403,18 @@ mod host {
     }
 
     /// Main looper callback: drains the wake pipe and schedules a frame,
-    /// which applies sent values and polls woken tasks.
+    /// which applies sent values and polls woken tasks. Without a window
+    /// (the app is in the background) there are no frames, so it runs that
+    /// work now; the next frame shows the result.
     unsafe extern "C" fn on_wake(fd: c_int, _events: c_int, _data: *mut c_void) -> c_int {
         let mut buf = [0u8; 64];
         // SAFETY: reading into a local buffer from our non-blocking pipe.
         while unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
-        request_frame();
+        if HAS_WINDOW.get() {
+            request_frame();
+        } else {
+            with_host(|host| host.ui.tick());
+        }
         1 // keep watching
     }
 

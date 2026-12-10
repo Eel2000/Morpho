@@ -3,7 +3,7 @@
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn main() {
-    morpho_desktop::run(todo::todo_app);
+    morpho_desktop::run(todo::todo());
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]

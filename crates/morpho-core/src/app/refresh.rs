@@ -172,6 +172,7 @@ impl App {
             look: ctl.look,
             progress: (pull / THRESHOLD).min(1.0),
             phase: refreshing.map(|start| (now - start) as f32),
+            framed: true,
         };
         if tree.content(ctl.indicator) != Some(&Content::Spinner(spinner.clone())) {
             tree.set_content(ctl.indicator, Some(Content::Spinner(spinner)));

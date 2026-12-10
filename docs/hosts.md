@@ -187,7 +187,7 @@ Rules:
             └──────┬───────┘
                    │ not visible
             ┌──────▼───────┐
-            │  Background  │  (surface released, GPU caches purged, tasks keep running briefly)
+            │  Background  │  (surface released, GPU caches purged, tasks keep running briefly: `App::tick`)
             └──────┬───────┘
                    │ OS kills or user quits
             ┌──────▼───────┐

@@ -335,7 +335,7 @@ let todos: Vec<Todo> = api.get("https://example.com/todos").send().await?.json()
 - **JSON is decoded on the UI thread** from bytes read on the I/O thread, so app types need not be `Send`. Request bodies are serialised on the calling thread for the same reason.
 - **reqwest needs Tokio's runtime in places that do not await:** building the client (its timers) and calling `send`, which starts the timeout timer when called. The client is built inside `morpho_io::with_runtime` (new), and `send`, `bytes` and `text` are called inside the future that runs on the I/O thread.
 - **Android:** on first use `morpho-http` hands the verifier the JVM and the `Context` that `morpho-android` registered with `ndk-context` (`init_with_env`), so `morpho-android` does not depend on it. The Kotlin component is an `.aar` in rustls's Maven archive on GitHub, versioned like the `rustls-platform-verifier-android` crate:
-  - **fast path:** xtask reads the app's `cargo tree`, downloads the `.aar` once into `~/.morpho`, checks it against a SHA-256 pinned in `xtask/src/android/verifier.rs`, and dexes its `classes.jar` with the host. It leaves out the `.aar`'s network security config, which only lets the verifier fetch revocation lists over plain HTTP. It also adds INTERNET to the manifest when the app uses `morpho-http` or `reqwest`.
+  - **fast path:** xtask reads the app's `cargo tree`, downloads the `.aar` once into `~/.morpho`, checks it against a SHA-256 pinned in `xtask/src/android/verifier.rs`, and dexes its `classes.jar` with the host. It also compiles the `.aar`'s `res` folder, a network security config that lets the verifier fetch revocation lists (CRLs) over plain HTTP from the hosts CAs publish them on, and points the manifest's `android:networkSecurityConfig` at it. Without it, a certificate that names no OCSP responder (Let's Encrypt's and Google Trust Services' since 2025) fails as revoked: Android falls back from OCSP to the CRL and accepts the certificate only if it can read that CRL. It also adds INTERNET to the manifest when the app uses `morpho-http` or `reqwest`.
   - **Gradle:** the app's `settings.gradle.kts` (the counter template) reads the version from `cargo tree` and adds the Maven repository; the `:morpho` module adds the dependency. The module's new `consumer-rules.pro` keeps `org.rustls.platformverifier` and `dev.morpho` through R8 (before, nothing kept the host's methods that only Rust calls, such as `MorphoIme.request` and `MorphoBack.setWanted`).
 - `webpki-roots` uses the `webpki-root-certs` crate (whole certificates, which reqwest needs) as the only roots.
 
@@ -358,6 +358,13 @@ let todos: Vec<Todo> = db.call(|c| Todo::all(c)).await?;
 - **No Tokio:** the thread reads a std channel and fills a slot the future polls, so any executor can await a call and apps that only use SQLite carry no runtime. `morpho-sqlite` depends on `morpho-core` only, for `paths::data_dir`.
 - **Errors:** one `Error` enum. `Sqlite` comes from the closure. `Open` and `Migration { number }` mean the database could not be set up: the failed migration is rolled back, and every call returns the same error, so a screen can show it. `TooNew { version, known }` refuses a database written by a newer app (more migrations than this one has), rather than running against a schema it does not know.
 - A migration may hold several statements (`execute_batch`), and the version is set in the same transaction.
+
+**Built (live queries):** `db.watch(|c| query)` in a component body returns `State<Watched<T>>` (`Option<Result<T>>`, `None` until the first run). How it works, all on the database's thread:
+- While the query runs, SQLite's **authorizer** records each table it reads. The statement cache is flushed first, because SQLite only asks the authorizer while compiling. The tables are recorded again on every run.
+- The **update hook** records each table a statement writes to; the **rollback hook** forgets them.
+- After each call, once nothing is left uncommitted, every live query that read a changed table runs again and sends its result with a `StateSender`. A transaction of 1,000 inserts runs it once; a rolled-back one, not at all.
+- The query is registered by `remember` in the calling component; when the component goes, its handle is dropped and the query is removed. On a database that failed to open or migrate, the state holds that error and the query never runs. A query that panics gives `Error::WatchPanicked`.
+- Not seen: changes made by another process or another connection to the same file.
 - **A panic in a call** is raised where it is awaited, like `background`; an open transaction is rolled back and the database goes on.
 - **Dropping the last `Db` does not wait:** the thread finishes the calls already made, then closes. Opening the same file again straight after can overtake them; the tests wait for a call first.
 - WAL mode and foreign keys are on; `journal_mode` answers `memory` for `Db::memory()`.
@@ -373,6 +380,52 @@ These are leaf views on top of the pieces above. Their look per platform is in c
 | `tab_view` | One `navigation_stack` per tab, kept alive across tab switches; the bar at the bottom |
 | `image(url)` | `morpho-http`, decoding on the worker pool, a memory cache |
 | `lazy_vgrid` | `lazy_vstack`'s machinery with rows of cells |
+
+**Built (M3d part 1):** `toggle` (`ToggleStyle::Switch` and `Checkbox`), `radio_group`, `progress()` and `progress_value(..)`, in `view/controls.rs`. How it came out:
+- They are drawn from stacks and modifiers (rounded boxes, outlines, the `Glyph::CHECK` line icon), each in a component of its own that reads the state, so a change redraws the control without running the screen's body. Tapping anywhere on a toggle's row flips it; tapping a radio row picks it.
+- Sizes follow the platforms: Material 3's 52 × 32 switch (thumb 24 on, 16 off), 18 pt checkbox and 20 pt radio; the iOS 51 × 31 green switch, a Reminders-style circle for the checkbox, and a checkmark on the chosen row of a radio group, with hairlines between rows.
+- `progress()` reuses pull to refresh's spinner without its disc (`Spinner::framed`); the app turns every shown spinner each frame (`app/spinner.rs`) and stops asking for frames when none is left. `progress_value` takes an `f32`, a `State<f32>`, a `Derived<f32>` or a closure (`IntoFraction`); outside 0 to 1 it is clamped.
+- Not animated yet: a switch's thumb jumps. `label` waits for public icons (M4).
+
+**Built (M3d part 2):** `slider(value, a..=b)` with `.step(s)` and `.on_editing_changed(..)`, as sketched in controls.md, in `view/controls.rs` (drawing) and `app/slider.rs` (the finger).
+- Drawn by a small layout policy: the track across the whole width, the filled part up to the thumb's centre, the thumb kept inside at both ends. Material 3: a 4 pt track, a 20 pt thumb, 48 pt tall. iOS: the blue fill, a white 28 pt thumb with a thin edge, 44 pt tall.
+- The finger, like a swipe row's: past the touch slop, a drag more horizontal than vertical becomes the slider's (a vertical one scrolls), and the press and ripple of what holds the slider are cancelled. Material: a tap moves the thumb to the finger and a drag keeps it under the finger. Cupertino, as `UISlider`: a tap does nothing and a drag moves the thumb by as much as the finger. Values snap to the step and stay in the range; the finger may leave the slider while it drags. `on_editing_changed` hears `true` when a drag takes the slider (or a tap lands) and `false` when it ends or the system takes the pointer.
+- Not yet: the thumb does not grow while pressed (Material) and there is no haptic tick per step.
+
+**Built (M3d part 3):** `tab_view((tab(label, glyph, screen), ..)).selection(state)`, with `.badge(..)` on a tab, in `view/tabs.rs`.
+- Every tab's screen is built once, in one `zstack`; the ones not shown are hidden (not painted, no input, their navigation stack ignored by back) and keep their state, tasks, stack and scroll positions, as `UITabBarController` and Compose's saved state do. `.selection(..)` is the shown tab's index, for switching from code; without it the tab view keeps its own.
+- The bar: Material 3's navigation bar (80 dp, the icon in a 64 × 32 pill when selected, labels under the icons) or the iOS tab bar (49 pt, a hairline above, blue for the selected tab, grey for the others). Both fill the home indicator's area below them, as the top bars fill the status bar's.
+- `.badge(..)` takes a closure, read again when the states it reads change: a count (none at 0, "99+" past 99), `true` for a dot, or text.
+- Icons: controls.md's `Icon::Home` is the coming icon API (M4); until then a tab takes a `Glyph`, now public with `HOME`, `SEARCH`, `PERSON`, `LIST` and `STAR` added to the line glyphs.
+- Not yet: tapping the selected tab does not pop its stack to the root or scroll to the top; switching is instant, without Material's fade.
+
+**Built (M3d part 4):** `label(title, glyph)` with `.color(..)`, in `view/label.rs`: the icon before the title, 8 apart and centred on each other, in one colour (the look's text colour unless set). Material: a 24 dp icon with 16 dp text; iOS: 22 pt with 17 pt. More line glyphs for labels, menus and pickers: `PLUS`, `PENCIL`, `TRASH`, `SETTINGS`, `MORE`, `MORE_HORIZONTAL`, `CHEVRON_DOWN`, `CHEVRON_UP_DOWN`.
+- Not yet: `button(label(..), ..)`. Buttons still take a string; a label inside one comes with the button styles (`ButtonStyle`, controls.md §4), which are not built. Until then a label can be made tappable with `.clickable(..)`.
+
+**Built (M3d part 5):** `menu(trigger, items)`, in `view/menu.rs` and `app/popup.rs`. The trigger is a `Glyph` (an icon in a 48 dp / 44 pt target), a word, or a `label`; the items are buttons, in an array, a `Vec` or a tuple, and `Role::Destructive` ones are red.
+- The list is a presented layer: modal without a scrim, so a tap outside closes it and reaches nothing below, and back closes it (`wants_back` is true while it shows). Tapping an item closes the menu and runs it. It grows in from smaller and fades (Material 0.15 s; iOS 0.3 s).
+- **Placement:** the layer lays the list out at the window's top left; after layout the app moves it under its button: from the button's start (Material) or on the button's side of the window (iOS), above the button when there is no room below, always 8 from the window's edges and inside the safe area and clear of the keyboard.
+- **Looks:** Material 3's menu (rows 48 dp, 16 dp text, 4 dp corners, 112 to 280 dp wide in steps of 56) and the iOS pull-down menu (250 pt, rows 44 pt, 13 pt corners, hairlines between rows). Material's width is estimated from the longest title: rows fill the list's width, so the list cannot take its width from them.
+- Not yet: icons in items (they come with `button(label(..))`), submenus, sections, a shadow (the list has a thin edge instead), long-press context menus (post-V1).
+
+**Built (M3d part 6):** `picker(selection, options).picker_style(..)`, in `view/picker.rs`; options are titles and values, like `radio_group`.
+- `PickerStyle::Menu` (the default) is a button showing the current title that opens the menu's popup (part 5) with every option and a check on the current one; picking one sets `selection` and closes it. Material: an outlined 56 dp field with a down arrow (the exposed dropdown menu, without a floating label yet). iOS: the title in blue with up and down chevrons (the pop-up button).
+- `PickerStyle::Segmented`: the options side by side in equal widths. Material 3's segmented button (40 dp, outlined, the chosen segment filled with a check); the iOS segmented control (a 32 pt grey track, the chosen segment a white pill, dividers between the others).
+- A value that is no option shows as the first title in a menu picker and marks no segment.
+- Not yet: the Material field's floating label, the menu matching the field's width, the iOS pill sliding between segments.
+
+**Built (M3d part 7):** `lazy_vgrid(items, key, cell).columns(..).spacing(..)`, in `view/grid.rs`, on `lazy_vstack`: the items are cut into rows of as many cells as there are columns, each row keyed by its first cell, and only the rows near the visible area are built. Cells share the width; the last row keeps the others' column widths.
+- `Columns::Fixed(n)` or `Columns::Adaptive(min)`: as many columns as fit at least `min` wide. The adaptive count follows the width the grid was laid out in (a small layout policy notes it in a state), so the first frame a grid shows it is laid out in one column and the next in the right count, and a rotation re-cuts the rows.
+- Pull to refresh comes from the scroll around it: `scroll(lazy_vgrid(..)).refreshable(..)`.
+- Not yet: cells keyed on their own (a row's cells are built again when one of its items changes or the rows are re-cut), sections, horizontal grids.
+
+**Built (M3d part 8, M3d is done):** `image(Image::url(..))`, in `view/url_image.rs`, with `Http::image_loader()` in `morpho-http`.
+- Core does not reach the network: an `ImageLoader` provided above the image fetches the bytes. `morpho_http::Http::image_loader()` makes one that fetches with the client on the I/O thread; tests and other clients give `ImageLoader::new(fetch)` their own async function.
+- The loader keeps the images it fetched in a **memory cache** (32 MiB of encoded bytes by default, `.cache_bytes(..)`), least recently used first out, so a URL shown again draws in its first frame. Clones share the cache.
+- `image(..)` now takes an `ImageSource`: `ImageData` as before, or `Image::url(..)`. Until the image arrives, or if it fails, it is empty and as large as its modifiers make it; with no loader provided it stays empty (and says so on stderr in debug builds).
+- **JPEG:** `ImageData::jpeg` reads the size from the frame header and `ImageData::decode` tells PNG from JPEG, so photos from servers work; Skia decodes both.
+- **Decoding:** core only reads headers; the backend decodes an image the first time it is drawn, and #57 bounds its decoded-image cache. Moving that decode off the UI thread is left for later.
+- Not yet: `Image::file(..)`, WebP, a placeholder or failure view, sharing one fetch between images asking for the same URL at once.
 
 ## 12. Decisions
 

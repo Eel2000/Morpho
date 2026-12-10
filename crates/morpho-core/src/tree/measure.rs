@@ -19,6 +19,10 @@ pub enum LayoutError {
     /// `fill_max_*` was used on an axis with infinite space, for example
     /// `fill_max_height()` inside a vertical scroll container.
     FillMaxOnUnboundedAxis { node: NodeId, axis: Axis },
+    /// `weight` was used in a stack with unbounded space along its axis,
+    /// for example inside a vertical scroll: there is no leftover space to
+    /// share, so the view gets none.
+    WeightOnUnboundedAxis { node: NodeId, axis: Axis },
 }
 
 impl fmt::Display for LayoutError {
@@ -28,6 +32,12 @@ impl fmt::Display for LayoutError {
                 f,
                 "fill_max on the {axis:?} axis, but the parent gives unbounded space there \
                  (for example fill_max_height inside a vertical scroll)"
+            ),
+            LayoutError::WeightOnUnboundedAxis { axis, .. } => write!(
+                f,
+                "weight on the {axis:?} axis, but the stack has unbounded space there \
+                 (for example inside a vertical scroll), so the view gets no space; \
+                 give it a size instead"
             ),
         }
     }
@@ -380,6 +390,17 @@ impl Tree {
             let leftover = (target - used - gaps_total).max(0.0);
             for (i, &ch) in children.iter().enumerate() {
                 if let Some(w) = data[i].weight {
+                    // A spacer getting nothing there is expected.
+                    if !main_max.is_finite() && !matches!(self.node(ch).kind, Kind::Spacer) {
+                        self.errors.push(LayoutError::WeightOnUnboundedAxis {
+                            node: ch,
+                            axis: if vertical {
+                                Axis::Vertical
+                            } else {
+                                Axis::Horizontal
+                            },
+                        });
+                    }
                     let share = leftover * w / weight_sum;
                     sizes[i] = self.measure_outer(ch, child(share, share));
                     used += main(sizes[i]);
