@@ -266,3 +266,162 @@ fn a_view_awaits_a_call_in_a_task() {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
+
+// Live queries.
+
+/// Frames until the app draws `want`, for up to 5 s.
+fn shows(app: &mut App, want: &[&str]) {
+    let start = Instant::now();
+    loop {
+        let shown: Vec<String> = app
+            .frame()
+            .commands()
+            .iter()
+            .filter_map(|c| match c {
+                DrawCmd::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        if shown == want {
+            return;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "still {shown:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Waits for every call made so far (and the refresh after each).
+fn settle(db: &Db) {
+    block_on(db.call(|_| Ok(()))).unwrap();
+}
+
+fn insert(db: &Db, title: &'static str) {
+    block_on(db.call(move |c| c.execute("INSERT INTO todos (title) VALUES (?1)", [title])))
+        .unwrap();
+}
+
+/// A view that lists the titles from a live query, counting its runs.
+fn watching(db: &Db, runs: Arc<AtomicU32>, shown: State<bool>) -> App {
+    let db = db.clone();
+    let root = component(move || {
+        let db = db.clone();
+        let runs = runs.clone();
+        shown.get().then(move || {
+            component(move || {
+                let runs = runs.clone();
+                let titles = db.watch(move |c| {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    let mut q = c.prepare_cached("SELECT title FROM todos ORDER BY id")?;
+                    let rows = q.query_map([], |r| r.get::<_, String>(0))?.collect();
+                    rows
+                });
+                let line = titles.with(|t| match t {
+                    None => "loading".to_owned(),
+                    Some(Ok(all)) => all.join(", "),
+                    Some(Err(e)) => e.to_string(),
+                });
+                text(line)
+            })
+        })
+    });
+    let mut app = App::new(root, Rc::new(FixedWidthText));
+    app.resize(Size::new(400.0, 800.0));
+    app
+}
+
+const WITH_OTHER: &[&str] = &[
+    "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+     CREATE TABLE other (id INTEGER PRIMARY KEY)",
+];
+
+#[test]
+fn a_live_query_runs_again_when_its_table_changes() {
+    let db = Db::memory().migrations(WITH_OTHER);
+    insert(&db, "a");
+    let runs = Arc::new(AtomicU32::new(0));
+    let mut app = watching(&db, runs.clone(), State::new(true));
+    shows(&mut app, &["a"]);
+
+    insert(&db, "b");
+    shows(&mut app, &["a, b"]);
+    assert_eq!(runs.load(Ordering::SeqCst), 2);
+
+    // Another table: not run again.
+    block_on(db.call(|c| c.execute("INSERT INTO other DEFAULT VALUES", []))).unwrap();
+    settle(&db);
+    assert_eq!(runs.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn a_transaction_runs_it_once_and_a_rollback_not_at_all() {
+    let db = Db::memory().migrations(WITH_OTHER);
+    let runs = Arc::new(AtomicU32::new(0));
+    let mut app = watching(&db, runs.clone(), State::new(true));
+    shows(&mut app, &[""]);
+
+    block_on(db.call(|c| {
+        let tx = c.transaction()?;
+        for i in 0..100 {
+            tx.execute("INSERT INTO todos (title) VALUES (?1)", [i.to_string()])?;
+        }
+        tx.commit()
+    }))
+    .unwrap();
+    settle(&db);
+    assert_eq!(runs.load(Ordering::SeqCst), 2);
+
+    block_on(db.call(|c| {
+        let tx = c.transaction()?;
+        tx.execute("DELETE FROM todos", [])?;
+        tx.rollback()
+    }))
+    .unwrap();
+    settle(&db);
+    assert_eq!(
+        runs.load(Ordering::SeqCst),
+        2,
+        "rolled back: nothing changed"
+    );
+}
+
+#[test]
+fn a_live_query_ends_with_its_component() {
+    let db = Db::memory().migrations(WITH_OTHER);
+    let runs = Arc::new(AtomicU32::new(0));
+    let shown = State::new(true);
+    let mut app = watching(&db, runs.clone(), shown);
+    shows(&mut app, &[""]);
+    shown.set(false);
+    shows(&mut app, &[]);
+    settle(&db);
+
+    insert(&db, "after");
+    settle(&db);
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_live_query_on_a_failed_database_shows_the_error() {
+    let db = Db::memory().migrations(&["NOT SQL"]);
+    let runs = Arc::new(AtomicU32::new(0));
+    let mut app = watching(&db, runs.clone(), State::new(true));
+    let start = Instant::now();
+    loop {
+        let shown: Vec<String> = app
+            .frame()
+            .commands()
+            .iter()
+            .filter_map(|c| match c {
+                DrawCmd::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        if shown.len() == 1 && shown[0] != "loading" {
+            assert!(shown[0].contains("migration 1"), "{shown:?}");
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "still {shown:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(runs.load(Ordering::SeqCst), 0);
+}
