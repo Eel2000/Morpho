@@ -59,11 +59,35 @@ struct PendingPress {
 /// A ripple on screen.
 struct Ripple {
     node: NodeId,
-    /// Touch point from the node's top-left corner.
+    /// Where the effect draws: the node, or a part of it marked with
+    /// `.press_target()`.
+    target: NodeId,
+    /// Touch point from the target's top-left corner.
     origin: (f32, f32),
     start: f64,
     /// When the finger lifted (or the press was cancelled).
     released: Option<f64>,
+    effect: crate::view::PressEffect,
+    color: crate::Color,
+    /// How far the press has gone in, on a spring (0 out, 1 in; it
+    /// overshoots on the way back).
+    amount: f32,
+    velocity: f32,
+    stepped: f64,
+}
+
+/// The springs a press moves on: quick and firm going in, bouncy coming
+/// back (Material 3 Expressive's fast spatial spring; on iOS a spring with
+/// a little bounce, like an interactive glass control).
+fn press_spring(look: crate::env::Look, released: bool) -> (f32, f32) {
+    match (released, look) {
+        (false, _) => (1600.0, 1.0),
+        (true, crate::env::Look::Material) => match crate::animation::motion_scheme() {
+            crate::animation::MotionScheme::Expressive => (800.0, 0.6),
+            crate::animation::MotionScheme::Standard => (1400.0, 0.9),
+        },
+        (true, crate::env::Look::Cupertino) => (320.0, 0.7),
+    }
 }
 
 /// A scroll still moving after a fast release.
@@ -362,11 +386,34 @@ impl App {
                 self.start_ripple(p.node, p.origin, None);
             }
         }
+        let look = crate::env::look();
+        for r in &mut self.ripples {
+            // Held at least as long as the ripple grows, so a quick tap
+            // still shows.
+            let out = r
+                .released
+                .is_some_and(|up| now >= fade_out_start(r.start, up));
+            let (k, z) = press_spring(look, out);
+            let goal = if out { 0.0 } else { 1.0 };
+            let c = 2.0 * z * k.sqrt();
+            let mut dt = (now - r.stepped).clamp(0.0, 0.1) as f32;
+            while dt > 0.0 {
+                let h = dt.min(1.0 / 240.0);
+                r.velocity += (-k * (r.amount - goal) - c * r.velocity) * h;
+                r.amount += r.velocity * h;
+                dt -= h;
+            }
+            r.stepped = now;
+        }
         let tree = &self.cx.tree;
         self.ripples.retain(|r| {
-            tree.contains(r.node)
-                && r.released
-                    .is_none_or(|up| now < fade_out_start(r.start, up) + RIPPLE_FADE_OUT)
+            let fading = r
+                .released
+                .is_none_or(|up| now < fade_out_start(r.start, up) + RIPPLE_FADE_OUT);
+            // Only scales and shapes move on the spring.
+            let springs = r.effect.scale.is_some() || r.effect.corner.is_some();
+            let springing = springs && (r.amount.abs() > 0.002 || r.velocity.abs() > 0.02);
+            tree.contains(r.node) && tree.contains(r.target) && (fading || springing)
         });
         self.cx.tree.ink = self
             .ripples
@@ -380,11 +427,14 @@ impl App {
                         as f32
                 });
                 Ink {
-                    node: r.node,
+                    target: r.target,
                     origin: r.origin,
                     grow: fast_out_slow_in(grown),
                     travel: grown,
                     alpha: fade_in.min(fade_out),
+                    amount: r.amount,
+                    effect: r.effect,
+                    color: r.color,
                 }
             })
             .collect();
@@ -392,11 +442,39 @@ impl App {
 
     fn start_ripple(&mut self, node: NodeId, origin: (f32, f32), released: Option<f64>) {
         let now = (self.clock)();
+        let tree = &self.cx.tree;
+        let modifiers = tree.modifiers(node);
+        let color = modifiers
+            .iter()
+            .rev()
+            .find_map(|m| match *m {
+                Modifier::Ripple(c) => Some(c),
+                _ => None,
+            })
+            .unwrap_or(crate::theme::colors().on_surface);
+        let effect = modifiers
+            .iter()
+            .rev()
+            .find_map(|m| match *m {
+                Modifier::Press(e) => Some(e),
+                _ => None,
+            })
+            .unwrap_or_else(|| crate::view::PressEffect::platform(crate::env::look()));
+        // The finger, from the target's corner rather than the node's.
+        let target = tree.press_target(node).unwrap_or(node);
+        let (f, t) = (tree.frame(node), tree.frame(target));
+        let origin = (origin.0 + f.x - t.x, origin.1 + f.y - t.y);
         self.ripples.push(Ripple {
             node,
+            target,
             origin,
             start: now,
             released,
+            effect,
+            color: effect.ripple_color.unwrap_or(color),
+            amount: 0.0,
+            velocity: 0.0,
+            stepped: now,
         });
         self.repaint();
     }

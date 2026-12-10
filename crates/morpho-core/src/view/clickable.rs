@@ -20,6 +20,7 @@ use crate::Color;
 pub struct Clickable<V> {
     view: V,
     color: Color,
+    effect: Option<super::PressEffect>,
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
@@ -34,6 +35,7 @@ impl<V: View> Clickable<V> {
         Self {
             view,
             color: crate::theme::colors().on_surface,
+            effect: None,
             on_tap: RefCell::new(Some(Box::new(on_tap))),
         }
     }
@@ -44,6 +46,21 @@ impl<V: View> Clickable<V> {
     pub fn ripple_color(mut self, color: Color) -> Self {
         self.color = color;
         self
+    }
+
+    /// How a press shows, instead of the platform's way (Material's
+    /// ripple, iOS's dimming). See [`PressEffect`](super::PressEffect).
+    pub fn press_effect(mut self, effect: super::PressEffect) -> Self {
+        self.effect = Some(effect);
+        self
+    }
+
+    fn marker(&self) -> Vec<Modifier> {
+        let mut m = vec![Modifier::Ripple(self.color)];
+        if let Some(effect) = self.effect {
+            m.push(Modifier::Press(effect));
+        }
+        m
     }
 
     fn take_callback(&self) -> Box<dyn FnMut()> {
@@ -59,7 +76,7 @@ impl<V: View> View for Clickable<V> {
 
     fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
         let (node, inner) = self.view.build(cx);
-        let segment = cx.tree.add_segment(node, &[Modifier::Ripple(self.color)]);
+        let segment = cx.tree.add_segment(node, &self.marker());
         cx.segment_taps
             .insert(segment, Rc::new(RefCell::new(self.take_callback())));
         (node, ClickableState { inner, segment })
@@ -67,10 +84,9 @@ impl<V: View> View for Clickable<V> {
 
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx) {
         self.view.rebuild(&prev.view, &mut state.inner, cx);
-        if self.color != prev.color {
+        if self.color != prev.color || self.effect != prev.effect {
             let node = V::node(&state.inner);
-            cx.tree
-                .set_segment(node, state.segment, &[Modifier::Ripple(self.color)]);
+            cx.tree.set_segment(node, state.segment, &self.marker());
         }
         if let Some(handler) = cx.segment_taps.get(&state.segment) {
             *handler.borrow_mut() = self.take_callback();

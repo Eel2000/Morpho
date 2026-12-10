@@ -255,4 +255,8 @@ modifier_methods! {
     /// Draws the view turned this many degrees clockwise around its
     /// centre. Drawing only.
     fn rotation(degrees: f32) => Modifier::Rotation(degrees);
+    /// Marks where the press effect of the tappable view around this one
+    /// draws: the icon's pill in a navigation bar tab, rather than the
+    /// whole tab.
+    fn press_target() => Modifier::PressTarget;
 }

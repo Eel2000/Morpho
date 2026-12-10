@@ -58,6 +58,43 @@ pub fn buttons() -> impl View {
             .background(CARD)
             .corner_radius(10.0)
             .clickable(tap),
+            // Press effects: where a press shows and how.
+            vstack((
+                // The ripple only on the icon, as in a navigation bar.
+                hstack((
+                    text("Ripple on the icon only").font_size(17.0).weight(1.0),
+                    text("★")
+                        .font_size(20.0)
+                        .padding(10.0)
+                        .corner_radius(20.0)
+                        .press_target(),
+                ))
+                .alignment(Align::Center)
+                .padding_insets(Insets::symmetric(14.0, 4.0))
+                .fill_max_width()
+                .background(CARD)
+                .corner_radius(10.0)
+                .clickable(tap),
+                // A card that shrinks and springs back.
+                text("Shrinks and springs back")
+                    .font_size(17.0)
+                    .padding(16.0)
+                    .fill_max_width()
+                    .background(CARD)
+                    .corner_radius(16.0)
+                    .clickable(tap)
+                    .press_effect(PressEffect::scale(0.95)),
+                // A colour that shows while pressed, with no ripple.
+                text("Turns blue while pressed")
+                    .font_size(17.0)
+                    .padding(16.0)
+                    .fill_max_width()
+                    .background(CARD)
+                    .corner_radius(10.0)
+                    .clickable(tap)
+                    .press_effect(PressEffect::highlight(colors().primary.with_alpha(40))),
+            ))
+            .spacing(8.0),
             text(rx!("{taps} taps so far")).font_size(14.0).color(MUTED),
         ))
         .spacing(8.0),

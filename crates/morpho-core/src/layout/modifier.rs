@@ -134,6 +134,13 @@ pub enum Modifier {
     /// corner radius, in this colour at the pressed-state opacity. Does not
     /// change layout. Added by [`crate::view::Clickable`] and [`crate::view::Button`].
     Ripple(Color),
+    /// How a press on the node with the `Ripple` before it shows (the
+    /// platform's way when absent). Does not change layout.
+    Press(crate::view::PressEffect),
+    /// Where the press effect of the tappable view around this one draws
+    /// (a tab's icon pill rather than the whole tab). Does not change
+    /// layout.
+    PressTarget,
     /// Draws the node and its subtree as one group at this opacity (0 to
     /// 1). Does not change layout or input.
     Opacity(f32),
