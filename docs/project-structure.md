@@ -1,6 +1,6 @@
 # How a Morpho app is laid out
 
-A Morpho app is one Rust crate. Its files follow one layout, so any screen or reusable piece is where you expect it. [examples/gallery](../examples/gallery) is the reference; the future `morpho new` template (M4) will generate this layout.
+A Morpho app is one Rust crate. Its files follow one layout, so any screen or reusable piece is where you expect it. [examples/gallery](../examples/gallery) is the reference. In M4, `morpho new my_app` (from `morpho-cli`) generates this layout, with Morpho's crates from crates.io, so an app no longer lives inside a clone of the Morpho repository.
 
 ```
 my_app/
