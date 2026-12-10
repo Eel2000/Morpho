@@ -1,0 +1,35 @@
+# Publishing Morpho on crates.io
+
+**The rule (2026-12-10):** a **pre-release** (`0.2.0-alpha.1`, `-beta.1`, `-rc.1`) is tagged on **`staging`**; a **release** (`0.2.0`) is tagged on **`main`**. Nothing is published from a phase branch or a pull request. The publish workflow checks the tag's branch and refuses any other.
+
+Apps depend on one crate, [`morpho-ui`](../crates/morpho-ui), which re-exports the others (docs/polish.md §9). Every crate of the workspace that is not `publish = false` is published, all with the workspace's version, in dependency order: `cargo publish --workspace` works the order out.
+
+## Every pull request
+
+CI's "crates package and build as published" job runs `cargo publish --workspace --dry-run`: each crate is packaged and built from its package alone, as crates.io will build it. A file a crate needs but does not package (a Kotlin source, a template) fails it there.
+
+## The first release
+
+crates.io cannot create a crate through trusted publishing, so the first release of each crate is published with an API token:
+
+1. On crates.io (signed in with GitHub): Account Settings → API Tokens → New Token, with the scopes `publish-new` and `publish-update`, limited to the crate names `morpho-*`.
+2. On GitHub: Settings → Secrets and variables → Actions → New repository secret, `CARGO_REGISTRY_TOKEN`, the token as its value.
+3. Push the tag `v<version>` on the right branch (the rule above): the workflow checks that the tag matches the workspace's version and its branch, and publishes.
+4. On crates.io, for each crate: Settings → Trusted Publishing → add GitHub, owner `Eel2000`, repository `Morpho`, workflow `publish.yml`, environment `crates-io`.
+5. Delete the `CARGO_REGISTRY_TOKEN` secret and revoke the token.
+
+## Later releases
+
+Raise the version in the workspace's `Cargo.toml` (`[workspace.package]` and the versions in `[workspace.dependencies]`), then:
+
+- **Pre-release:** once the phase branch is approved and in `staging`, create a GitHub release with the tag `v<version>` (say `v0.1.0-alpha.2`) targeting `staging`, marked as a pre-release.
+- **Release:** once `staging` is in `main`, create a GitHub release with the tag `v<version>` (say `v0.1.0`) targeting `main`.
+
+The workflow publishes one crate at a time, skips versions already on crates.io, and waits when crates.io limits new crates (five at once, then about one every ten minutes), so a run that stopped can be started again.
+
+## History
+
+- **`v0.1.0-alpha.1`** (2026-12-10), the only exception to the rule: tagged on pull request #71's branch before it reached `main`. crates.io stopped the run after five new crates (its limit on new crates): `morpho-macros`, `morpho-core`, `morpho-io`, `morpho-skia` and `morpho-sqlite` are published; the release stays as it is, for the record.
+- **`v0.1.0-alpha.1+names`** (2026-12-10), the same exception, to take the remaining names: the same version, tagged on #71's branch, publishes `morpho-android`, `morpho-desktop`, `morpho-http`, `morpho-ios` and `morpho-ui` (the workflow skips the five already published). Build metadata after `+` lets a second tag name the same version; the workflow compares the version without it. Without the secret, it asks crates.io for a short-lived token through GitHub's OIDC (trusted publishing).
+
+A published version cannot be replaced or deleted; `cargo yank` only stops new projects from picking it.

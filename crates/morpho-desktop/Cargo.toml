@@ -4,9 +4,14 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "A desktop window to preview Morpho apps on Windows, macOS and Linux"
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gui", "ui", "preview", "desktop"]
+categories = ["gui"]
 
 [dependencies]
 softbuffer = "0.4.8"
 winit = "0.30.13"
-morpho-core = { path = "../morpho-core" }
-morpho-skia = { path = "../morpho-skia" }
+morpho-core.workspace = true
+morpho-skia.workspace = true

@@ -1,0 +1,110 @@
+name: Publish to crates.io
+
+# Pushing a tag `v<version>` publishes the workspace: a pre-release
+# (`0.2.0-alpha.1`, `-beta.1`, `-rc.1`) is tagged on `staging`, a release
+# (`0.2.0`) on `main`. Started by hand (Actions > Publish to crates.io > Run workflow),
+# it only checks the packages unless told otherwise. docs/publishing.md
+# explains the first release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only package and build the crates; upload nothing"
+        type: boolean
+        default: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    name: cargo publish --workspace
+    runs-on: ubuntu-latest
+    # Waiting out crates.io's limit on new crates can take an hour.
+    timeout-minutes: 120
+    environment: crates-io
+    permissions:
+      contents: read
+      # Trusted publishing: GitHub's OIDC token is exchanged on crates.io for
+      # a short-lived publishing token.
+      id-token: write
+    env:
+      HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is the workspace's version, on its branch
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          # Build metadata after `+` names a second tag of the same version.
+          if [ "${GITHUB_REF_NAME%%+*}" != "v$version" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match the workspace's version $version."
+            exit 1
+          fi
+          # Pre-releases come from staging, releases from main. The first
+          # alpha was tagged on pull request #71's branch: v0.1.0-alpha.1,
+          # then v0.1.0-alpha.1+names for the crates crates.io held back.
+          case "$version" in
+            *-*) branch=staging ;;
+            *) branch=main ;;
+          esac
+          if [ "${GITHUB_REF_NAME%%+*}" != "v0.1.0-alpha.1" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
+            echo "The tag $GITHUB_REF_NAME is not on $branch: a pre-release is tagged on staging, a release on main."
+            exit 1
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux system libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev
+      # The first release of a crate needs an API token (crates.io cannot
+      # create a crate through trusted publishing); later ones use OIDC.
+      - name: Token from trusted publishing
+        id: auth
+        if: ${{ inputs.dry_run != true && env.HAS_TOKEN != 'true' }}
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Check the packages
+        if: ${{ inputs.dry_run == true }}
+        run: cargo publish --workspace --dry-run
+      # One crate at a time, in dependency order. A version already on
+      # crates.io is skipped, so a run that stopped half-way can be run again.
+      # crates.io lets few new crates be created at once; when it answers
+      # 429, wait until the time it gives and try again.
+      - name: Publish
+        if: ${{ inputs.dry_run != true }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}
+        run: |
+          set -uo pipefail
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          agent="morpho-publish (https://github.com/Eel2000/Morpho)"
+          for crate in morpho-macros morpho-core morpho-io morpho-skia morpho-sqlite morpho-http morpho-android morpho-ios morpho-desktop morpho-ui; do
+            if curl -sfA "$agent" "https://crates.io/api/v1/crates/$crate/$version" > /dev/null; then
+              echo "$crate $version is already on crates.io"
+              continue
+            fi
+            published=false
+            for attempt in $(seq 1 12); do
+              if cargo publish -p "$crate" 2>&1 | tee publish.log; then
+                published=true
+                break
+              fi
+              if ! grep -q "429" publish.log; then
+                exit 1
+              fi
+              after=$(sed -n 's/.*try again after \(.* GMT\).*/\1/p' publish.log | head -n 1)
+              wait=600
+              if [ -n "$after" ]; then
+                wait=$(( $(date -d "$after" +%s) - $(date +%s) + 15 ))
+              fi
+              if [ "$wait" -lt 30 ]; then wait=30; fi
+              echo "crates.io asks to wait: trying $crate again in ${wait}s"
+              sleep "$wait"
+            done
+            if [ "$published" != true ]; then
+              echo "$crate was not published"
+              exit 1
+            fi
+          done

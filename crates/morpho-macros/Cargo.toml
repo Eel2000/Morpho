@@ -4,12 +4,19 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gui", "ui", "mobile", "macros"]
+categories = ["gui"]
 description = "Procedural macros of Morpho: #[component]"
 
 [lib]
 proc-macro = true
 
 [dependencies]
+# Finds how the calling crate names morpho-core (directly or through
+# morpho-ui).
+proc-macro-crate = "3"
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "2", features = ["full"] }
