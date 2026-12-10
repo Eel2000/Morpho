@@ -354,14 +354,18 @@ impl View for Text {
     }
 }
 
-/// A tappable label with a filled, rounded background (Material 3 filled
-/// button proportions). Native-looking styles come with M4.
+/// A tappable label. Styled by [`ButtonStyle`] (filled by default), drawn
+/// the way the current [`Look`](crate::env::Look) draws that style.
 pub struct Button {
     label: String,
     role: Role,
-    color: Color,
-    label_color: Color,
-    radius: f32,
+    style: ButtonStyle,
+    size: ButtonSize,
+    disabled: bool,
+    look: crate::env::Look,
+    color: Option<Color>,
+    label_color: Option<Color>,
+    radius: Option<f32>,
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
@@ -373,11 +377,44 @@ pub fn button(label: impl Into<String>, on_tap: impl FnMut() + 'static) -> Butto
     Button {
         label: label.into(),
         role: Role::Normal,
-        color: crate::theme::colors().primary,
-        label_color: crate::theme::colors().on_primary,
-        radius: 20.0,
+        style: ButtonStyle::Filled,
+        size: ButtonSize::Regular,
+        disabled: false,
+        look: crate::env::look(),
+        color: None,
+        label_color: None,
+        radius: None,
         on_tap: RefCell::new(Some(Box::new(on_tap))),
     }
+}
+
+/// How a button is drawn (controls.md §4), from the most emphasis to the
+/// least. Each look draws them its own way: on iOS, `Tonal` is
+/// `.bordered`, `Filled` is `.borderedProminent` and `Text` and `Plain`
+/// are `.borderless`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonStyle {
+    /// The main action: a filled pill in the primary colour.
+    #[default]
+    Filled,
+    /// A softer fill: Material's secondary container, or the tint at low
+    /// opacity on iOS.
+    Tonal,
+    /// A thin outline and no fill.
+    Outlined,
+    /// The label in the primary colour, with the press area around it.
+    Text,
+    /// Just the label, in the text colour, with no padding.
+    Plain,
+}
+
+/// A button's size: padding and label size.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonSize {
+    Small,
+    #[default]
+    Regular,
+    Large,
 }
 
 const BUTTON_LABEL: TextStyle = TextStyle {
@@ -389,50 +426,150 @@ const BUTTON_LABEL: TextStyle = TextStyle {
     ..TextStyle::DEFAULT
 };
 
+/// What a button's style, role, size and state come to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ButtonLook {
+    fill: Option<Color>,
+    border: Option<Color>,
+    label: Color,
+    ripple: Option<Color>,
+    padding: Insets,
+    radius: f32,
+    text_size: f32,
+}
+
 impl Button {
-    /// The fill colour (`Color::PRIMARY` by default). On a button this
+    /// The fill colour (the style's own by default). On a button this
     /// replaces its own background rather than adding one around it.
     pub fn background(mut self, color: Color) -> Self {
-        self.color = color;
+        self.color = Some(color);
         self
     }
 
-    /// The label colour (white by default).
+    /// The label colour (the style's own by default).
     pub fn color(mut self, color: Color) -> Self {
-        self.label_color = color;
+        self.label_color = Some(color);
         self
     }
 
-    fn label_style(&self) -> TextStyle {
+    /// Corner radius (a pill by default).
+    pub fn corner_radius(mut self, radius: f32) -> Self {
+        self.radius = Some(radius);
+        self
+    }
+
+    /// How the button is drawn. See [`ButtonStyle`].
+    pub fn button_style(mut self, style: ButtonStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    /// Smaller or larger than the regular size.
+    pub fn button_size(mut self, size: ButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// A disabled button is drawn faded (38 % on Material, the tertiary
+    /// label colour on iOS) and ignores taps.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// What the button does. A destructive button is drawn in the error
+    /// colour (red). In alerts and confirmation dialogs, the `Cancel` one is
+    /// placed apart and runs when the dialog is dismissed.
+    pub fn role(mut self, role: Role) -> Self {
+        self.role = role;
+        self
+    }
+
+    fn resolve(&self) -> ButtonLook {
+        use crate::env::Look;
+        let c = crate::theme::colors();
+        let destructive = self.role == Role::Destructive;
+        let (accent, on_accent) = if destructive {
+            (c.error, c.on_error)
+        } else {
+            (c.primary, c.on_primary)
+        };
+        let (fill, border, label) = match (self.style, self.look) {
+            (ButtonStyle::Filled, _) => (Some(accent), None, on_accent),
+            (ButtonStyle::Tonal, Look::Material) if destructive => {
+                (Some(c.error_container), None, c.on_error_container)
+            }
+            (ButtonStyle::Tonal, Look::Material) => {
+                (Some(c.secondary_container), None, c.on_secondary_container)
+            }
+            (ButtonStyle::Tonal, Look::Cupertino) => (Some(accent.with_alpha(38)), None, accent),
+            (ButtonStyle::Outlined, Look::Material) => (None, Some(c.outline), accent),
+            (ButtonStyle::Outlined, Look::Cupertino) => (None, Some(c.separator), accent),
+            (ButtonStyle::Text, _) => (None, None, accent),
+            (ButtonStyle::Plain, _) if destructive => (None, None, accent),
+            (ButtonStyle::Plain, _) => (None, None, c.on_surface),
+        };
+        let (fill, border, label) = if self.disabled {
+            match self.look {
+                Look::Material => (
+                    fill.map(|_| c.on_surface.with_alpha(31)),
+                    border.map(|_| c.on_surface.with_alpha(31)),
+                    c.on_surface.with_alpha(97),
+                ),
+                Look::Cupertino => (fill.map(|_| c.fill), border, c.on_surface.with_alpha(77)),
+            }
+        } else {
+            (
+                self.color.or(fill),
+                border,
+                self.label_color.unwrap_or(label),
+            )
+        };
+        let (h, v, text_size) = match self.size {
+            ButtonSize::Small => (16.0, 6.0, 14.0),
+            ButtonSize::Regular => (24.0, 12.0, 16.0),
+            ButtonSize::Large => (32.0, 16.0, 18.0),
+        };
+        let padding = match self.style {
+            ButtonStyle::Plain => Insets::all(0.0),
+            ButtonStyle::Text => Insets::symmetric(h / 2.0, v),
+            _ => Insets::symmetric(h, v),
+        };
+        // Pressed, a filled button ripples in its label colour, as on
+        // Android; the others in their accent.
+        let ripple = (!self.disabled).then_some(if fill.is_some() { label } else { accent });
+        ButtonLook {
+            fill,
+            border,
+            label,
+            ripple,
+            padding,
+            radius: self.radius.unwrap_or(20.0),
+            text_size,
+        }
+    }
+
+    fn label_style(look: &ButtonLook) -> TextStyle {
         TextStyle {
-            color: self.label_color,
+            color: look.label,
+            size: look.text_size,
             ..BUTTON_LABEL
         }
     }
 
-    /// Corner radius (20, a pill, by default).
-    pub fn corner_radius(mut self, radius: f32) -> Self {
-        self.radius = radius;
-        self
-    }
-
-    fn modifiers(&self) -> Vec<Modifier> {
-        vec![
-            Modifier::Padding(Insets::symmetric(24.0, 12.0)),
-            Modifier::Background(self.color),
-            Modifier::CornerRadius(self.radius),
-            // Pressed, a button ripples in its label colour, as on Android.
-            Modifier::Ripple(self.label_color),
-        ]
-    }
-
-    /// What the button does, for alerts and confirmation dialogs: a
-    /// destructive action is drawn in red, and the `Cancel` one is placed
-    /// apart and runs when the dialog is dismissed. No effect on a button
-    /// shown on its own.
-    pub fn role(mut self, role: Role) -> Self {
-        self.role = role;
-        self
+    fn modifiers(look: &ButtonLook) -> Vec<Modifier> {
+        let mut m = vec![Modifier::Padding(look.padding)];
+        if let Some(fill) = look.fill {
+            m.push(Modifier::Background(fill));
+        }
+        if let Some(color) = look.border {
+            m.push(Modifier::Border { width: 1.0, color });
+        }
+        m.push(Modifier::CornerRadius(look.radius));
+        if let Some(color) = look.ripple {
+            m.push(Modifier::Ripple(color));
+        }
+        m
     }
 
     /// The label, role and callback, for a dialog that draws its own
@@ -442,11 +579,19 @@ impl Button {
         (self.label, self.role, on_tap)
     }
 
+    /// The callback, or one that does nothing while disabled (the button
+    /// still takes the tap, so nothing under it gets it).
     fn take_callback(&self) -> Box<dyn FnMut()> {
-        self.on_tap
+        let on_tap = self
+            .on_tap
             .borrow_mut()
             .take()
-            .expect("a button value is built or rebuilt once")
+            .expect("a button value is built or rebuilt once");
+        if self.disabled {
+            Box::new(|| {})
+        } else {
+            on_tap
+        }
     }
 }
 
@@ -454,22 +599,24 @@ impl View for Button {
     type State = NodeId;
 
     fn build(&self, cx: &mut Cx) -> (NodeId, NodeId) {
-        let id = insert_text(cx, &self.label, self.label_style());
-        cx.tree.set_modifiers(id, self.modifiers());
+        let look = self.resolve();
+        let id = insert_text(cx, &self.label, Self::label_style(&look));
+        cx.tree.set_modifiers(id, Self::modifiers(&look));
         cx.taps
             .insert(id, Rc::new(RefCell::new(self.take_callback())));
         (id, id)
     }
 
     fn rebuild(&self, prev: &Self, id: &mut NodeId, cx: &mut Cx) {
-        if self.label != prev.label || self.label_color != prev.label_color {
-            set_text(cx, *id, &self.label, self.label_style());
-        }
-        if self.color != prev.color
-            || self.radius != prev.radius
-            || self.label_color != prev.label_color
+        let (look, before) = (self.resolve(), prev.resolve());
+        if self.label != prev.label
+            || look.label != before.label
+            || look.text_size != before.text_size
         {
-            cx.tree.set_modifiers(*id, self.modifiers());
+            set_text(cx, *id, &self.label, Self::label_style(&look));
+        }
+        if look != before {
+            cx.tree.set_modifiers(*id, Self::modifiers(&look));
         }
         if let Some(handler) = cx.taps.get(id) {
             *handler.borrow_mut() = self.take_callback();
@@ -520,3 +667,7 @@ impl View for Spacer {
         *id
     }
 }
+
+#[cfg(test)]
+#[path = "../app/button_tests.rs"]
+mod button_tests;

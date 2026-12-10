@@ -9,6 +9,9 @@ const PRESSED_ALPHA: f32 = 0.10;
 /// A bounded ripple ends this far past the corners of its box (Compose's
 /// `BoundedRippleExtraRadius`).
 const RIPPLE_EXTRA_RADIUS: f32 = 10.0;
+/// How far a pressed control dims on iOS (to 35 % opacity, like a system
+/// button's highlight).
+const HIGHLIGHT_DIM: f32 = 0.65;
 
 /// One ripple at one moment of its animation, for the paint pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,6 +62,16 @@ impl Tree {
                 Modifier::Rotation(r) => rotation += r,
                 _ => {}
             }
+        }
+        // On iOS a pressed control dims instead of rippling, and brightens
+        // back as the press fades.
+        if self.highlights() {
+            let pressed = self
+                .ink
+                .iter()
+                .filter(|ink| ink.node == id)
+                .fold(0.0f32, |p, ink| p.max(ink.alpha));
+            opacity *= 1.0 - HIGHLIGHT_DIM * pressed;
         }
         if node.hidden
             || opacity <= 0.0
@@ -245,7 +258,7 @@ impl Tree {
             .modifiers
             .iter()
             .rposition(|m| matches!(m, Modifier::Ripple(_)));
-        if let Some(i) = ripple {
+        if let Some(i) = ripple.filter(|_| !self.highlights()) {
             let Modifier::Ripple(color) = node.modifiers[i] else {
                 unreachable!()
             };
@@ -253,6 +266,11 @@ impl Tree {
                 paint_ink(ink, boxes[i], radius, (x, y), color, list);
             }
         }
+    }
+
+    /// Presses dim the control (iOS) rather than ripple over it.
+    fn highlights(&self) -> bool {
+        crate::env::look() == crate::env::Look::Cupertino
     }
 
     /// The box of every layer of a node whose frame is at (`x`, `y`):

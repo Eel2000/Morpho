@@ -12,6 +12,23 @@ pub fn buttons() -> impl View {
     screen(
         Page::Buttons,
         vstack((
+            // The built-in styles, drawn the platform's way.
+            hstack((
+                button("Filled", tap),
+                button("Tonal", tap).button_style(ButtonStyle::Tonal),
+                button("Outlined", tap).button_style(ButtonStyle::Outlined),
+            ))
+            .spacing(8.0),
+            hstack((
+                button("Text", tap).button_style(ButtonStyle::Text),
+                button("Plain", tap).button_style(ButtonStyle::Plain),
+                button("Off", tap).disabled(true),
+                button("Delete", tap)
+                    .role(Role::Destructive)
+                    .button_size(ButtonSize::Small),
+            ))
+            .spacing(8.0)
+            .alignment(Align::Center),
             hstack((
                 primary_button("Filled", tap).weight(1.0),
                 tonal_button("Tonal", tap).weight(1.0),
