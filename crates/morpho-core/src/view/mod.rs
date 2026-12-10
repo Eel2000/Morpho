@@ -24,6 +24,7 @@ mod menu;
 mod modified;
 mod navigation;
 mod option;
+mod picker;
 mod present;
 mod provide;
 mod reactive;
@@ -71,6 +72,7 @@ pub use navigation::{
 };
 pub(crate) use navigation::{NavHost, EDGE_SWIPE_WIDTH};
 pub use option::OptionState;
+pub use picker::{picker, Picker, PickerStyle};
 pub use present::{Present, PresentState};
 pub use provide::{app, try_use_ctx, use_ctx, AppBuilder, IntoRoot, Provide};
 pub use reactive::{IntoReactive, Reactive};
