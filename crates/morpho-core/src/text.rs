@@ -16,6 +16,9 @@ pub struct TextStyle {
     /// Where lines sit in the width the text is given (a centred heading, a
     /// button label).
     pub align: TextAlign,
+    /// Lines shown at most, the last one ending in "…" when the text is cut;
+    /// 0 shows every line.
+    pub max_lines: u16,
 }
 
 /// Horizontal alignment of lines inside the text's box.
@@ -34,6 +37,7 @@ impl Default for TextStyle {
             color: Color::TEXT,
             bold: false,
             align: TextAlign::Start,
+            max_lines: 0,
         }
     }
 }
@@ -109,6 +113,10 @@ impl TextSystem for FixedWidthText {
             .max()
             .unwrap_or(0);
         let lines = text.split('\n').count();
+        let lines = match style.max_lines {
+            0 => lines,
+            max => lines.min(max as usize),
+        };
         let width = columns as f32 * style.size * 0.5;
         Size::new(width.min(max_width), lines as f32 * style.size * 1.25)
     }

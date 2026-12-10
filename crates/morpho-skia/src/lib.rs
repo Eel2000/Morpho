@@ -118,6 +118,7 @@ struct ParagraphKey {
     color: [u8; 4],
     bold: bool,
     align: u8,
+    max_lines: u16,
     width: u32,
 }
 
@@ -130,6 +131,7 @@ impl ParagraphKey {
             color: [c.r, c.g, c.b, c.a],
             bold: style.bold,
             align: style.align as u8,
+            max_lines: style.max_lines,
             width: width.to_bits(),
         }
     }
@@ -190,6 +192,10 @@ impl SkiaText {
             TextAlign::Center => SkTextAlign::Center,
             TextAlign::End => SkTextAlign::End,
         });
+        if style.max_lines > 0 {
+            paragraph_style.set_max_lines(style.max_lines as usize);
+            paragraph_style.set_ellipsis("\u{2026}");
+        }
         let mut builder = ParagraphBuilder::new(&paragraph_style, self.fonts.clone());
         builder.push_style(&sk_style);
         builder.add_text(text);
@@ -746,6 +752,7 @@ mod tests {
             color: Color::BLACK,
             bold: false,
             align: TextAlign::Start,
+            max_lines: 0,
         };
         let size = renderer.text().measure("Hello", &style, f32::INFINITY);
         assert!(
@@ -791,6 +798,7 @@ mod tests {
             color: Color::BLACK,
             bold: false,
             align: TextAlign::Start,
+            max_lines: 0,
         };
         let a = text.paragraph("Hello", &style, 100.0);
         let b = text.paragraph("Hello", &style, 100.0);

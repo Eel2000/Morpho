@@ -55,6 +55,38 @@ fn shape(width: f32, height: f32, fill: Color, radius: f32) -> impl View {
     )
 }
 
+/// A box filled, outlined and rounded. The outline goes on the rounded
+/// node itself: on the `zstack` around it, it would be drawn square.
+fn edged_shape(
+    width: f32,
+    height: f32,
+    fill: Color,
+    radius: f32,
+    stroke: f32,
+    edge: Color,
+) -> impl View {
+    zstack(
+        spacer()
+            .size(width, height)
+            .background(fill)
+            .border(stroke, edge)
+            .corner_radius(radius),
+    )
+}
+
+/// The white iOS thumb of a switch or a slider: a disc with a hairline edge
+/// over a soft shadow, which is what shows it on a white page.
+fn cupertino_thumb(size: f32) -> impl View {
+    zstack(
+        spacer()
+            .size(size, size)
+            .background(Color::WHITE)
+            .border(0.5, cupertino::THUMB_EDGE)
+            .shadow(4.0, 2.5, Color::rgba(0, 0, 0, 40))
+            .corner_radius(size / 2.0),
+    )
+}
+
 /// A box outlined and rounded.
 fn ring(width: f32, height: f32, stroke: f32, color: Color, radius: f32) -> impl View {
     zstack(
@@ -140,8 +172,14 @@ fn switch(on: bool, look: Look) -> AnyView {
         ))
         .any(),
         Look::Material => zstack((
-            shape(52.0, 32.0, material::SURFACE_CONTAINER_HIGHEST, 16.0)
-                .border(2.0, material::OUTLINE),
+            edged_shape(
+                52.0,
+                32.0,
+                material::SURFACE_CONTAINER_HIGHEST,
+                16.0,
+                2.0,
+                material::OUTLINE,
+            ),
             shape(16.0, 16.0, material::OUTLINE, 8.0).offset(8.0, 8.0),
         ))
         .any(),
@@ -155,9 +193,7 @@ fn switch(on: bool, look: Look) -> AnyView {
             let x = if on { 22.0 } else { 2.0 };
             zstack((
                 shape(51.0, 31.0, track, 15.5),
-                shape(27.0, 27.0, Color::WHITE, 13.5)
-                    .border(0.5, cupertino::THUMB_EDGE)
-                    .offset(x, 2.0),
+                cupertino_thumb(27.0).offset(x, 2.0),
             ))
             .any()
         }
@@ -556,14 +592,7 @@ impl Slider {
             let thumb = slider_thumb(look);
             let thumb_view = match look {
                 Look::Material => shape(thumb, thumb, material::PRIMARY, thumb / 2.0).any(),
-                Look::Cupertino => zstack(
-                    spacer()
-                        .size(thumb, thumb)
-                        .background(Color::WHITE)
-                        .border(0.5, cupertino::THUMB_EDGE)
-                        .corner_radius(thumb / 2.0),
-                )
-                .any(),
+                Look::Cupertino => cupertino_thumb(thumb).any(),
             };
             layout(
                 (

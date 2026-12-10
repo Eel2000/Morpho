@@ -138,7 +138,15 @@ pub(crate) fn url_image(url: String) -> AnyView {
                 return;
             }
             let image = match loader {
-                Some(loader) => loader.load(&u).await.ok(),
+                Some(loader) => match loader.load(&u).await {
+                    Ok(image) => Some(image),
+                    Err(error) => {
+                        if cfg!(debug_assertions) {
+                            eprintln!("image: {u} failed to load: {error}");
+                        }
+                        None
+                    }
+                },
                 None => {
                     if cfg!(debug_assertions) {
                         eprintln!("image: no ImageLoader was provided above the image of {u}");

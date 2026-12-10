@@ -131,6 +131,53 @@ fn background_wraps_the_padding_written_before_it() {
 }
 
 #[test]
+fn a_shadow_is_drawn_under_the_box_rounded_and_moved_down() {
+    let shade = Color::rgba(0, 0, 0, 40);
+    let mut app = app(spacer()
+        .size(20.0, 20.0)
+        .background(Color::WHITE)
+        .shadow(4.0, 2.0, shade)
+        .corner_radius(10.0)
+        .padding(10.0));
+    let list = app.frame();
+    let fills: Vec<(Rect, f32, Color)> = list
+        .commands()
+        .iter()
+        .filter_map(|cmd| match cmd {
+            DrawCmd::FillRoundRect {
+                rect,
+                radius,
+                color,
+            } => Some((*rect, *radius, *color)),
+            _ => None,
+        })
+        .collect();
+    let (box_rect, box_radius, box_color) = *fills.last().expect("the background");
+    assert_eq!(
+        (box_rect, box_radius, box_color),
+        (Rect::new(10.0, 10.0, 20.0, 20.0), 10.0, Color::WHITE)
+    );
+    let rings = &fills[..fills.len() - 1];
+    assert_eq!(rings.len(), 4, "one ring per point of blur");
+    // Widest first, each spreading past the box and moved 2 down.
+    assert_eq!(rings[0].0, Rect::new(6.0, 8.0, 28.0, 28.0));
+    assert_eq!(rings[0].1, 14.0);
+    assert_eq!(rings[3].0, Rect::new(9.0, 11.0, 22.0, 22.0));
+    assert!(rings.iter().all(|(_, _, c)| c.a == 10 && c.r == 0));
+}
+
+#[test]
+fn a_line_limit_caps_the_lines_text_takes() {
+    let mut app = app(vstack((
+        text("one\ntwo\nthree").line_limit(1),
+        text("one\ntwo\nthree"),
+    )));
+    let shown = texts(&app.frame());
+    assert_eq!(shown[0].1.height, 20.0);
+    assert_eq!(shown[1].1.height, 60.0);
+}
+
+#[test]
 fn nothing_changes_nothing_is_redrawn() {
     let mut app = app(counter());
     app.frame();

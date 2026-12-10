@@ -92,6 +92,9 @@ impl Tree {
                 Modifier::Background(color) => {
                     list.push(DrawCmd::FillRect { rect, color });
                 }
+                Modifier::Shadow { blur, y, color } => {
+                    shadow(list, rect, radius, blur, y, color);
+                }
                 Modifier::Border { width, color } => {
                     list.push(DrawCmd::StrokeRoundRect {
                         rect,
@@ -355,4 +358,25 @@ fn fit(area: Rect, w: f32, h: f32) -> Rect {
         fw,
         fh,
     )
+}
+
+/// A soft shadow as rings of fading round rectangles: one per point of
+/// `blur`, each `color`'s alpha shared out so the stack, where they all
+/// overlap, has about `color`'s alpha. The backends have no blur yet.
+fn shadow(list: &mut DisplayList, rect: Rect, radius: f32, blur: f32, y: f32, color: Color) {
+    let steps = blur.ceil().max(1.0) as u32;
+    let alpha = (color.a as f32 / steps as f32).ceil().clamp(1.0, 255.0) as u8;
+    for i in (1..=steps).rev() {
+        let spread = blur * i as f32 / steps as f32;
+        list.push(DrawCmd::FillRoundRect {
+            rect: Rect::new(
+                rect.x - spread,
+                rect.y - spread + y,
+                rect.width + 2.0 * spread,
+                rect.height + 2.0 * spread,
+            ),
+            radius: radius + spread,
+            color: Color::rgba(color.r, color.g, color.b, alpha),
+        });
+    }
 }
