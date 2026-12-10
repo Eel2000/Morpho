@@ -124,6 +124,15 @@ pub enum Modifier {
         width: f32,
         color: Color,
     },
+    /// A soft shadow under the box of everything written before it, `y`
+    /// below it and spreading `blur` past its edges, rounded like the node.
+    /// Drawn before what is written before it, so under the node's
+    /// backgrounds and borders. Does not change layout.
+    Shadow {
+        blur: f32,
+        y: f32,
+        color: Color,
+    },
     /// Corner radius for this node's backgrounds and borders.
     CornerRadius(f32),
     /// On the root view: lay out under the system bars and cutouts instead of

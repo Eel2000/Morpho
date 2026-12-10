@@ -202,6 +202,10 @@ modifier_methods! {
     fn align(alignment: Alignment) => Modifier::Align(alignment);
     fn background(color: Color) => Modifier::Background(color);
     fn border(width: f32, color: Color) => Modifier::Border { width, color };
+    /// A soft shadow under the view (a menu, a thumb): `y` below it,
+    /// spreading `blur` past its edges, rounded like it. Write it after the
+    /// view's `.background(..)` and `.border(..)`, so it is drawn under them.
+    fn shadow(blur: f32, y: f32, color: Color) => Modifier::Shadow { blur, y, color };
     fn corner_radius(radius: f32) => Modifier::CornerRadius(radius);
     /// On the root view: draw under the status bar, navigation bar and
     /// cutouts. Read [`crate::env::safe_area`] to keep content clear of them.

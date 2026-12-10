@@ -4,6 +4,7 @@
 mod block;
 mod buttons;
 mod chip;
+mod count;
 mod heading;
 mod nav_row;
 mod progress_bar;
@@ -12,6 +13,7 @@ mod screen;
 pub use block::block;
 pub use buttons::{primary_button, tonal_button};
 pub use chip::chip;
+pub use count::count;
 pub use heading::heading;
 pub use nav_row::nav_row;
 pub use progress_bar::progress_bar;

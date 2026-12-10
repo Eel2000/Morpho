@@ -203,6 +203,7 @@ impl Tree {
             | Modifier::MatchParentSize
             | Modifier::Background(_)
             | Modifier::Border { .. }
+            | Modifier::Shadow { .. }
             | Modifier::CornerRadius(_)
             | Modifier::IgnoresSafeArea
             | Modifier::Ripple(_) => self.measure_layer(id, layer - 1, c),

@@ -82,6 +82,13 @@ impl Text {
         self.style.align = align;
         self
     }
+
+    /// Shows at most `lines` lines; text that needs more ends the last one
+    /// with "…". A bar title, a row's subtitle.
+    pub fn line_limit(mut self, lines: u16) -> Self {
+        self.style.max_lines = lines;
+        self
+    }
 }
 
 /// A picture, scaled to fit the space it gets while keeping its aspect ratio
@@ -360,6 +367,7 @@ const BUTTON_LABEL: TextStyle = TextStyle {
     bold: true,
     // Centred when the button is stretched (`.fill_max_width()`).
     align: TextAlign::Center,
+    max_lines: 0,
 };
 
 impl Button {
