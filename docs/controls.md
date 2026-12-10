@@ -296,7 +296,7 @@ App::new(root)
 | **M1** Core | `vstack`, `hstack`, `zstack`, `spacer`, `divider`, `text`, `image` (assets, icons), `button`, `scroll`, `canvas`, `layout` |
 | **M2** Text | `text_field`, `secure_field`, `search_field`, selectable `text` |
 | **M3** App basics | `list` (+ swipe actions, refreshable), `lazy_vgrid`, `for_each`, `navigation_stack`, `tab_view`, `sheet`, `alert`, `confirmation_dialog`, `menu`, `toggle`, `radio_group`, `picker`, `slider`, `progress`, `label`, `image` (URL). Design: [app-basics.md](app-basics.md) |
-| **M4** Polish | `date_picker`, `time_picker`; full Material and Cupertino styles for the controls listed in §1; `ButtonStyle` and other custom styles; dynamic colour; fonts bundled with the app (`Font::custom(..)` and families); custom animations (`.animation(..)` and an API to animate any value) |
+| **M4** Polish | `date_picker`, `time_picker`; full Material and Cupertino styles for the controls listed in §1; `ButtonStyle` and other custom styles; dynamic colour; fonts bundled with the app (`Font::custom(..)` and families); custom animations (`.animation(..)` and an API to animate any value); file and folder pickers, with filters by type or extension, opening the system's pickers (Android's document picker, iOS's `UIDocumentPickerViewController`) |
 
 ## 9. After V1
 
