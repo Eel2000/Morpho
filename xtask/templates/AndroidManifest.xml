@@ -4,14 +4,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="@PACKAGE@">
 
-@PERMISSIONS@    <!-- Debuggable so `run-as` can hot-swap the Rust library. -->
+@PERMISSIONS@    <!-- Debuggable so `run-as` can hot-swap the Rust library. An app that
+         checks certificates with the rustls verifier also gets its network
+         security config here (xtask/src/android/verifier.rs). -->
     <application
         android:debuggable="true"
         android:hasCode="true"
         android:icon="@mipmap/morpho_icon"
         android:roundIcon="@mipmap/morpho_icon"
         android:label="@LABEL@"
-        android:theme="@style/Theme.Morpho">
+@NETWORK_CONFIG@        android:theme="@style/Theme.Morpho">
 
         <activity
             android:name="dev.morpho.MorphoActivity"
