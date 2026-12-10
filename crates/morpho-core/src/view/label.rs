@@ -88,3 +88,7 @@ impl View for Label {
         AnyView::node(&state.1)
     }
 }
+
+#[cfg(test)]
+#[path = "../app/label_tests.rs"]
+mod tests;
