@@ -186,7 +186,7 @@ impl SkiaText {
         let mut provider = TypefaceFontProvider::new();
         for family in morpho_core::font::families() {
             for face in family.faces() {
-                match system.new_from_data(&Data::new_copy(face.data), None) {
+                match system.new_from_data(Data::new_copy(face.data), None) {
                     Some(typeface) => {
                         provider.register_typeface(typeface, Some(family.name()));
                     }
