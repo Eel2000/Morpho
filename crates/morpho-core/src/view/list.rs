@@ -510,6 +510,7 @@ impl<V: View> View for Refreshable<V> {
                 look: self.look,
                 progress: 0.0,
                 phase: None,
+                framed: true,
             })),
         );
         cx.tree.set_hidden(indicator, true);
@@ -571,6 +572,9 @@ pub struct Spinner {
     pub(crate) progress: f32,
     /// Seconds since the refresh started, while one runs.
     pub(crate) phase: Option<f32>,
+    /// On a white disc with an outline, as pull to refresh draws it on
+    /// Material; a plain `progress()` has none.
+    pub(crate) framed: bool,
 }
 
 impl Spinner {
@@ -580,25 +584,27 @@ impl Spinner {
         match self.look {
             Look::Material => {
                 let r = rect.width.min(rect.height) / 2.0;
-                list.push(DrawCmd::FillCircle {
-                    x: cx,
-                    y: cy,
-                    radius: r,
-                    color: material::OUTLINE,
-                });
-                list.push(DrawCmd::FillCircle {
-                    x: cx,
-                    y: cy,
-                    radius: r - 1.0,
-                    color: material::SURFACE,
-                });
+                if self.framed {
+                    list.push(DrawCmd::FillCircle {
+                        x: cx,
+                        y: cy,
+                        radius: r,
+                        color: material::OUTLINE,
+                    });
+                    list.push(DrawCmd::FillCircle {
+                        x: cx,
+                        y: cy,
+                        radius: r - 1.0,
+                        color: material::SURFACE,
+                    });
+                }
                 // While pulled, the arc grows with the pull; while
                 // refreshing, it turns and breathes.
                 let (start, sweep) = match self.phase {
                     None => (-0.25 + 0.3 * self.progress, 0.05 + 0.75 * self.progress),
                     Some(t) => (t * 1.2, 0.15 + 0.55 * (0.5 + 0.5 * (t * 4.0).sin())),
                 };
-                let radius = r * 0.45;
+                let radius = if self.framed { r * 0.45 } else { r - 2.0 };
                 let steps = 32;
                 let path = (0..=steps)
                     .map(|i| {
@@ -608,7 +614,7 @@ impl Spinner {
                     .collect();
                 list.push(DrawCmd::StrokePath {
                     paths: vec![path],
-                    width: 3.0,
+                    width: if self.framed { 3.0 } else { 4.0 },
                     color: material::PRIMARY,
                     round: false,
                 });
