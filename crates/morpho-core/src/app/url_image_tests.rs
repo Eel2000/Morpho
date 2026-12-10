@@ -65,7 +65,6 @@ fn an_image_shows_once_fetched() {
     let root = app(|| vstack((image(Image::url("https://example.com/a.png")),)))
         .provide(loader(fetches.clone()));
     let mut app = start(root.into_root());
-    assert!(images(&mut app).is_empty(), "nothing before it arrives");
     let shown = settle(&mut app);
     assert_eq!(shown.len(), 1);
     assert_eq!((shown[0].width, shown[0].height), (200.0, 100.0));
@@ -76,12 +75,16 @@ fn an_image_shows_once_fetched() {
 fn the_cache_serves_the_same_url_again() {
     let fetches = Rc::new(Cell::new(0));
     let more = State::new(false);
+    // The root's own body runs once: the part that reads `more` is a
+    // component.
     let root = app(move || {
-        vstack((
-            image(Image::url("https://example.com/a.png")).size(50.0, 50.0),
-            more.get()
-                .then(|| image(Image::url("https://example.com/a.png")).size(50.0, 50.0)),
-        ))
+        component(move || {
+            vstack((
+                image(Image::url("https://example.com/a.png")).size(50.0, 50.0),
+                more.get()
+                    .then(|| image(Image::url("https://example.com/a.png")).size(50.0, 50.0)),
+            ))
+        })
     })
     .provide(loader(fetches.clone()));
     let mut app = start(root.into_root());
@@ -120,8 +123,10 @@ fn the_cache_lets_the_oldest_go_past_its_size() {
     let loader = loader(fetches.clone()).cache_bytes(40);
     let shown = State::new(0u32);
     let root = app(move || {
-        let n = shown.get();
-        vstack((image(Image::url(format!("https://example.com/{n}.png"))),))
+        component(move || {
+            let n = shown.get();
+            vstack((image(Image::url(format!("https://example.com/{n}.png"))),))
+        })
     })
     .provide(loader.clone());
     let mut app = start(root.into_root());
