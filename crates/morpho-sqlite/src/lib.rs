@@ -20,16 +20,26 @@
 //!     .await?;
 //! # Ok(()) }
 //! ```
+//!
+//! [`Db::watch`] keeps a query's result in a `State` and runs it again
+//! whenever a table it read changes: a live query.
 
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::fmt;
 use std::future::Future;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use std::thread;
+
+use morpho_core::runtime::{remember, state, State, StateSender};
+use rusqlite::hooks::{Action, AuthAction, AuthContext, Authorization};
 
 pub use rusqlite::{
     self, named_params, params, Connection, OptionalExtension, Params, Row, Transaction,
@@ -50,6 +60,8 @@ pub enum Error {
     /// The database records more migrations than this app has: it was
     /// written by a newer version of the app.
     TooNew { version: usize, known: usize },
+    /// A [`Db::watch`] query panicked. It runs again on the next change.
+    WatchPanicked,
 }
 
 impl fmt::Display for Error {
@@ -64,6 +76,7 @@ impl fmt::Display for Error {
                 f,
                 "the database is at version {version}, newer than this app's {known} migrations"
             ),
+            Error::WatchPanicked => write!(f, "the live query panicked"),
         }
     }
 }
@@ -105,6 +118,7 @@ impl Error {
                 version: *version,
                 known: *known,
             },
+            Error::WatchPanicked => Error::WatchPanicked,
         }
     }
 }
@@ -172,8 +186,14 @@ impl Db {
         thread::Builder::new()
             .name(name)
             .spawn(move || {
+                let changed = Arc::new(Mutex::new(HashSet::new()));
                 let mut conn = connect()
-                    .and_then(|c| setup(&c).map(|()| c).map_err(|e| e.to_string()))
+                    .and_then(|mut c| {
+                        setup(&c)
+                            .and_then(|()| track_changes(&mut c, &changed))
+                            .map(|()| c)
+                            .map_err(|e| e.to_string())
+                    })
                     .map_err(|message| Error::Open {
                         path: shown,
                         message,
@@ -181,6 +201,9 @@ impl Db {
                 // Ends when every `Db` is dropped; the connection closes then.
                 for job in inbox {
                     job(&mut conn);
+                    if let Ok(c) = &mut conn {
+                        refresh_watchers(c, &changed);
+                    }
                 }
             })
             .expect("could not start a database thread");
@@ -235,6 +258,64 @@ impl Db {
         Call { slot }
     }
 
+    /// A live query: runs `query` on the database's thread, keeps its result
+    /// in the returned state, and runs it again each time a table it read
+    /// changes (once per committed change: a transaction of 1,000 inserts
+    /// runs it once). Call it in a component body: the query lives as long
+    /// as the component.
+    ///
+    /// The state is `None` until the first run ends. Read it with `with`:
+    ///
+    /// ```ignore
+    /// let todos = db.watch(|c| Todo::all(c));
+    /// let rows = todos.with(|t| match t {
+    ///     Some(Ok(all)) => all.clone(),
+    ///     _ => Vec::new(),
+    /// });
+    /// ```
+    ///
+    /// Which tables it read is recorded on each run, so a query that reads
+    /// other tables depending on its data stays correct. Changes made by
+    /// another process or connection are not seen.
+    pub fn watch<T, F>(&self, query: F) -> State<Watched<T>>
+    where
+        T: Send + 'static,
+        F: Fn(&Connection) -> rusqlite::Result<T> + Send + 'static,
+    {
+        let db = self.clone();
+        let (value, _unwatch) = remember(move || {
+            let value = state(None);
+            let id = db.start_watch(query, value.sender());
+            (value, Rc::new(Unwatch { db, id }))
+        });
+        value
+    }
+
+    fn start_watch<T, F>(&self, query: F, sender: StateSender<Watched<T>>) -> u64
+    where
+        T: Send + 'static,
+        F: Fn(&Connection) -> rusqlite::Result<T> + Send + 'static,
+    {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let mut run: Rerun = Box::new(move |conn| match conn {
+            Ok(c) => {
+                let (result, read) = run_recording_reads(c, &query);
+                sender.set(Some(result));
+                read
+            }
+            Err(e) => {
+                sender.set(Some(Err(e.again())));
+                HashSet::new()
+            }
+        });
+        self.send(Box::new(move |conn: &mut Conn| {
+            let read = run(conn.as_mut().map_err(|e| &*e));
+            WATCHERS.with(|w| w.borrow_mut().push(Watcher { id, read, run }));
+        }));
+        id
+    }
+
     /// Where the database is: its file, or `:memory:`.
     pub fn path(&self) -> &str {
         &self.path
@@ -250,6 +331,103 @@ impl fmt::Debug for Db {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Db").field("path", &self.path).finish()
     }
+}
+
+/// What a [`Db::watch`] state holds: `None` until the query first ends,
+/// then its latest result.
+pub type Watched<T> = Option<Result<T>>;
+
+/// Runs a watched query again; returns the tables it read.
+type Rerun = Box<dyn FnMut(std::result::Result<&mut Connection, &Error>) -> HashSet<String> + Send>;
+
+/// A live query, on its database's thread.
+struct Watcher {
+    id: u64,
+    /// The tables its last run read.
+    read: HashSet<String>,
+    run: Rerun,
+}
+
+thread_local! {
+    /// The live queries of the database whose thread this is.
+    static WATCHERS: RefCell<Vec<Watcher>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Ends a live query when the component that started it goes.
+struct Unwatch {
+    db: Db,
+    id: u64,
+}
+
+impl Drop for Unwatch {
+    fn drop(&mut self) {
+        let id = self.id;
+        self.db.send(Box::new(move |_: &mut Conn| {
+            WATCHERS.with(|w| w.borrow_mut().retain(|x| x.id != id));
+        }));
+    }
+}
+
+/// Records the tables each statement writes to, and forgets them when a
+/// transaction is rolled back.
+fn track_changes(
+    c: &mut Connection,
+    changed: &Arc<Mutex<HashSet<String>>>,
+) -> rusqlite::Result<()> {
+    let written = changed.clone();
+    c.update_hook(Some(move |_: Action, _: &str, table: &str, _: i64| {
+        written.lock().unwrap().insert(table.to_owned());
+    }))?;
+    let undone = changed.clone();
+    c.rollback_hook(Some(move || undone.lock().unwrap().clear()))?;
+    Ok(())
+}
+
+/// After a call: once nothing is left uncommitted, runs again the live
+/// queries that read a table it changed.
+fn refresh_watchers(c: &mut Connection, changed: &Mutex<HashSet<String>>) {
+    if !c.is_autocommit() {
+        return;
+    }
+    let changed = std::mem::take(&mut *changed.lock().unwrap());
+    if changed.is_empty() {
+        return;
+    }
+    WATCHERS.with(|w| {
+        for watcher in w.borrow_mut().iter_mut() {
+            if !watcher.read.is_disjoint(&changed) {
+                watcher.read = (watcher.run)(Ok(&mut *c));
+            }
+        }
+    });
+}
+
+/// Runs `query`, recording which tables it reads.
+fn run_recording_reads<T>(
+    c: &mut Connection,
+    query: &impl Fn(&Connection) -> rusqlite::Result<T>,
+) -> (Result<T>, HashSet<String>) {
+    let read = Arc::new(Mutex::new(HashSet::new()));
+    let reads = read.clone();
+    // SQLite asks the authorizer while compiling a statement: cached ones
+    // were compiled without it, so compile them again.
+    c.flush_prepared_statement_cache();
+    if let Err(e) = c.authorizer(Some(move |ctx: AuthContext<'_>| {
+        if let AuthAction::Read { table_name, .. } = ctx.action {
+            reads.lock().unwrap().insert(table_name.to_owned());
+        }
+        Authorization::Allow
+    })) {
+        return (Err(Error::Sqlite(e)), HashSet::new());
+    }
+    let result = panic::catch_unwind(AssertUnwindSafe(|| query(&*c)));
+    let removed = c.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
+    let result = match (result, removed) {
+        (Err(_), _) => Err(Error::WatchPanicked),
+        (Ok(r), removed) => r.and_then(|v| removed.map(|()| v)).map_err(Error::Sqlite),
+    };
+    let read = std::mem::take(&mut *read.lock().unwrap());
+    (result, read)
 }
 
 fn setup(c: &Connection) -> rusqlite::Result<()> {
