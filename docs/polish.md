@@ -1,0 +1,190 @@
+# Morpho polish (M4) — design
+
+**Status: proposed on 2026-12-10.** Nothing in this document is built yet. It turns M4's list (architecture.md §17, controls.md §7–8) into a plan and the choices it needs; the choices are in §10, each with a recommendation.
+
+M4's goal: **an experimental release.** `cargo install morpho-cli`, `morpho new my_app`, and the app runs on Android and iOS with Morpho from crates.io (one dependency, `morpho-ui`), with controls that look and move like the platform's, its own fonts and animations, and the system's date, time, file and folder pickers.
+
+M4's work goes to `phase/m4` (CONTRIBUTING.md), which reaches `staging` once tried on phones and approved.
+
+## Contents
+
+1. [Scope and order](#1-scope-and-order)
+2. [Theme and colour](#2-theme-and-colour)
+3. [Fonts](#3-fonts)
+4. [Icons](#4-icons)
+5. [Animations](#5-animations)
+6. [Platform styles](#6-platform-styles)
+7. [Date and time pickers](#7-date-and-time-pickers)
+8. [File and folder pickers](#8-file-and-folder-pickers)
+9. [Shipping: `morpho-ui`, `morpho-cli`, crates.io, budgets](#9-shipping-morpho-ui-morpho-cli-cratesio-budgets)
+10. [Decisions](#10-decisions)
+11. [Testing](#11-testing)
+
+## 1. Scope and order
+
+Five slices, each a few pull requests into `phase/m4`:
+
+| Slice | Contents | Why this order |
+|---|---|---|
+| **M4a** Foundations | Theme and colour tokens, dark mode, dynamic colour (§2); fonts (§3); public icons (§4) | Every control reads colours, fonts and icons; M3's controls hard-code them today |
+| **M4b** Motion | The animation API (§5) | Styles need it: a switch's thumb, the iOS press highlight, a text field's floating label |
+| **M4c** Styles | `ButtonStyle` and `button(label(..))`, the Cupertino press highlight, text field styles, animated toggles, large titles and toolbar icons (§6) | Built on M4a and M4b |
+| **M4d** Pickers | `date_picker`, `time_picker` (§7); file and folder pickers (§8) | Independent of M4c; the file pickers need new host bridges |
+| **M4e** Shipping | `morpho-ui`, `morpho-cli` with `morpho new`, publishing on crates.io, budgets in CI (§9) | Can start at any time: it touches packaging, not the UI. The release is cut once the other slices are in |
+
+M4e can run in parallel with the others; I propose to start it right after M4a so `morpho new` is tried early.
+
+## 2. Theme and colour
+
+Today each control has its own `mod material { .. }` and `mod cupertino { .. }` colour constants, and apps stay light in dark mode.
+
+- **`Theme`**, provided like any service: `app(root).theme(Theme::platform().accent(Color::rgb(..)).dynamic_color(true))`. `Theme::material()` and `Theme::cupertino()` force one look on both platforms. A subtree can take another theme with `.theme(..)` (it is a `provide`).
+- **Colour roles**, read in a body with `colors()`: Material 3's scheme (`primary`, `on_primary`, `primary_container`, `secondary_container`, `surface`, `surface_container`…, `outline`, `error`) generated from the accent with Material's tonal palettes; on iOS the system colours (`systemBlue` as the default accent, `label`, `secondaryLabel`, `separator`, `systemGroupedBackground`…), mapped to the same role names so a control asks for a role, not a platform colour.
+- **Dark mode:** the hosts report the system's appearance (Android `uiMode`, iOS `userInterfaceStyle`) and its changes; `colors()` is reactive, so a switch redraws what reads it. `Theme::platform().appearance(Appearance::Light | Dark | System)`.
+- **Dynamic colour** (Android 12+): the Kotlin host reads the wallpaper palette (`system_accent1_*`, `system_neutral1_*`) and sends it once at start and on change; `.dynamic_color(true)` uses it instead of the accent.
+- The M3 controls move from their constants to `colors()`: a mechanical change, one pull request per file, with their tests run in both appearances.
+- `Color::PRIMARY` and friends, which exist today as fixed colours, are replaced by the roles.
+
+## 3. Fonts
+
+Today text is drawn in the system font (Skia's font manager), with a size, a colour and bold.
+
+- **Text styles:** `.font(Font::Title)` picks a style of the platform's type scale: Material 3's (`display`, `headline`, `title`, `body`, `label`, each large, medium, small) and iOS's text styles (`largeTitle`, `title`, `headline`, `body`, `callout`, `footnote`, `caption`). A shared enum maps both (§10, decision 3).
+- **Weights and italics:** `.font_weight(FontWeight::Medium)` (100 to 900), `.italic()`. `.bold()` stays as a shortcut.
+- **System font size:** the hosts report Android's font scale and iOS's Dynamic Type size; styled text follows it, capped as the platforms cap it. `.font_size(..)` stays fixed unless `.scales_with_system(true)`.
+- **Custom fonts:** files bundled with the app, registered on the app: `app(root).font(FontFamily::new("Inter").regular(include_bytes!("../assets/Inter-Regular.ttf")).bold(include_bytes!(..)))`, or a variable font with one file. Then `.font_family("Inter")` on a text, or `Theme::platform().font_family("Inter")` for every control. TTF and OTF.
+- **How:** core keeps the families (names and bytes) and gives them to the text system (`TextSystem::register_font`), so core stays free of Skia. `morpho-skia` registers them in a `TypefaceFontProvider` in front of the system font manager, so a missing character falls back to the system's fonts (emoji, scripts the custom font lacks).
+- `morpho new` creates `assets/fonts/`; the CLI does not need to package fonts (they are in the binary through `include_bytes!`).
+
+## 4. Icons
+
+Today icons are internal line `Glyph`s (polylines), with thirteen shapes.
+
+- **Public icons:** `Icon::Home`, `Icon::Search`, `Icon::Settings`… and `icon(Icon::Home)` as a view, sized and tinted like text (`.size(..)`, `.color(..)`). Controls that take an icon (`tab`, `label`, `menu`, `button`) take an `Icon`; `Glyph`s convert into one, so M3 code keeps working.
+- **Source:** a subset of **Material Symbols** (Apache 2.0) on both platforms, drawn from their outline paths, not a font: a build step turns the chosen SVGs into path data in `morpho-core`. Each icon is a few hundred bytes; the set starts with the ~150 most used and grows on request.
+- **Drawing:** a new draw command, `FillPath`, with Bézier curves (the polylines of `StrokePath` cannot draw Material's shapes). Core holds the path data; Skia fills it.
+- **SF Symbols on iOS:** their licence allows drawing them only through Apple's frameworks. They need a native image per icon and size (`UIImage(systemName:)` rendered to a bitmap by the host). I propose to leave them after M4 (§10, decision 4): Material Symbols on both is consistent and far simpler.
+- **App icons:** `Icon::path("M12 2L…")` takes SVG path data, for an app's own icons.
+
+## 5. Animations
+
+Today transitions are internal (`Transition`, `Curve`, read against the app's clock) and drive layers, sheets, navigation and swipe rows. M4 makes them public.
+
+**Values and specs**
+
+- `Animatable`: values that can be interpolated: `f32`, `Color`, `(f32, f32)`, `Size`, `Insets`, and apps' own types (a `lerp`).
+- `Animation`: `Animation::tween(seconds).curve(Curve::Standard)`, `Animation::spring()` (with `.stiffness(..)` and `.damping(..)`; the default is critically damped like SwiftUI's `.smooth`), `.delay(..)`, `.repeat(Repeat::Forever)`, `.autoreverse()`. Curves: linear, ease in, out and in-out, Material's standard and emphasized, iOS's ease out, and `Curve::bezier(x1, y1, x2, y2)`.
+
+**Three ways to animate**, from the most direct to the most automatic:
+
+1. **`animate(target, animation)`** in a body, like Compose's `animate*AsState`: returns an `Animated<T>` that moves towards `target` whenever the body passes a new one. It is a deferred read: given to a modifier that accepts one (`.opacity(..)`, `.offset(..)`, `.scale(..)`, `.rotation(..)`, `.background(..)`, `.width(..)`/`.height(..)`), it updates only that node each frame, without running the body. `.get()` reads it in a body (which then runs each frame).
+2. **`.animation(animation, value)`**, like SwiftUI's: when `value` changes, this view's modifiers (offset, opacity, scale, colours, size, padding) move from their old values to their new ones instead of jumping.
+3. **`.transition(Transition::fade().and(Transition::slide(Edge::Bottom)))`** on a view that appears or disappears (an `Option`, an `if`, a `for_each` row): it comes in and goes out with the transition. A view that goes is kept on screen, inert, until its exit ends, as layers are today.
+
+Plus `animation_controller()` for gestures and sequences: a value a finger can drive and release with its velocity (the swipe rows' and sheets' machinery, made public).
+
+- **Interruptible:** a new target starts from the current value and, for springs, the current velocity.
+- **Cost:** the app asks for frames only while something moves; deferred modifiers repaint (or relayout, for sizes) without recomposition.
+- New drawing modifiers: `.opacity(..)`, `.scale(..)`, `.rotation(..)` (the `PushLayer` command already supports opacity and scale; rotation is added).
+- Reduced motion: when the system asks for it (Android's animator scale at 0, iOS's Reduce Motion), tweens finish at once and springs become short fades.
+
+## 6. Platform styles
+
+controls.md §1 asks for the full platform look on the controls people touch most. M4c brings the ones still drawn the Material way on iOS or not styled at all.
+
+- **Buttons:** `ButtonStyle::Filled | Tonal | Outlined | Text | Plain` (controls.md §4), each drawn per look, and custom styles (`impl ButtonStyle`, a `body(ButtonConfig)` given the label, `pressed`, `enabled` and role). `button(..)` takes a string, a `label(..)` or an `Icon` (an icon button needs `.accessibility_label(..)`). `.button_size(..)`, `.disabled(..)` (38 % on Material, the secondary colour on iOS). Menus' items get their icons.
+- **Press feedback per look:** Material's ripple; on iOS the highlight (the pressed content dims and springs back), for buttons, `.clickable` and rows.
+- **Text fields:** `TextFieldStyle::Filled | Outlined` with Material's floating label (it moves up and shrinks, animated) and supporting text; on iOS the rounded border and plain styles. `.label("Email")`, `.supporting_text(..)`, `.error(..)`.
+- **Toggles:** the switch's thumb slides and grows (Material) or slides with a spring (iOS); the checkbox's mark draws in.
+- **Navigation bar:** large titles (`.navigation_title_mode(TitleMode::Large)`), collapsing as the content scrolls on iOS; leading toolbar items; icons in toolbar actions.
+- **Tabs and segmented pickers:** Material's fade when switching tabs; the iOS segmented pill slides.
+
+## 7. Date and time pickers
+
+Drawn by Morpho in each look, like the other controls (native pickers are the "native later" column of controls.md).
+
+- **`date_picker(selection, ..)`** with `.range(..)` and `DatePickerStyle::Compact` (a field showing the date that opens the picker: Material's modal date picker, iOS's calendar in a popover) or `Graphical` (the calendar inline). Material's input mode (typing the date) is in the dialog.
+- **`time_picker(selection)`**: Material's time picker dialog (the dial, and typing); on iOS a compact field opening a popover. The iOS wheel style is after V1 (controls.md §9), so its popover shows two scrolling columns, hours and minutes (§10, decision 6).
+- **Dates without a big dependency:** core has small `Date` and `Time` types; with the `chrono` feature they convert to and from `chrono::NaiveDate` / `NaiveTime`.
+- **Locale:** the hosts report the device locale; month and day names, the first day of the week, the order of day, month and year, and 12- or 24-hour time follow it. The names come from the platform at start (Android's `DateFormatSymbols`, iOS's `DateFormatter`), so core carries no locale data.
+
+## 8. File and folder pickers
+
+The system's pickers, not drawn by Morpho: they give access to files the app could not otherwise read (other apps' files, cloud providers, USB drives), and both platforms require them for that.
+
+```rust
+let files = use_ctx::<Files>();          // or files() in a body
+spawn(async move {
+    let filter = FileFilter::new().types(["image/*", "application/pdf"]).extensions(["md", "txt"]);
+    if let Some(file) = files.pick_file(filter).await {
+        let bytes = file.read().await?;   // read on the I/O thread
+        name.set(file.name().to_string());
+    }
+    let many = files.pick_files(FileFilter::images()).await;           // Vec<PickedFile>
+    let folder = files.pick_folder().await;                            // Option<PickedFolder>
+    let saved = files.save_file("report.pdf", FileFilter::pdf()).await; // where to write
+});
+```
+
+- **Filters:** MIME types (`image/*`, `application/pdf`), extensions (`md`, `csv`), or both, and shortcuts (`FileFilter::images()`, `videos()`, `audio()`, `pdf()`, `text()`). Android filters by MIME type (`EXTRA_MIME_TYPES`): extensions are turned into MIME types with Android's table, and a picked file whose extension does not match is still checked after the pick (Android's picker cannot filter by extension, so a file of an unknown type can show; §10, decision 7). iOS turns both into `UTType`s (`UTType(mimeType:)`, `UTType(filenameExtension:)`), which its picker filters exactly.
+- **Files:** a `PickedFile` has a name, a size, a MIME type, and `read()` / `open()` (a reader); on Android through the `ContentResolver`, on iOS through a security-scoped URL. `write(..)` on a file from `save_file` (Android's `ACTION_CREATE_DOCUMENT`, iOS's export mode).
+- **Folders:** `pick_folder()` (Android's `ACTION_OPEN_DOCUMENT_TREE`, iOS's picker on `.folder`) gives a `PickedFolder` that lists its entries (files and subfolders, filterable), reads, creates and deletes files inside it.
+- **Keeping access:** `folder.keep()` returns a string to store (Android's persisted URI permission, iOS's bookmark data); `Files::reopen(..)` gives the folder back after a restart, or `None` if access was withdrawn.
+- **How:** a new host bridge: core sends a request (kind, filters, multiple) and awaits the answer the host sends back (`App::files_picked(id, result)`), like the keyboard bridges. Kotlin: a `MorphoFiles` component with activity results; iOS: a `UIDocumentPickerViewController` delegate in the Rust host (objc2). Reads and writes run on the I/O thread (`morpho-io`). The desktop preview uses the system's dialogs (`rfd`).
+- **Crate:** `morpho-files`, so apps that do not pick files carry none of it (§10, decision 8).
+
+## 9. Shipping: `morpho-ui`, `morpho-cli`, crates.io, budgets
+
+**`morpho-ui`**, the one crate an app depends on (decided 2026-12-10):
+
+- Re-exports `morpho_core`'s prelude and views, and one `main!` macro that expands to the Android entry point, the iOS one, or the desktop preview by target. Apps stop listing `morpho-android` and `morpho-ios` per target.
+- Features for the optional crates, re-exported under their names: `http`, `sqlite`, `files`, `io` (on by default: `io`).
+- `use morpho_ui::prelude::*;`.
+
+**`morpho-cli`** (the `morpho` command), which replaces `cargo xtask`:
+
+| Command | Does |
+|---|---|
+| `morpho new my_app` | Creates the app (below); `--template stack \| tabs \| blank`, `--id com.example.my_app` |
+| `morpho run android \| ios \| desktop` | Builds, installs and starts it (today's `xtask … run`, with the hot swap on Android) |
+| `morpho build android \| ios` | A debug APK or simulator app |
+| `morpho release android \| ios` | A signed AAB (Gradle) or an archive for the App Store (Xcode project, §10, decision 10) |
+| `morpho doctor` | Checks the SDK, NDK, Java, Xcode and Rust targets, and says how to install what is missing |
+
+- **`morpho new`** writes project-structure.md's layout: `Cargo.toml` (depending on `morpho-ui` from crates.io), `src/lib.rs`, `main.rs`, `routes.rs`, `theme.rs`, `pages/home.rs`, `components/`, `assets/` (an icon, `fonts/`), `android/` and `ios/` only for what the app overrides (manifest, icons, Info.plist), `.gitignore`, a README with the commands. It builds and runs as created.
+- **The hosts come with the crates:** the Kotlin host, its resources and the Gradle template are packaged in the published `morpho-android` crate, the Swift template in `morpho-ios`. The CLI finds them through `cargo metadata` (the version the app resolved), so an app always gets the host matching its Morpho version, and no clone is needed.
+- The xtask code moves into `morpho-cli`'s library; this repository keeps `cargo xtask` as a thin wrapper for its examples.
+
+**crates.io:**
+
+- All crates share one version, starting at `0.1.0`, published in dependency order (macros, core, skia, io, http, sqlite, files, android, ios, desktop, ui, cli) by a release workflow started by a tag: a pre-release (`-alpha`, `-beta`, `-rc`) tagged on `staging`, a release on `main` (the rule of 2026-12-10, docs/publishing.md).
+- The names: `morpho-ui`, `morpho-cli` and the `morpho-*` crates are free today; `morpho` alone is taken. The maintainer's GitHub account is linked to crates.io (2026-12-10).
+- **First publish, then trusted publishing:** crates.io cannot create a crate through trusted publishing, so each crate's first release is published with an API token (scopes `publish-new` and `publish-update`), stored as the repository secret `CARGO_REGISTRY_TOKEN` for a manually started workflow. After it, each crate gets this repository's release workflow as its trusted publisher (OIDC, no stored token), and the token is deleted.
+- Each crate gets a README, `description`, `repository`, `keywords` and `categories`, and docs.rs builds (core and the platform crates build their docs on Linux).
+- `skia-safe` downloads its prebuilt binaries at build time, as today; `morpho doctor` checks they are reachable.
+
+**Budgets in CI** (architecture.md §13): a job builds the gallery's release APK (arm64) and the simulator app, and fails when Morpho's added size passes 7 MB compressed or grows more than 5 % from `staging`. Memory and start time are measured on an emulator in a nightly job and reported, not enforced, until we have numbers from real phones.
+
+## 10. Decisions
+
+Each with a recommendation; numbered for answers.
+
+1. **Order of the slices:** M4a, M4b, M4c, M4d, with M4e started after M4a. *Recommended.*
+2. **Colour roles instead of `Color::PRIMARY`-style constants.** The constants go; controls and apps read `colors()`. *Recommended:* one way to get a themed colour, reactive to dark mode.
+3. **One text style enum mapping both type scales** (`Font::Title`, `Font::Body`…, each to the closest style of each platform), rather than two platform-specific enums. *Recommended:* app code stays the same on both platforms.
+4. **Material Symbols on both platforms; SF Symbols after M4.** *Recommended:* SF Symbols need native rendering per icon.
+5. **Animations: the three levels of §5** (`animate`, `.animation(..)`, `.transition(..)`) plus `animation_controller()`. *Recommended:* they cover Compose's and SwiftUI's common cases; keyframes and shared-element transitions are after V1.
+6. **iOS time picker:** a popover with two scrolling columns until the wheel style (after V1). *Recommended.*
+7. **Android extension filters:** turn extensions into MIME types and check the picked file again, returning an error for a mismatch. *Recommended:* the platform cannot do better.
+8. **File pickers in their own crate, `morpho-files`.** *Recommended:* apps that do not use them carry no host code for them.
+9. **Hosts packaged in the published crates and found with `cargo metadata`.** *Recommended:* host and library versions always match.
+10. **iOS release builds through a generated Xcode project** (the App Store needs signing, entitlements and an archive that swiftc alone does not make); development builds keep today's Xcode-less path. *Recommended.*
+11. **Publish an early `0.1.0-alpha.1` of the real crates** from `staging` once M3 is in it, rather than empty placeholders: it takes the names with working code (crates.io frowns on placeholder squatting) and lets `morpho new` be tried against crates.io early. *Recommended.*
+12. **Budgets:** size enforced in CI, memory and start time reported nightly. *Recommended.*
+
+## 11. Testing
+
+- Core tests for the theme (roles in both appearances, dynamic colour), fonts (registration, fallback, weights through a test text system), icons (path data), animations (values at given times, interruption, springs' velocity, deferred modifiers updating without recomposition, transitions keeping a leaving view), each style and both pickers' layouts and gestures in both looks.
+- The file pickers' bridge tested in core with a fake host; on phones by hand: images, PDFs and extension filters, a folder kept across restarts, a cloud provider.
+- `morpho new` tested in CI: create an app outside the workspace, depending on the crates by path, and build it for Android and the iOS simulator.
+- Each slice adds its screens to the gallery, and the phase is tried on both phones before it goes to `staging`.
