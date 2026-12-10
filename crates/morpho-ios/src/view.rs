@@ -236,7 +236,10 @@ impl MorphoViewController {
     /// Tells the app whether the system is light or dark, and the status
     /// bar to match.
     fn report_appearance(&self) {
-        let dark = self.traitCollection().userInterfaceStyle() == UIUserInterfaceStyle::Dark;
+        // SAFETY: reading a property of the view controller's own trait
+        // collection, on the main thread.
+        let style = unsafe { self.traitCollection().userInterfaceStyle() };
+        let dark = style == UIUserInterfaceStyle::Dark;
         host::appearance(dark);
         self.setNeedsStatusBarAppearanceUpdate();
     }

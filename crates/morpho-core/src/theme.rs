@@ -627,6 +627,13 @@ fn from_lab(l: f32, a: f32, b: f32) -> Option<Color> {
 /// The colour at lightness `tone` and `hue` (radians), with as much of
 /// `chroma` as the screen can show.
 fn in_gamut(tone: f32, hue: f32, chroma: f32) -> Color {
+    // The ends are exact: no hue survives at black or white.
+    if tone <= 0.0 {
+        return Color::BLACK;
+    }
+    if tone >= 100.0 {
+        return Color::WHITE;
+    }
     let at = |c: f32| from_lab(tone, c * hue.cos(), c * hue.sin());
     if let Some(color) = at(chroma) {
         return color;
@@ -648,16 +655,17 @@ fn in_gamut(tone: f32, hue: f32, chroma: f32) -> Color {
 
 // --- The app's theme and the system's appearance ---------------------------------
 
+/// The last scheme computed, and what it was computed from.
+type Cached = (Theme, Look, Appearance, Option<Palettes>, ColorScheme);
+
 #[allow(clippy::missing_const_for_thread_local)]
 mod tls {
-    use super::{Appearance, Cell, ColorScheme, Look, Palettes, RefCell, State, Theme};
+    use super::{Appearance, Cached, Cell, Palettes, RefCell, State, Theme};
     thread_local! {
         pub(super) static THEME: Cell<Option<State<Theme>>> = const { Cell::new(None) };
         pub(super) static SYSTEM: Cell<Option<State<Appearance>>> = const { Cell::new(None) };
         pub(super) static DYNAMIC: Cell<Option<State<Option<Palettes>>>> = const { Cell::new(None) };
-        /// The last scheme computed, and what it was computed from.
-        pub(super) static CACHE: RefCell<Option<(Theme, Look, Appearance, Option<Palettes>, ColorScheme)>> =
-            const { RefCell::new(None) };
+        pub(super) static CACHE: RefCell<Option<Cached>> = const { RefCell::new(None) };
     }
 }
 
