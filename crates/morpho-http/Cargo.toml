@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gui", "mobile", "http", "client"]
+categories = ["web-programming::http-client", "gui"]
 description = "Morpho's HTTP client: reqwest on the I/O thread, awaited on the UI thread"
 
 [features]
@@ -13,8 +17,8 @@ webpki-roots = ["dep:webpki-root-certs"]
 
 [dependencies]
 # `ImageLoader`, which `Http::image_loader` makes.
-morpho-core = { path = "../morpho-core" }
-morpho-io = { path = "../morpho-io" }
+morpho-core.workspace = true
+morpho-io.workspace = true
 # rustls through the platform verifier, with ring as the crypto provider:
 # aws-lc-rs (reqwest's default) needs cmake to cross-compile for Android.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "query", "gzip", "http2", "charset"] }

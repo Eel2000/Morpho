@@ -2,7 +2,9 @@
 //! (`morpho_core::prelude::*` brings in `#[component]`).
 
 use proc_macro::TokenStream;
+use proc_macro2::Span;
 use proc_macro2::TokenStream as TokenStream2;
+use proc_macro_crate::{crate_name, FoundCrate};
 use quote::{format_ident, quote, ToTokens};
 use syn::spanned::Spanned;
 use syn::{
@@ -104,7 +106,7 @@ fn expand(mut func: ItemFn) -> syn::Result<TokenStream2> {
     }
 
     let sig = &func.sig;
-    let core = quote!(::morpho_core::view);
+    let core = core_path();
     // The props struct declares its own copy of the function's type
     // parameters (an item inside a function cannot use the outer ones).
     let (impl_generics, ty_generics, where_clause) = sig.generics.split_for_impl();
@@ -292,4 +294,23 @@ fn callback(it: &syn::TypeImplTrait) -> syn::Result<Kind> {
         }
     }
     found.ok_or_else(unsupported)
+}
+
+/// `morpho_core::view` as the calling crate can name it: through
+/// `morpho-core` when it depends on it (or is it), else through `morpho-ui`,
+/// which re-exports it, so an app that only depends on `morpho-ui` works.
+fn core_path() -> TokenStream2 {
+    let named = |name: String| {
+        let ident = syn::Ident::new(&name.replace('-', "_"), Span::call_site());
+        quote!(::#ident::view)
+    };
+    match crate_name("morpho-core") {
+        // Inside morpho-core, `extern crate self as morpho_core` names it.
+        Ok(FoundCrate::Itself) => quote!(::morpho_core::view),
+        Ok(FoundCrate::Name(name)) => named(name),
+        Err(_) => match crate_name("morpho-ui") {
+            Ok(FoundCrate::Name(name)) => named(name),
+            _ => quote!(::morpho_core::view),
+        },
+    }
 }

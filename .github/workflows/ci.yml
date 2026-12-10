@@ -42,6 +42,19 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  packages:
+    name: crates package and build as published
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux system libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev
+      # Each crate is packaged and built from its package alone, with its
+      # Morpho dependencies taken from the other packages, as crates.io will.
+      - run: cargo publish --workspace --dry-run
+
   ios:
     name: iOS simulator app builds
     runs-on: macos-latest
