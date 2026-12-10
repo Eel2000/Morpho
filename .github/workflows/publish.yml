@@ -40,17 +40,19 @@ jobs:
         if: ${{ github.event_name == 'push' }}
         run: |
           version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          # Build metadata after `+` names a second tag of the same version.
+          if [ "${GITHUB_REF_NAME%%+*}" != "v$version" ]; then
             echo "The tag $GITHUB_REF_NAME does not match the workspace's version $version."
             exit 1
           fi
           # Pre-releases come from staging, releases from main. The first
-          # alpha, v0.1.0-alpha.1, was tagged on pull request #71's branch.
+          # alpha was tagged on pull request #71's branch: v0.1.0-alpha.1,
+          # then v0.1.0-alpha.1+names for the crates crates.io held back.
           case "$version" in
             *-*) branch=staging ;;
             *) branch=main ;;
           esac
-          if [ "$GITHUB_REF_NAME" != "v0.1.0-alpha.1" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
+          if [ "${GITHUB_REF_NAME%%+*}" != "v0.1.0-alpha.1" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
             echo "The tag $GITHUB_REF_NAME is not on $branch: a pre-release is tagged on staging, a release on main."
             exit 1
           fi

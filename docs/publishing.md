@@ -29,6 +29,7 @@ The workflow publishes one crate at a time, skips versions already on crates.io,
 
 ## History
 
-- **`v0.1.0-alpha.1`** (2026-12-10), the only exception to the rule: tagged on pull request #71's branch before it reached `main`. crates.io stopped the run after five new crates (its limit on new crates): `morpho-macros`, `morpho-core`, `morpho-io`, `morpho-skia` and `morpho-sqlite` are published; `morpho-android`, `morpho-desktop`, `morpho-http`, `morpho-ios` and `morpho-ui` come with the next pre-release. The release stays as it is, for the record. Without the secret, it asks crates.io for a short-lived token through GitHub's OIDC (trusted publishing).
+- **`v0.1.0-alpha.1`** (2026-12-10), the only exception to the rule: tagged on pull request #71's branch before it reached `main`. crates.io stopped the run after five new crates (its limit on new crates): `morpho-macros`, `morpho-core`, `morpho-io`, `morpho-skia` and `morpho-sqlite` are published; the release stays as it is, for the record.
+- **`v0.1.0-alpha.1+names`** (2026-12-10), the same exception, to take the remaining names: the same version, tagged on #71's branch, publishes `morpho-android`, `morpho-desktop`, `morpho-http`, `morpho-ios` and `morpho-ui` (the workflow skips the five already published). Build metadata after `+` lets a second tag name the same version; the workflow compares the version without it. Without the secret, it asks crates.io for a short-lived token through GitHub's OIDC (trusted publishing).
 
 A published version cannot be replaced or deleted; `cargo yank` only stops new projects from picking it.
