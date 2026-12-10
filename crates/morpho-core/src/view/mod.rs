@@ -41,11 +41,11 @@ pub use clickable::{Clickable, ClickableState};
 #[doc(hidden)]
 pub use component::private as __private;
 pub use component::{component, component_with, not_skippable, Component, Handler, Props};
-pub(crate) use controls::SpinnerCtl;
 pub use controls::{
-    progress, progress_value, radio_group, toggle, IntoFraction, Progress, ProgressValue,
-    RadioGroup, Toggle, ToggleStyle,
+    progress, progress_value, radio_group, slider, toggle, IntoFraction, Progress, ProgressValue,
+    RadioGroup, Slider, Toggle, ToggleStyle,
 };
+pub(crate) use controls::{slider_thumb, SliderCtl, SpinnerCtl};
 pub use dialog::Dialog;
 pub use for_each::{for_each, ForEach, Row};
 pub(crate) use icon::icon;
@@ -114,6 +114,8 @@ pub struct Cx {
     pub(crate) refreshers: Vec<std::rc::Weak<RefreshCtl>>,
     /// Spinners from `progress()`, turned each frame.
     pub(crate) spinners: Vec<std::rc::Weak<SpinnerCtl>>,
+    /// Sliders the finger can move. Dead ones are dropped.
+    pub(crate) sliders: Vec<std::rc::Weak<SliderCtl>>,
 }
 
 impl Cx {
@@ -133,6 +135,7 @@ impl Cx {
             swipes: Vec::new(),
             refreshers: Vec::new(),
             spinners: Vec::new(),
+            sliders: Vec::new(),
         }
     }
 

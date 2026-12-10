@@ -108,6 +108,7 @@ pub struct App {
     sheet_drag: Option<sheets::SheetDrag>,
     /// What the finger does to list rows with swipe actions.
     swipe: swipe::SwipeTouch,
+    slider: slider::SliderTouch,
     /// A tap ran its action and no frame has shown the result yet. Taps
     /// until then are ignored: they would act on a screen that is out of
     /// date (a second tap on a row that already pushed a screen would push
@@ -158,6 +159,7 @@ impl App {
             edge: None,
             sheet_drag: None,
             swipe: swipe::SwipeTouch::default(),
+            slider: slider::SliderTouch::default(),
             tapped: false,
         }
     }
@@ -497,6 +499,11 @@ impl App {
             self.pressed = None;
             self.ime.pressed = None;
         }
+        if self.slider_down(x, y) {
+            // A slider takes taps and drags; what holds it does not.
+            self.pressed = None;
+            self.ime.pressed = None;
+        }
         if let Some(node) = self.pressed {
             self.press(node, x, y, !scrolls.is_empty());
         }
@@ -525,6 +532,9 @@ impl App {
             return;
         }
         if self.sheet_drag_move(x, y) {
+            return;
+        }
+        if self.slider_move(x, y) {
             return;
         }
         if self.swipe_move(x, y) {
@@ -606,7 +616,7 @@ impl App {
             self.scrim_press = None;
             return;
         }
-        if self.swipe_up() {
+        if self.swipe_up() || self.slider_up(x, y) {
             self.pointer = None;
             self.pressed = None;
             self.ime.pressed = None;
@@ -676,6 +686,7 @@ impl App {
     pub fn pointer_cancel(&mut self) {
         self.edge_swipe_cancel();
         self.swipe_cancel();
+        self.slider_cancel();
         self.sheet_drag_cancel();
         self.ime.touch = None;
         self.scrim_press = None;
@@ -780,6 +791,7 @@ mod navigate;
 mod refresh;
 mod select;
 mod sheets;
+mod slider;
 mod spinner;
 mod stacks;
 mod swipe;
@@ -797,6 +809,8 @@ mod list_tests;
 mod provide_tests;
 #[cfg(test)]
 mod sheet_tests;
+#[cfg(test)]
+mod slider_tests;
 #[cfg(test)]
 mod stack_tests;
 #[cfg(test)]

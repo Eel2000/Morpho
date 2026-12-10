@@ -378,7 +378,12 @@ These are leaf views on top of the pieces above. Their look per platform is in c
 - They are drawn from stacks and modifiers (rounded boxes, outlines, the `Glyph::CHECK` line icon), each in a component of its own that reads the state, so a change redraws the control without running the screen's body. Tapping anywhere on a toggle's row flips it; tapping a radio row picks it.
 - Sizes follow the platforms: Material 3's 52 × 32 switch (thumb 24 on, 16 off), 18 pt checkbox and 20 pt radio; the iOS 51 × 31 green switch, a Reminders-style circle for the checkbox, and a checkmark on the chosen row of a radio group, with hairlines between rows.
 - `progress()` reuses pull to refresh's spinner without its disc (`Spinner::framed`); the app turns every shown spinner each frame (`app/spinner.rs`) and stops asking for frames when none is left. `progress_value` takes an `f32`, a `State<f32>`, a `Derived<f32>` or a closure (`IntoFraction`); outside 0 to 1 it is clamped.
-- Not animated yet: a switch's thumb jumps. `slider` needs a drag and is its own pull request; `label` waits for public icons (M4).
+- Not animated yet: a switch's thumb jumps. `label` waits for public icons (M4).
+
+**Built (M3d part 2):** `slider(value, a..=b)` with `.step(s)` and `.on_editing_changed(..)`, as sketched in controls.md, in `view/controls.rs` (drawing) and `app/slider.rs` (the finger).
+- Drawn by a small layout policy: the track across the whole width, the filled part up to the thumb's centre, the thumb kept inside at both ends. Material 3: a 4 pt track, a 20 pt thumb, 48 pt tall. iOS: the blue fill, a white 28 pt thumb with a thin edge, 44 pt tall.
+- The finger, like a swipe row's: past the touch slop, a drag more horizontal than vertical becomes the slider's (a vertical one scrolls), and the press and ripple of what holds the slider are cancelled. Material: a tap moves the thumb to the finger and a drag keeps it under the finger. Cupertino, as `UISlider`: a tap does nothing and a drag moves the thumb by as much as the finger. Values snap to the step and stay in the range; the finger may leave the slider while it drags. `on_editing_changed` hears `true` when a drag takes the slider (or a tap lands) and `false` when it ends or the system takes the pointer.
+- Not yet: the thumb does not grow while pressed (Material) and there is no haptic tick per step.
 
 ## 12. Decisions
 

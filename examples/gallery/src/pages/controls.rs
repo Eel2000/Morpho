@@ -14,14 +14,15 @@ enum Cup {
     Large,
 }
 
-/// Toggles in both styles, a radio group, a spinner and a progress bar
-/// that fills over a few seconds.
+/// Toggles in both styles, a radio group, a slider, a spinner and a
+/// progress bar that fills over a few seconds.
 #[component]
 pub fn controls() -> impl View {
     let wifi = state(true);
     let sounds = state(false);
     let terms = state(false);
     let cup = state(Cup::Medium);
+    let level = state(40.0f32);
     let done = state(0.0f32);
     let running = state(false);
 
@@ -74,6 +75,14 @@ pub fn controls() -> impl View {
                 ))
                 .font_size(13.0)
                 .color(MUTED),
+            ))
+            .spacing(8.0),
+            vstack((
+                heading("A slider"),
+                slider(level, 0.0..=100.0).step(1.0),
+                text(format!("Level {}", level.get()))
+                    .font_size(13.0)
+                    .color(MUTED),
             ))
             .spacing(8.0),
             vstack((
