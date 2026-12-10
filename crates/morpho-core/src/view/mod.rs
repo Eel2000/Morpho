@@ -36,6 +36,7 @@ mod stack;
 mod tabs;
 mod task;
 mod text_field;
+mod url_image;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -61,7 +62,7 @@ pub use label::{label, Label};
 pub use layout::{flow, layout, CustomLayout};
 pub(crate) use lazy::LazyHost;
 pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
-pub use leaf::{button, image, spacer, text, Button, Image, Role, Spacer, Text};
+pub use leaf::{button, image, spacer, text, Button, Image, ImageSource, Role, Spacer, Text};
 pub use list::{list, List, Refreshable, RefreshableState, Spinner};
 pub(crate) use list::{spinner_size, RefreshCtl, SwipeCtl};
 pub(crate) use menu::PopupCtl;
@@ -87,6 +88,7 @@ pub use tabs::{tab, tab_view, Badge, Tab, TabSeq, TabView};
 pub use task::{TaskExt, WithTask, WithTaskId};
 pub(crate) use text_field::Field;
 pub use text_field::{secure_field, text_field, FieldPaint, TextField, TextFieldState};
+pub use url_image::ImageLoader;
 
 pub(crate) use component::apply_pending;
 

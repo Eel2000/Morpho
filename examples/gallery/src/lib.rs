@@ -28,9 +28,11 @@ pub use routes::Page;
 
 /// The app with its services: what the platforms start.
 pub fn gallery() -> impl IntoRoot {
+    let http = morpho_http::Http::new();
     app(gallery_app)
         .provide(data::Notes::file())
-        .provide(morpho_http::Http::new())
+        .provide(http.clone())
+        .provide(http.image_loader())
         .provide(data::items::open())
 }
 

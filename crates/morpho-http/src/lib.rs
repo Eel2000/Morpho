@@ -134,6 +134,31 @@ impl Http {
         self.request(Method::DELETE, url)
     }
 
+    /// A loader for `image(Image::url(..))` that fetches with this client;
+    /// provide it above the images:
+    ///
+    /// ```ignore
+    /// let http = Http::new();
+    /// app(root).provide(http.clone()).provide(http.image_loader())
+    /// ```
+    ///
+    /// An error status or a failed request leaves the image empty.
+    pub fn image_loader(&self) -> morpho_core::view::ImageLoader {
+        let http = self.clone();
+        morpho_core::view::ImageLoader::new(move |url: String| {
+            let request = http.get(&url);
+            async move {
+                let response = request
+                    .send()
+                    .await
+                    .and_then(Response::error_for_status)
+                    .map_err(|e| e.to_string())?;
+                let bytes = response.bytes().await.map_err(|e| e.to_string())?;
+                Ok(bytes.to_vec())
+            }
+        })
+    }
+
     pub fn request(&self, method: Method, url: impl AsRef<str>) -> Request {
         Request {
             inner: self.client.request(method, url.as_ref()),
