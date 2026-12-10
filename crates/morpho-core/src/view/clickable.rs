@@ -33,7 +33,7 @@ impl<V: View> Clickable<V> {
     pub(crate) fn new(view: V, on_tap: impl FnMut() + 'static) -> Self {
         Self {
             view,
-            color: Color::TEXT,
+            color: crate::theme::colors().on_surface,
             on_tap: RefCell::new(Some(Box::new(on_tap))),
         }
     }

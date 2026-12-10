@@ -8,10 +8,6 @@ use crate::layout::Align;
 use crate::tree::NodeId;
 use crate::Color;
 
-/// The text colour of each look, which the icon shares.
-const MATERIAL_ON_SURFACE: Color = Color::rgb(0x1D, 0x1B, 0x20);
-const CUPERTINO_LABEL: Color = Color::BLACK;
-
 /// An icon and a title side by side: see [`label`].
 #[derive(Clone, PartialEq)]
 pub struct Label {
@@ -47,8 +43,8 @@ impl Label {
         let this = self.clone();
         component(move || {
             let (default, icon_size, text_size) = match look() {
-                Look::Material => (MATERIAL_ON_SURFACE, 24.0, 16.0),
-                Look::Cupertino => (CUPERTINO_LABEL, 22.0, 17.0),
+                Look::Material => (crate::theme::colors().on_surface, 24.0, 16.0),
+                Look::Cupertino => (crate::theme::colors().on_surface, 22.0, 17.0),
             };
             let color = this.color.unwrap_or(default);
             hstack((

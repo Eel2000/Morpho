@@ -31,23 +31,45 @@ use crate::runtime::{remember, state, State};
 use crate::tree::NodeId;
 
 pub(crate) mod material {
+    use crate::theme::colors;
     use crate::Color;
-    pub const CONTAINER: Color = Color::rgb(0xF3, 0xED, 0xF7);
+    pub fn container() -> Color {
+        colors().surface_container
+    }
     pub const EDGE: Color = Color::rgba(0, 0, 0, 24);
-    pub const ON_SURFACE: Color = Color::rgb(0x1D, 0x1B, 0x20);
-    pub const ON_SURFACE_VARIANT: Color = Color::rgb(0x49, 0x45, 0x4F);
-    pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);
-    pub const ERROR: Color = Color::rgb(0xB3, 0x26, 0x1E);
+    pub fn on_surface() -> Color {
+        colors().on_surface
+    }
+    pub fn on_surface_variant() -> Color {
+        colors().on_surface_variant
+    }
+    pub fn primary() -> Color {
+        colors().primary
+    }
+    pub fn error() -> Color {
+        colors().error
+    }
 }
 
 pub(crate) mod cupertino {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const MENU: Color = Color::rgb(0xF2, 0xF2, 0xF2);
+    pub fn menu() -> Color {
+        light_dark(Color::rgb(0xF2, 0xF2, 0xF2), Color::rgb(0x25, 0x25, 0x25))
+    }
     pub const EDGE: Color = Color::rgba(0, 0, 0, 20);
-    pub const SEPARATOR: Color = Color::rgb(0xC6, 0xC6, 0xC8);
-    pub const LABEL: Color = Color::BLACK;
-    pub const BLUE: Color = Color::rgb(0x00, 0x7A, 0xFF);
-    pub const RED: Color = Color::rgb(0xFF, 0x3B, 0x30);
+    pub fn separator() -> Color {
+        colors().outline
+    }
+    pub fn label() -> Color {
+        colors().on_surface
+    }
+    pub fn blue() -> Color {
+        colors().primary
+    }
+    pub fn red() -> Color {
+        colors().error
+    }
     /// `UIMenu`'s width.
     pub const WIDTH: f32 = 250.0;
 }
@@ -214,8 +236,8 @@ impl View for Menu {
 /// The button: an icon in a 48 dp (44 pt) target, or tinted text.
 fn trigger_view(trigger: &MenuTrigger, look: Look) -> AnyView {
     let tint = match look {
-        Look::Material => material::ON_SURFACE_VARIANT,
-        Look::Cupertino => cupertino::BLUE,
+        Look::Material => material::on_surface_variant(),
+        Look::Cupertino => cupertino::blue(),
     };
     match (trigger, look) {
         (MenuTrigger::Icon(glyph), Look::Material) => icon(glyph.clone().color(tint), 24.0)
@@ -227,12 +249,12 @@ fn trigger_view(trigger: &MenuTrigger, look: Look) -> AnyView {
         }
         (MenuTrigger::Text(title), Look::Material) => text(title.clone())
             .font_size(14.0)
-            .color(material::PRIMARY)
+            .color(material::primary())
             .padding_insets(Insets::symmetric(12.0, 10.0))
             .any(),
         (MenuTrigger::Text(title), Look::Cupertino) => text(title.clone())
             .font_size(17.0)
-            .color(cupertino::BLUE)
+            .color(cupertino::blue())
             .padding_insets(Insets::symmetric(8.0, 11.0))
             .any(),
         (MenuTrigger::Label(label), _) => label
@@ -359,7 +381,7 @@ fn popup_list(rows: Vec<PopupRow>, open: State<bool>, look: Look) -> AnyView {
                 Look::Cupertino => {
                     let separator = (i + 1 < count).then(|| {
                         zstack(Vec::<Text>::new())
-                            .background(cupertino::SEPARATOR)
+                            .background(cupertino::separator())
                             .height(0.5)
                             .fill_max_width()
                     });
@@ -376,13 +398,13 @@ fn popup_list(rows: Vec<PopupRow>, open: State<bool>, look: Look) -> AnyView {
         Look::Material => vstack(views)
             .padding_insets(Insets::symmetric(0.0, 8.0))
             .width(width)
-            .background(material::CONTAINER)
+            .background(material::container())
             .border(1.0, material::EDGE)
             .corner_radius(4.0)
             .any(),
         Look::Cupertino => vstack(views)
             .width(width)
-            .background(cupertino::MENU)
+            .background(cupertino::menu())
             .border(0.5, cupertino::EDGE)
             .corner_radius(13.0)
             .any(),
@@ -392,11 +414,11 @@ fn popup_list(rows: Vec<PopupRow>, open: State<bool>, look: Look) -> AnyView {
 /// 48 dp tall, the title 12 dp in; a check before it in a picker.
 fn material_row(row: &PopupRow) -> impl View {
     let color = match row.role {
-        Role::Destructive => material::ERROR,
-        _ => material::ON_SURFACE,
+        Role::Destructive => material::error(),
+        _ => material::on_surface(),
     };
     let check = row.checked.map(|on| {
-        zstack(on.then(|| icon(Glyph::CHECK.color(material::ON_SURFACE), 24.0))).width(24.0)
+        zstack(on.then(|| icon(Glyph::CHECK.color(material::on_surface()), 24.0))).width(24.0)
     });
     // A missing check still takes a gap in a stack: no check, no gap.
     let gap = if check.is_some() { 12.0 } else { 0.0 };
@@ -410,12 +432,12 @@ fn material_row(row: &PopupRow) -> impl View {
 /// 44 pt tall, the title 16 pt in; a check before it in a picker.
 fn cupertino_row(row: &PopupRow) -> impl View {
     let color = match row.role {
-        Role::Destructive => cupertino::RED,
-        _ => cupertino::LABEL,
+        Role::Destructive => cupertino::red(),
+        _ => cupertino::label(),
     };
-    let check = row
-        .checked
-        .map(|on| zstack(on.then(|| icon(Glyph::CHECK.color(cupertino::LABEL), 18.0))).width(18.0));
+    let check = row.checked.map(|on| {
+        zstack(on.then(|| icon(Glyph::CHECK.color(cupertino::label()), 18.0))).width(18.0)
+    });
     let gap = if check.is_some() { 8.0 } else { 0.0 };
     hstack((check, text(row.title.clone()).font_size(17.0).color(color)))
         .spacing(gap)
