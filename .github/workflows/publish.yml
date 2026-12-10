@@ -21,6 +21,8 @@ jobs:
   publish:
     name: cargo publish --workspace
     runs-on: ubuntu-latest
+    # Waiting out crates.io's limit on new crates can take an hour.
+    timeout-minutes: 120
     environment: crates-io
     permissions:
       contents: read
@@ -56,7 +58,46 @@ jobs:
         id: auth
         if: ${{ inputs.dry_run != true && env.HAS_TOKEN != 'true' }}
         uses: rust-lang/crates-io-auth-action@v1
+      - name: Check the packages
+        if: ${{ inputs.dry_run == true }}
+        run: cargo publish --workspace --dry-run
+      # One crate at a time, in dependency order. A version already on
+      # crates.io is skipped, so a run that stopped half-way can be run again.
+      # crates.io lets few new crates be created at once; when it answers
+      # 429, wait until the time it gives and try again.
       - name: Publish
-        run: cargo publish --workspace ${{ inputs.dry_run == true && '--dry-run' || '' }}
+        if: ${{ inputs.dry_run != true }}
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}
+        run: |
+          set -uo pipefail
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          agent="morpho-publish (https://github.com/Eel2000/Morpho)"
+          for crate in morpho-macros morpho-core morpho-io morpho-skia morpho-sqlite morpho-http morpho-android morpho-ios morpho-desktop morpho-ui; do
+            if curl -sfA "$agent" "https://crates.io/api/v1/crates/$crate/$version" > /dev/null; then
+              echo "$crate $version is already on crates.io"
+              continue
+            fi
+            published=false
+            for attempt in $(seq 1 12); do
+              if cargo publish -p "$crate" 2>&1 | tee publish.log; then
+                published=true
+                break
+              fi
+              if ! grep -q "429" publish.log; then
+                exit 1
+              fi
+              after=$(sed -n 's/.*try again after \(.* GMT\).*/\1/p' publish.log | head -n 1)
+              wait=600
+              if [ -n "$after" ]; then
+                wait=$(( $(date -d "$after" +%s) - $(date +%s) + 15 ))
+              fi
+              if [ "$wait" -lt 30 ]; then wait=30; fi
+              echo "crates.io asks to wait: trying $crate again in ${wait}s"
+              sleep "$wait"
+            done
+            if [ "$published" != true ]; then
+              echo "$crate was not published"
+              exit 1
+            fi
+          done
