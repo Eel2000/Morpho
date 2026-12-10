@@ -358,6 +358,13 @@ let todos: Vec<Todo> = db.call(|c| Todo::all(c)).await?;
 - **No Tokio:** the thread reads a std channel and fills a slot the future polls, so any executor can await a call and apps that only use SQLite carry no runtime. `morpho-sqlite` depends on `morpho-core` only, for `paths::data_dir`.
 - **Errors:** one `Error` enum. `Sqlite` comes from the closure. `Open` and `Migration { number }` mean the database could not be set up: the failed migration is rolled back, and every call returns the same error, so a screen can show it. `TooNew { version, known }` refuses a database written by a newer app (more migrations than this one has), rather than running against a schema it does not know.
 - A migration may hold several statements (`execute_batch`), and the version is set in the same transaction.
+
+**Built (live queries):** `db.watch(|c| query)` in a component body returns `State<Watched<T>>` (`Option<Result<T>>`, `None` until the first run). How it works, all on the database's thread:
+- While the query runs, SQLite's **authorizer** records each table it reads. The statement cache is flushed first, because SQLite only asks the authorizer while compiling. The tables are recorded again on every run.
+- The **update hook** records each table a statement writes to; the **rollback hook** forgets them.
+- After each call, once nothing is left uncommitted, every live query that read a changed table runs again and sends its result with a `StateSender`. A transaction of 1,000 inserts runs it once; a rolled-back one, not at all.
+- The query is registered by `remember` in the calling component; when the component goes, its handle is dropped and the query is removed. On a database that failed to open or migrate, the state holds that error and the query never runs. A query that panics gives `Error::WatchPanicked`.
+- Not seen: changes made by another process or another connection to the same file.
 - **A panic in a call** is raised where it is awaited, like `background`; an open transaction is rolled back and the database goes on.
 - **Dropping the last `Db` does not wait:** the thread finishes the calls already made, then closes. Opening the same file again straight after can overtake them; the tests wait for a call first.
 - WAL mode and foreign keys are on; `journal_mode` answers `memory` for `Db::memory()`.

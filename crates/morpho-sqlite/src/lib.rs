@@ -60,6 +60,8 @@ pub enum Error {
     /// The database records more migrations than this app has: it was
     /// written by a newer version of the app.
     TooNew { version: usize, known: usize },
+    /// A [`Db::watch`] query panicked. It runs again on the next change.
+    WatchPanicked,
 }
 
 impl fmt::Display for Error {
@@ -74,6 +76,7 @@ impl fmt::Display for Error {
                 f,
                 "the database is at version {version}, newer than this app's {known} migrations"
             ),
+            Error::WatchPanicked => write!(f, "the live query panicked"),
         }
     }
 }
@@ -115,6 +118,7 @@ impl Error {
                 version: *version,
                 known: *known,
             },
+            Error::WatchPanicked => Error::WatchPanicked,
         }
     }
 }
@@ -189,7 +193,7 @@ impl Db {
                         message,
                     });
                 let changed = Arc::new(Mutex::new(HashSet::new()));
-                if let Ok(c) = &conn {
+                if let Ok(c) = &mut conn {
                     track_changes(c, &changed);
                 }
                 // Ends when every `Db` is dropped; the connection closes then.
@@ -364,7 +368,7 @@ impl Drop for Unwatch {
 
 /// Records the tables each statement writes to, and forgets them when a
 /// transaction is rolled back.
-fn track_changes(c: &Connection, changed: &Arc<Mutex<HashSet<String>>>) {
+fn track_changes(c: &mut Connection, changed: &Arc<Mutex<HashSet<String>>>) {
     let written = changed.clone();
     c.update_hook(Some(move |_: Action, _: &str, table: &str, _: i64| {
         written.lock().unwrap().insert(table.to_owned());
@@ -412,9 +416,7 @@ fn run_recording_reads<T>(
     c.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
     let result = match result {
         Ok(r) => r.map_err(Error::Sqlite),
-        Err(_) => Err(Error::Sqlite(rusqlite::Error::UserFunctionError(
-            "the watched query panicked".into(),
-        ))),
+        Err(_) => Err(Error::WatchPanicked),
     };
     let read = std::mem::take(&mut *read.lock().unwrap());
     (result, read)

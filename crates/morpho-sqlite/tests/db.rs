@@ -317,6 +317,7 @@ fn watching(db: &Db, runs: Arc<AtomicU32>, shown: State<bool>) -> App {
                 });
                 let line = titles.with(|t| match t {
                     None => "loading".to_owned(),
+                    Some(Ok(all)) if all.is_empty() => "(none)".to_owned(),
                     Some(Ok(all)) => all.join(", "),
                     Some(Err(e)) => e.to_string(),
                 });
@@ -357,7 +358,7 @@ fn a_transaction_runs_it_once_and_a_rollback_not_at_all() {
     let db = Db::memory().migrations(WITH_OTHER);
     let runs = Arc::new(AtomicU32::new(0));
     let mut app = watching(&db, runs.clone(), State::new(true));
-    shows(&mut app, &[""]);
+    shows(&mut app, &["(none)"]);
 
     block_on(db.call(|c| {
         let tx = c.transaction()?;
@@ -390,7 +391,7 @@ fn a_live_query_ends_with_its_component() {
     let runs = Arc::new(AtomicU32::new(0));
     let shown = State::new(true);
     let mut app = watching(&db, runs.clone(), shown);
-    shows(&mut app, &[""]);
+    shows(&mut app, &["(none)"]);
     shown.set(false);
     shows(&mut app, &[]);
     settle(&db);
