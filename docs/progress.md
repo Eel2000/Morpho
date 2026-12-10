@@ -18,6 +18,7 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Label, M3d part 4 ([app-basics.md](app-basics.md) §11):** `label(title, glyph).color(..)`, and eight more line glyphs (plus, pencil, bin, gear, the two "more" dots, two chevrons). On the gallery's controls page. Two tests. `button(label(..))` waits for the button styles.
 - **Tabs, M3d part 3 ([app-basics.md](app-basics.md) §11):** `tab_view` with `tab(label, glyph, screen)`, `.selection(..)` and `.badge(..)`: Material 3's navigation bar and the iOS tab bar; each tab keeps its screen, navigation stack, scroll position and state while another is shown, and back only pops the shown tab's stack. A "Tabs" page in the gallery. Five tests. Not yet checked on a phone.
 - **Slider, M3d part 2 ([app-basics.md](app-basics.md) §11):** `slider(value, range).step(..).on_editing_changed(..)`: Material's tap-to-move and drag-under-the-finger, iOS's relative drag that ignores taps; a vertical drag still scrolls. On the gallery's "Toggles, sliders and progress" page. Five tests. Not yet checked on a phone.
 - **Controls, M3d part 1 ([app-basics.md](app-basics.md) §11):** `toggle` (switch and checkbox), `radio_group`, `progress()` (a turning spinner) and `progress_value(..)` (a bar), in the Material and Cupertino looks, and a "Toggles and progress" page in the gallery. Seven tests. Not yet checked on a phone.

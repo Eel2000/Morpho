@@ -802,6 +802,8 @@ mod controls_tests;
 #[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
+mod label_tests;
+#[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
 mod list_tests;

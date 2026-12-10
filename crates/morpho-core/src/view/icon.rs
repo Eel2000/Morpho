@@ -190,6 +190,152 @@ impl Glyph {
         color: Color::BLACK,
     };
 
+    /// A plus (`add`), on a 24 × 24 grid.
+    pub const PLUS: Glyph = Glyph {
+        paths: &[&[(12.0, 5.0), (12.0, 19.0)], &[(5.0, 12.0), (19.0, 12.0)]],
+        view: (24.0, 24.0),
+        width: 2.0,
+        round: true,
+        color: Color::BLACK,
+    };
+
+    /// A pencil (`edit`), on a 24 × 24 grid.
+    pub const PENCIL: Glyph = Glyph {
+        paths: &[
+            &[
+                (4.0, 20.0),
+                (4.50, 16.0),
+                (16.0, 4.50),
+                (19.50, 8.0),
+                (8.0, 19.50),
+                (4.0, 20.0),
+            ],
+            &[(13.50, 7.0), (17.0, 10.50)],
+        ],
+        view: (24.0, 24.0),
+        width: 2.0,
+        round: true,
+        color: Color::BLACK,
+    };
+
+    /// A bin (`delete`), on a 24 × 24 grid.
+    pub const TRASH: Glyph = Glyph {
+        paths: &[
+            &[(4.0, 6.50), (20.0, 6.50)],
+            &[(9.0, 6.50), (9.0, 4.0), (15.0, 4.0), (15.0, 6.50)],
+            &[(6.0, 6.50), (7.0, 20.0), (17.0, 20.0), (18.0, 6.50)],
+            &[(10.0, 10.0), (10.0, 16.50)],
+            &[(14.0, 10.0), (14.0, 16.50)],
+        ],
+        view: (24.0, 24.0),
+        width: 2.0,
+        round: true,
+        color: Color::BLACK,
+    };
+
+    /// A gear (`settings`), on a 24 × 24 grid.
+    pub const SETTINGS: Glyph = Glyph {
+        paths: &[
+            &[
+                (18.50, 12.0),
+                (18.18, 14.01),
+                (17.26, 15.82),
+                (15.82, 17.26),
+                (14.01, 18.18),
+                (12.0, 18.50),
+                (9.99, 18.18),
+                (8.18, 17.26),
+                (6.74, 15.82),
+                (5.82, 14.01),
+                (5.50, 12.0),
+                (5.82, 9.99),
+                (6.74, 8.18),
+                (8.18, 6.74),
+                (9.99, 5.82),
+                (12.0, 5.50),
+                (14.01, 5.82),
+                (15.82, 6.74),
+                (17.26, 8.18),
+                (18.18, 9.99),
+                (18.50, 12.0),
+            ],
+            &[
+                (14.50, 12.0),
+                (14.17, 13.25),
+                (13.25, 14.17),
+                (12.0, 14.50),
+                (10.75, 14.17),
+                (9.83, 13.25),
+                (9.50, 12.0),
+                (9.83, 10.75),
+                (10.75, 9.83),
+                (12.0, 9.50),
+                (13.25, 9.83),
+                (14.17, 10.75),
+                (14.50, 12.0),
+            ],
+            &[(18.01, 14.49), (20.31, 15.44)],
+            &[(14.49, 18.01), (15.44, 20.31)],
+            &[(9.51, 18.01), (8.56, 20.31)],
+            &[(5.99, 14.49), (3.69, 15.44)],
+            &[(5.99, 9.51), (3.69, 8.56)],
+            &[(9.51, 5.99), (8.56, 3.69)],
+            &[(14.49, 5.99), (15.44, 3.69)],
+            &[(18.01, 9.51), (20.31, 8.56)],
+        ],
+        view: (24.0, 24.0),
+        width: 2.0,
+        round: true,
+        color: Color::BLACK,
+    };
+
+    /// Three dots in a column (Material's `more_vert`), on a 24 × 24 grid.
+    pub const MORE: Glyph = Glyph {
+        paths: &[
+            &[(11.99, 5.50), (12.01, 5.50)],
+            &[(11.99, 12.0), (12.01, 12.0)],
+            &[(11.99, 18.50), (12.01, 18.50)],
+        ],
+        view: (24.0, 24.0),
+        width: 3.0,
+        round: true,
+        color: Color::BLACK,
+    };
+
+    /// Three dots in a row (iOS `ellipsis`), on a 24 × 24 grid.
+    pub const MORE_HORIZONTAL: Glyph = Glyph {
+        paths: &[
+            &[(5.49, 12.0), (5.51, 12.0)],
+            &[(11.99, 12.0), (12.01, 12.0)],
+            &[(18.49, 12.0), (18.51, 12.0)],
+        ],
+        view: (24.0, 24.0),
+        width: 3.0,
+        round: true,
+        color: Color::BLACK,
+    };
+
+    /// A small chevron pointing down (`expand_more`), on a 24 × 24 grid.
+    pub const CHEVRON_DOWN: Glyph = Glyph {
+        paths: &[&[(7.0, 9.50), (12.0, 14.50), (17.0, 9.50)]],
+        view: (24.0, 24.0),
+        width: 2.0,
+        round: true,
+        color: Color::BLACK,
+    };
+
+    /// Two chevrons, up and down (iOS `chevron.up.chevron.down`), on a 24 × 24 grid.
+    pub const CHEVRON_UP_DOWN: Glyph = Glyph {
+        paths: &[
+            &[(8.0, 9.0), (12.0, 5.0), (16.0, 9.0)],
+            &[(8.0, 15.0), (12.0, 19.0), (16.0, 15.0)],
+        ],
+        view: (24.0, 24.0),
+        width: 2.0,
+        round: true,
+        color: Color::BLACK,
+    };
+
     pub const fn color(mut self, color: Color) -> Self {
         self.color = color;
         self

@@ -392,6 +392,9 @@ These are leaf views on top of the pieces above. Their look per platform is in c
 - Icons: controls.md's `Icon::Home` is the coming icon API (M4); until then a tab takes a `Glyph`, now public with `HOME`, `SEARCH`, `PERSON`, `LIST` and `STAR` added to the line glyphs.
 - Not yet: tapping the selected tab does not pop its stack to the root or scroll to the top; switching is instant, without Material's fade.
 
+**Built (M3d part 4):** `label(title, glyph)` with `.color(..)`, in `view/label.rs`: the icon before the title, 8 apart and centred on each other, in one colour (the look's text colour unless set). Material: a 24 dp icon with 16 dp text; iOS: 22 pt with 17 pt. More line glyphs for labels, menus and pickers: `PLUS`, `PENCIL`, `TRASH`, `SETTINGS`, `MORE`, `MORE_HORIZONTAL`, `CHEVRON_DOWN`, `CHEVRON_UP_DOWN`.
+- Not yet: `button(label(..), ..)`. Buttons still take a string; a label inside one comes with the button styles (`ButtonStyle`, controls.md §4), which are not built. Until then a label can be made tappable with `.clickable(..)`.
+
 ## 12. Decisions
 
 Accepted on 2026-12-09, as proposed:
