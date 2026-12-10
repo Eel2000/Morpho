@@ -1,22 +1,25 @@
 //! Selection and progress controls built from stacks and modifiers
 //! (docs/controls.md §3, §4; docs/app-basics.md §11): `toggle`,
-//! `radio_group`, `progress` and `progress_value`, in the Material or
-//! Cupertino look.
+//! `radio_group`, `slider`, `progress` and `progress_value`, in the
+//! Material or Cupertino look.
 //!
 //! Each reads its state in a component of its own, so a change updates the
 //! control without running the screen's body again.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
-use super::{component, hstack, icon, spacer, text, vstack, zstack, Cx, Glyph, View, ViewExt};
+use super::{
+    component, hstack, icon, layout, spacer, text, vstack, zstack, Cx, Glyph, View, ViewExt,
+};
 use crate::env::{look, Look};
-use crate::layout::{Align, Insets, Modifier};
+use crate::layout::{Align, Constraints, Insets, Modifier};
 use crate::runtime::{Derived, State};
-use crate::tree::{Content, NodeId};
+use crate::tree::{Content, LayoutChildren, LayoutPolicy, NodeId};
 use crate::view::{spinner_size, Spinner};
-use crate::Color;
+use crate::{Color, Size};
 
 mod material {
     use crate::Color;
@@ -478,6 +481,233 @@ impl View for ProgressValue {
         state.0 = inner;
     }
 
+    fn teardown(&self, state: Self::State, cx: &mut Cx) {
+        state.0.teardown(state.1, cx);
+    }
+
+    fn node(state: &Self::State) -> NodeId {
+        AnyView::node(&state.1)
+    }
+}
+
+// --- slider -------------------------------------------------------------
+
+/// A value picked by moving a thumb along a track: see [`slider`].
+pub struct Slider {
+    value: State<f32>,
+    range: (f32, f32),
+    step: f32,
+    on_editing: Option<Editing>,
+}
+
+/// Told `true` when a finger starts moving a slider and `false` when it
+/// lets go.
+type Editing = Rc<RefCell<dyn FnMut(bool)>>;
+
+/// A track with a thumb that sets `value`, between the ends of `range`.
+///
+/// In the Material look a tap on the track moves the thumb there and a drag
+/// keeps it under the finger. In the Cupertino look, as with `UISlider`, a
+/// tap does nothing and a drag moves the thumb by as much as the finger
+/// moves. A drag that is more vertical than horizontal scrolls instead.
+///
+/// ```ignore
+/// slider(volume, 0.0..=1.0)
+/// slider(size, 8.0..=32.0).step(1.0).on_editing_changed(move |editing| {
+///     if !editing {
+///         save(size.get());
+///     }
+/// })
+/// ```
+pub fn slider(value: State<f32>, range: RangeInclusive<f32>) -> Slider {
+    Slider {
+        value,
+        range: (*range.start(), *range.end()),
+        step: 0.0,
+        on_editing: None,
+    }
+}
+
+impl Slider {
+    /// Runs with `true` when a finger starts moving the thumb and `false`
+    /// when it lets go (a tap runs both): to save a value once, not at
+    /// every step of a drag.
+    pub fn on_editing_changed(mut self, f: impl FnMut(bool) + 'static) -> Self {
+        self.on_editing = Some(Rc::new(RefCell::new(f)));
+        self
+    }
+
+    /// Values the thumb snaps to, every `step` from the range's start. 0 (the
+    /// default) does not snap.
+    pub fn step(mut self, step: f32) -> Self {
+        self.step = step.max(0.0);
+        self
+    }
+
+    fn inner(&self) -> AnyView {
+        let (value, (lo, hi)) = (self.value, self.range);
+        component(move || {
+            let look = look();
+            let fraction = fraction_of(value.get(), lo, hi);
+            let (track, fill, height) = match look {
+                Look::Material => (material::SECONDARY_CONTAINER, material::PRIMARY, 48.0),
+                Look::Cupertino => (cupertino::TRACK, cupertino::BLUE, 44.0),
+            };
+            let thumb = slider_thumb(look);
+            let thumb_view = match look {
+                Look::Material => shape(thumb, thumb, material::PRIMARY, thumb / 2.0).any(),
+                Look::Cupertino => zstack(
+                    spacer()
+                        .size(thumb, thumb)
+                        .background(Color::WHITE)
+                        .border(0.5, cupertino::THUMB_EDGE)
+                        .corner_radius(thumb / 2.0),
+                )
+                .any(),
+            };
+            layout(
+                (
+                    spacer().background(track).corner_radius(2.0),
+                    spacer().background(fill).corner_radius(2.0),
+                    thumb_view,
+                ),
+                SliderLayout {
+                    fraction,
+                    thumb,
+                    track: 4.0,
+                    height,
+                },
+            )
+        })
+        .any()
+    }
+}
+
+fn fraction_of(value: f32, lo: f32, hi: f32) -> f32 {
+    if hi > lo {
+        ((value - lo) / (hi - lo)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// The thumb's width: the track is shorter than the slider by as much, so
+/// the thumb stays inside at both ends.
+pub(crate) fn slider_thumb(look: Look) -> f32 {
+    match look {
+        Look::Material => 20.0,
+        Look::Cupertino => 28.0,
+    }
+}
+
+/// The track, the filled part up to the thumb's centre, and the thumb,
+/// across the whole width.
+#[derive(Clone, PartialEq)]
+struct SliderLayout {
+    fraction: f32,
+    thumb: f32,
+    track: f32,
+    height: f32,
+}
+
+impl LayoutPolicy for SliderLayout {
+    fn layout(&self, children: &mut LayoutChildren<'_>, c: Constraints) -> Size {
+        let width = if c.max_w.is_finite() {
+            c.max_w
+        } else {
+            c.min_w.max(200.0)
+        };
+        let size = c.constrain(Size::new(width, self.height));
+        let centre = self.thumb / 2.0 + self.fraction * (size.width - self.thumb).max(0.0);
+        let y = (size.height - self.track) / 2.0;
+        let track = self.track;
+        children.measure(0, Constraints::new(size.width, size.width, track, track));
+        children.place(0, 0.0, y);
+        children.measure(1, Constraints::new(centre, centre, track, track));
+        children.place(1, 0.0, y);
+        let thumb = children.measure(2, Constraints::new(0.0, size.width, 0.0, size.height));
+        children.place(
+            2,
+            centre - thumb.width / 2.0,
+            (size.height - thumb.height) / 2.0,
+        );
+        size
+    }
+}
+
+/// What the app needs to move a slider. Public only as [`Slider`]'s state.
+#[doc(hidden)]
+pub struct SliderCtl {
+    pub(crate) node: Cell<NodeId>,
+    pub(crate) value: Cell<State<f32>>,
+    pub(crate) range: Cell<(f32, f32)>,
+    pub(crate) step: Cell<f32>,
+    pub(crate) on_editing: RefCell<Option<Editing>>,
+}
+
+impl SliderCtl {
+    /// A finger started (`true`) or stopped moving the thumb.
+    pub(crate) fn editing(&self, editing: bool) {
+        let f = self.on_editing.borrow().clone();
+        if let Some(f) = f {
+            (f.borrow_mut())(editing);
+        }
+    }
+
+    /// Where the thumb is, from 0 to 1.
+    pub(crate) fn fraction(&self) -> f32 {
+        let (lo, hi) = self.range.get();
+        self.value
+            .get()
+            .try_get()
+            .map_or(0.0, |v| fraction_of(v, lo, hi))
+    }
+
+    /// Puts the thumb at `fraction` of the track, snapped to the step.
+    pub(crate) fn set_fraction(&self, fraction: f32) {
+        let (lo, hi) = self.range.get();
+        let mut value = lo + fraction.clamp(0.0, 1.0) * (hi - lo);
+        let step = self.step.get();
+        if step > 0.0 {
+            value = (lo + ((value - lo) / step).round() * step).min(hi);
+        }
+        let state = self.value.get();
+        if state.try_get() != Some(value) {
+            state.set(value);
+        }
+    }
+}
+
+impl View for Slider {
+    type State = (AnyView, AnyViewState, Rc<SliderCtl>);
+
+    fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
+        let inner = self.inner();
+        let (node, state) = inner.build(cx);
+        let ctl = Rc::new(SliderCtl {
+            node: Cell::new(node),
+            value: Cell::new(self.value),
+            range: Cell::new(self.range),
+            step: Cell::new(self.step),
+            on_editing: RefCell::new(self.on_editing.clone()),
+        });
+        cx.sliders.push(Rc::downgrade(&ctl));
+        (node, (inner, state, ctl))
+    }
+
+    fn rebuild(&self, _prev: &Self, state: &mut Self::State, cx: &mut Cx) {
+        let inner = self.inner();
+        inner.rebuild(&state.0, &mut state.1, cx);
+        state.0 = inner;
+        let ctl = &state.2;
+        ctl.node.set(AnyView::node(&state.1));
+        ctl.value.set(self.value);
+        ctl.range.set(self.range);
+        ctl.step.set(self.step);
+        *ctl.on_editing.borrow_mut() = self.on_editing.clone();
+    }
+
+    // Dropping the state ends the slider: the app holds it weakly.
     fn teardown(&self, state: Self::State, cx: &mut Cx) {
         state.0.teardown(state.1, cx);
     }

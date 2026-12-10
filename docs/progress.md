@@ -18,6 +18,7 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Slider, M3d part 2 ([app-basics.md](app-basics.md) §11):** `slider(value, range).step(..).on_editing_changed(..)`: Material's tap-to-move and drag-under-the-finger, iOS's relative drag that ignores taps; a vertical drag still scrolls. On the gallery's "Toggles, sliders and progress" page. Five tests. Not yet checked on a phone.
 - **Controls, M3d part 1 ([app-basics.md](app-basics.md) §11):** `toggle` (switch and checkbox), `radio_group`, `progress()` (a turning spinner) and `progress_value(..)` (a bar), in the Material and Cupertino looks, and a "Toggles and progress" page in the gallery. Seven tests. Not yet checked on a phone.
 
 - **Back needed a third press to leave the gallery (fixed):** two copies of `MorphoActivity` were stacked in one task when the app was started by xtask (`am start -n`, no launcher intent) and then from its icon, so back showed home twice. `MorphoActivity` is now `singleTop` in both manifests (fast path and the Gradle template) and xtask starts it with the launcher's intent. On the Galaxy Note20: one activity after an xtask start, a launcher start and a bare `am start`; a page, back, back leaves the app. Two xtask tests keep both manifests on `singleTop` and the start on the launcher's intent.
