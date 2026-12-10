@@ -653,7 +653,7 @@ impl Field {
     /// How far the label has floated up (0 resting in the field, 1 small
     /// above the text), moving on towards where it belongs. Asks for frames
     /// while it moves.
-    fn label_float(&self, props: &FieldProps) -> f32 {
+    fn label_float(&self) -> f32 {
         let goal = if self.focused.get() || self.editor.borrow().len_chars() > 0 {
             1.0
         } else {
@@ -740,7 +740,7 @@ impl Field {
         let Some(label) = props.label.clone().filter(|_| props.look == Look::Material) else {
             return 1.0;
         };
-        let p = self.label_float(&props);
+        let p = self.label_float();
         let size = props.style.size + (LABEL_SMALL - props.style.size) * p;
         let floated_y = match props.field_style {
             TextFieldStyle::Outlined => frame.y - LABEL_SMALL * 1.25 / 2.0,
