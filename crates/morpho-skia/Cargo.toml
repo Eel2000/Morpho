@@ -4,7 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Morpho's renderer: draws Morpho display lists with Skia"
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gui", "ui", "mobile", "skia", "rendering"]
+categories = ["gui", "rendering"]
 
 [dependencies]
-morpho-core = { version = "0.0.1", path = "../morpho-core" }
+morpho-core.workspace = true
 skia-safe = { version = "0.158.0", features = ["textlayout"] }

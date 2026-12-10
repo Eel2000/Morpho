@@ -4,13 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gui", "mobile", "sqlite", "database"]
+categories = ["database", "gui"]
 description = "SQLite for Morpho apps: one thread per database, calls awaited on the UI thread, numbered migrations, live queries"
 
 # `bundled` compiles the same SQLite into every app, so Android and iOS run
 # one version whatever the phone ships (docs/app-basics.md §10).
 [dependencies]
-morpho-core = { path = "../morpho-core" }
+morpho-core.workspace = true
 rusqlite = { version = "0.43", default-features = false, features = ["bundled", "cache", "hooks"] }
 
 [dev-dependencies]
-morpho-core = { path = "../morpho-core" }
+morpho-core.workspace = true

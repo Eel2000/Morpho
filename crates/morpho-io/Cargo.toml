@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gui", "mobile", "async", "tokio"]
+categories = ["asynchronous", "gui"]
 description = "Morpho's I/O thread: background(..) and background_stream(..) on a Tokio runtime"
 
 # Tokio lives here, not in morpho-core: apps without networking or a
@@ -13,4 +17,4 @@ tokio = { version = "1", default-features = false, features = ["rt", "time", "sy
 futures-core = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
-morpho-core = { path = "../morpho-core" }
+morpho-core.workspace = true

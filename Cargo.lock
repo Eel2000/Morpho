@@ -406,10 +406,7 @@ name = "counter"
 version = "0.0.0"
 dependencies = [
  "log",
- "morpho-android",
- "morpho-core",
- "morpho-desktop",
- "morpho-ios",
+ "morpho-ui",
 ]
 
 [[package]]
@@ -1300,7 +1297,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-android"
-version = "0.0.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "android_logger",
  "jni-sys 0.3.1",
@@ -1315,7 +1312,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-core"
-version = "0.0.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "morpho-macros",
  "ropey",
@@ -1324,7 +1321,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-desktop"
-version = "0.0.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "morpho-core",
  "morpho-skia",
@@ -1334,7 +1331,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-http"
-version = "0.0.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "bytes",
  "jni",
@@ -1351,7 +1348,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-io"
-version = "0.0.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "futures-core",
  "morpho-core",
@@ -1360,7 +1357,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-ios"
-version = "0.0.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "log",
  "morpho-core",
@@ -1376,8 +1373,9 @@ dependencies = [
 
 [[package]]
 name = "morpho-macros"
-version = "0.0.1"
+version = "0.1.0-alpha.2"
 dependencies = [
+ "proc-macro-crate",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -1385,7 +1383,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-skia"
-version = "0.0.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "morpho-core",
  "skia-safe",
@@ -1393,10 +1391,23 @@ dependencies = [
 
 [[package]]
 name = "morpho-sqlite"
-version = "0.0.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "morpho-core",
  "rusqlite",
+]
+
+[[package]]
+name = "morpho-ui"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "morpho-android",
+ "morpho-core",
+ "morpho-desktop",
+ "morpho-http",
+ "morpho-io",
+ "morpho-ios",
+ "morpho-sqlite",
 ]
 
 [[package]]
