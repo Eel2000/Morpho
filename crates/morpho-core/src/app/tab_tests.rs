@@ -6,6 +6,7 @@ use std::rc::Rc;
 use crate::env::set_look;
 use crate::prelude::*;
 use crate::text::FixedWidthText;
+use crate::view::TabView;
 use crate::{DisplayList, DrawCmd, Rect};
 
 fn app(root: impl View) -> App {
