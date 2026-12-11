@@ -76,6 +76,32 @@ impl Text {
         self
     }
 
+    /// A text style of the platform's type scale, at the system's font
+    /// size: `text("Settings").font(Font::Title)`.
+    pub fn font(mut self, font: crate::font::Font) -> Self {
+        let (size, weight) = font.resolve();
+        self.style.size = size;
+        self.style.weight = weight.0;
+        self
+    }
+
+    pub fn font_weight(mut self, weight: crate::font::FontWeight) -> Self {
+        self.style.weight = weight.0;
+        self
+    }
+
+    pub fn italic(mut self) -> Self {
+        self.style.italic = true;
+        self
+    }
+
+    /// A family bundled with `app(root).font(..)`; until one of that name
+    /// is registered, the system's.
+    pub fn font_family(mut self, name: &str) -> Self {
+        self.style.family = Some(crate::font::family_id(name));
+        self
+    }
+
     /// Where lines sit in the text's box: centre a heading, or a label
     /// stretched with `.fill_max_width()`.
     pub fn text_align(mut self, align: TextAlign) -> Self {
@@ -360,6 +386,7 @@ const BUTTON_LABEL: TextStyle = TextStyle {
     bold: true,
     // Centred when the button is stretched (`.fill_max_width()`).
     align: TextAlign::Center,
+    ..TextStyle::DEFAULT
 };
 
 impl Button {

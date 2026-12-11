@@ -105,6 +105,13 @@ impl<F> AppBuilder<F> {
         self
     }
 
+    /// Bundles a font family with the app (docs/polish.md §3); use it with
+    /// `.font_family("Name")` or `Theme::font_family("Name")`.
+    pub fn font(self, family: crate::font::FontFamily) -> Self {
+        crate::font::register_family(family);
+        self
+    }
+
     /// The app's theme: its design, light or dark, and its colours
     /// (docs/polish.md §2). [`crate::theme::Theme::platform`] by default.
     pub fn theme(mut self, theme: crate::theme::Theme) -> Self {

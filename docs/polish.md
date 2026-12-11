@@ -64,6 +64,12 @@ Today text is drawn in the system font (Skia's font manager), with a size, a col
 - **How:** core keeps the families (names and bytes) and gives them to the text system (`TextSystem::register_font`), so core stays free of Skia. `morpho-skia` registers them in a `TypefaceFontProvider` in front of the system font manager, so a missing character falls back to the system's fonts (emoji, scripts the custom font lacks).
 - `morpho new` creates `assets/fonts/`; the CLI does not need to package fonts (they are in the binary through `include_bytes!`).
 
+**Built (M4a part 3):** `crates/morpho-core/src/font.rs`, and the Skia text system.
+- `text(..).font(Font::Title)` (eleven styles, each mapped to Material's type scale and iOS's text styles), `.font_weight(FontWeight::MEDIUM)`, `.italic()`, `.font_family("Inter")`; `TextStyle` gains `weight`, `italic` and `family` (`bold` stays, as weight 700 at least).
+- `app(root).font(FontFamily::new("Inter").regular(..).bold(..))` bundles a family (TTF or OTF, static faces or `.variable(..)`); `Theme::platform().font_family("Inter")` makes it every text's default. Skia loads the families into a `TypefaceFontProvider` in front of the system's fonts, so missing characters fall back to the system.
+- The system font size: Android's `fontScale` (protocol 8) and iOS's Dynamic Type category reach `font_scale()`, capped at 2; `Font` styles follow it and every component runs again when it changes. `.font_size(..)` stays fixed.
+- Not yet: the controls still use fixed sizes (they move to `Font` styles with the platform styles, M4c); line heights per style.
+
 ## 4. Icons
 
 Today icons are internal line `Glyph`s (polylines), with thirteen shapes.

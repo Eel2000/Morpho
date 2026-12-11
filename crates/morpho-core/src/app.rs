@@ -200,6 +200,13 @@ impl App {
         self.needs_frame.set(true);
     }
 
+    /// How much larger the user wants text (Android's font scale, iOS's
+    /// Dynamic Type as a factor); `Font` styles follow it.
+    pub fn set_font_scale(&mut self, scale: f32) {
+        crate::font::set_font_scale(scale);
+        self.needs_frame.set(true);
+    }
+
     pub fn set_safe_area(&mut self, insets: Insets) {
         if insets != self.safe_area {
             self.safe_area = insets;

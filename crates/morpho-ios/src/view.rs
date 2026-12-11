@@ -232,6 +232,26 @@ define_class!(
     }
 );
 
+/// Dynamic Type's text size as a factor of the default (Large): body text is
+/// 17 pt at Large, 14 at Extra Small, 23 at XXX Large, up to 53 for the
+/// largest accessibility size (Morpho caps the factor at 2).
+fn content_size_scale(category: &str) -> f32 {
+    match category.trim_start_matches("UICTContentSizeCategory") {
+        "XS" => 14.0 / 17.0,
+        "S" => 15.0 / 17.0,
+        "M" => 16.0 / 17.0,
+        "XL" => 19.0 / 17.0,
+        "XXL" => 21.0 / 17.0,
+        "XXXL" => 23.0 / 17.0,
+        "AccessibilityM" => 28.0 / 17.0,
+        "AccessibilityL" => 33.0 / 17.0,
+        "AccessibilityXL" => 40.0 / 17.0,
+        "AccessibilityXXL" => 47.0 / 17.0,
+        "AccessibilityXXXL" => 53.0 / 17.0,
+        _ => 1.0,
+    }
+}
+
 impl MorphoViewController {
     /// Tells the app whether the system is light or dark, and the status
     /// bar to match.
@@ -241,6 +261,9 @@ impl MorphoViewController {
         let style = unsafe { self.traitCollection().userInterfaceStyle() };
         let dark = style == UIUserInterfaceStyle::Dark;
         host::appearance(dark);
+        // SAFETY: as above.
+        let category = unsafe { self.traitCollection().preferredContentSizeCategory() };
+        host::font_scale(content_size_scale(&category.to_string()));
         self.setNeedsStatusBarAppearanceUpdate();
     }
 
