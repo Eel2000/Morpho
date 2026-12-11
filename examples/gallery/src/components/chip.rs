@@ -1,13 +1,15 @@
 use morpho_core::prelude::*;
+use morpho_core::theme::light_dark;
 
-use crate::theme::accent;
+use crate::theme::{accent, accent_light};
 
-/// A choice that is on or off: filled when on.
+/// A choice that is on or off: filled when on. Off is white on a light
+/// page, and the tonal fill on a dark one, where white would glare.
 pub fn chip(label: &'static str, on: bool, on_tap: impl Fn() + 'static) -> impl View {
     let (fill, ink) = if on {
         (accent(), Color::WHITE)
     } else {
-        (Color::WHITE, accent())
+        (light_dark(Color::WHITE, accent_light()), accent())
     };
     button(label, on_tap)
         .background(fill)
