@@ -18,6 +18,8 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Done
 
+- **Accessibility, M4 ([polish.md](polish.md) §12):** TalkBack and VoiceOver can read and use a Morpho app. The core reports a flat list of nodes after each frame (roles, labels, values, states, frames; tappable views merge the text inside them; modals hide what is under them) and performs a double tap; `.accessibility_label/hint/value/role/hidden` adjust it; toggles, radio rows, tabs, sliders, progress bars, bar titles and the back arrow describe themselves. Android: a virtual-view `AccessibilityNodeProvider` with touch exploration (JNI protocol 10). iOS: `MorphoView` as an accessibility container of `UIAccessibilityElement`s. Eight new tests. Not yet tried with TalkBack or VoiceOver on a device.
+
 - **Dual licence (2026-12-11):** Morpho is now MIT or Apache-2.0 at the user's choice, like Rust and most crates: `LICENSE` became `LICENSE-MIT`, `LICENSE-APACHE` added, `license = "MIT OR Apache-2.0"` for every crate, the README, CONTRIBUTING (contributions are dual-licensed) and the licence notes in dsl.md and architecture.md. Takes effect for the next published version.
 
 - **`morpho` command, M4e part 2 ([polish.md](polish.md) §9):** a new crate, `morpho-cli`, with `morpho new` (an app laid out as project-structure.md says, taking `morpho-ui` from crates.io), `morpho doctor` (what each platform needs), and the Android and iOS build commands, which moved there from xtask and find the workspace, the app and the hosts through `cargo metadata`. `cargo xtask` is a thin wrapper over it. A CI job creates an app and builds it. Five new tests (layout, names, templates, writing an app). Not yet run on a phone outside the repository.

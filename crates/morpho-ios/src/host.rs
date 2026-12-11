@@ -213,6 +213,28 @@ pub(crate) fn safe_area(left: f32, top: f32, right: f32, bottom: f32) {
     invalidate();
 }
 
+/// What VoiceOver reads (points).
+pub(crate) fn accessibility_nodes() -> Vec<morpho_core::accessibility::AccessibilityNode> {
+    HOST.with_borrow(|h| h.as_ref().map(|h| h.ui.accessibility_nodes()))
+        .unwrap_or_default()
+}
+
+/// VoiceOver's double tap on node `id`.
+pub(crate) fn accessibility_action(id: u64) -> bool {
+    let done = with_host(|h| {
+        h.ui.accessibility_action(
+            id,
+            morpho_core::accessibility::AccessibilityAction::Activate,
+        )
+    })
+    .unwrap_or(false);
+    flush_ime();
+    if needs_frame() {
+        request_frame();
+    }
+    done
+}
+
 /// One finger, in points.
 pub(crate) fn touch(phase: i32, x: f32, y: f32) {
     use crate::view::phase;

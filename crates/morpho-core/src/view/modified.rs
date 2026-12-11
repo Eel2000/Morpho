@@ -195,6 +195,32 @@ macro_rules! modifier_methods {
             fn parallax(self, speed: f32) -> ScrollEffect<Self> {
                 ScrollEffect::parallax(self, speed)
             }
+            /// What screen readers call the view, read instead of the text
+            /// inside it. Chain the other `accessibility_*` methods on the
+            /// result. See [`crate::accessibility`].
+            fn accessibility_label(self, label: impl Into<String>) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_label(label)
+            }
+            /// What the view does, read after its label.
+            fn accessibility_hint(self, hint: impl Into<String>) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_hint(hint)
+            }
+            /// The view's value, read after its label.
+            fn accessibility_value(self, value: impl Into<String>) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_value(value)
+            }
+            /// What the view is: a heading, a button, a switch…
+            fn accessibility_role(
+                self,
+                role: crate::accessibility::AccessibilityRole,
+            ) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_role(role)
+            }
+            /// Hides the view and what is inside it from screen readers
+            /// (decoration).
+            fn accessibility_hidden(self, hidden: bool) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_hidden(hidden)
+            }
             $(
                 $(#[$doc])*
                 fn $name(self, $($arg: $ty),*) -> Modified<Self> {

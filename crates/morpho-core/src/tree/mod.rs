@@ -30,6 +30,22 @@ pub struct NodeId {
     generation: u32,
 }
 
+impl NodeId {
+    /// The handle as one number (for hosts: accessibility node ids).
+    pub fn to_bits(self) -> u64 {
+        (u64::from(self.generation) << 32) | u64::from(self.index)
+    }
+
+    /// The handle back from [`NodeId::to_bits`]. It may be stale: check it
+    /// with [`Tree::contains`].
+    pub fn from_bits(bits: u64) -> NodeId {
+        NodeId {
+            index: bits as u32,
+            generation: (bits >> 32) as u32,
+        }
+    }
+}
+
 /// Measures a leaf control (text, image, ...). In V1 backends provide these.
 pub trait Measure {
     /// Must return a size that satisfies `constraints`.
@@ -341,6 +357,8 @@ struct Node {
     scale: f32,
     /// A view coming in, or (with `ghost`) the picture of one going out.
     transition: Option<Box<crate::animation::TransitionRun>>,
+    /// What it says to screen readers (`.accessibility_*`).
+    semantics: Option<Box<crate::accessibility::Semantics>>,
     /// `.scroll_effect(..)`: how it is drawn for where it sits in the
     /// scroll it is in.
     scroll_effect: Option<ScrollEffectFn>,
@@ -454,6 +472,7 @@ impl Tree {
             opacity: 1.0,
             scale: 1.0,
             transition: None,
+            semantics: None,
             scroll_effect: None,
             scroll_binding: None,
             ghost: None,
@@ -845,6 +864,25 @@ impl Tree {
     /// runs, so showing it again needs no relayout.
     pub fn set_hidden(&mut self, id: NodeId, hidden: bool) {
         self.node_mut(id).hidden = hidden;
+    }
+
+    /// What node `id` says to screen readers.
+    pub fn set_semantics(
+        &mut self,
+        id: NodeId,
+        semantics: Option<crate::accessibility::Semantics>,
+    ) {
+        self.node_mut(id).semantics = semantics.map(Box::new);
+    }
+
+    pub fn semantics(&self, id: NodeId) -> Option<&crate::accessibility::Semantics> {
+        self.node(id).semantics.as_deref()
+    }
+
+    /// Hidden itself (not through an ancestor), or not taking input.
+    pub(crate) fn hidden_or_inert(&self, id: NodeId) -> (bool, bool) {
+        let n = self.node(id);
+        (n.hidden, n.inert)
     }
 
     /// Stops a node and its subtree from taking input; it is still painted.
