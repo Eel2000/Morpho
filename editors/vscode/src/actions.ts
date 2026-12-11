@@ -89,7 +89,7 @@ export function parseDebugLine(line: string): DebugInfo | undefined {
   const prefix = 'MORPHO_DEBUG ';
   if (!line.startsWith(prefix)) return undefined;
   try {
-    const info = JSON.parse(line.slice(prefix.length));
+    const info = JSON.parse(line.slice(prefix.length)) as Partial<DebugInfo>;
     if (typeof info.pid !== 'number' || info.pid <= 0 || !Array.isArray(info.initCommands)) return undefined;
     return info as DebugInfo;
   } catch {

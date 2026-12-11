@@ -13,9 +13,15 @@ import {
   sessionSettings,
   variants,
 } from '../model';
+import { ACTIONS, cliArgs, debugServerArgs, lldbAttachConfig, parseDebugLine, quote } from '../actions';
+import { parseAdb, parseSimctl, RunTarget } from '../devices';
 import { addModule, componentFile, isSnakeCase, pageFile, title } from '../templates';
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { qoiDecode } = require('../../media/qoi.js');
+
+// The webview's decoder: plain JavaScript, shared with the panel.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { qoiDecode } = require('../../media/qoi.js') as {
+  qoiDecode(bytes: Uint8Array): { width: number; height: number; pixels: Uint8ClampedArray };
+};
 
 function preview(fields: Partial<PreviewInfo>): PreviewInfo {
   return {
@@ -148,8 +154,6 @@ test('the webview decodes QOI frames', () => {
 });
 
 test('adb and simctl lists become run targets', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { parseAdb, parseSimctl } = require('../devices');
   assert.deepEqual(
     parseAdb('List of devices attached\nR58N device usb:1 product:a15 model:SM_A155F device:a15\nemulator-5554 offline\n'),
     [{ platform: 'android', id: 'R58N', name: 'SM A155F (R58N)' }],
@@ -163,17 +167,15 @@ test('adb and simctl lists become run targets', () => {
     },
   });
   assert.deepEqual(
-    parseSimctl(simctl).map((t: { id: string }) => t.id),
+    parseSimctl(simctl).map((t) => t.id),
     ['B', 'A'],
   );
   assert.deepEqual(parseSimctl('not json'), []);
 });
 
 test('lifecycle actions become CLI arguments', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { cliArgs, ACTIONS, quote } = require('../actions');
-  const phone = { platform: 'android', id: 'R58N', name: 'A15' };
-  const sim = { platform: 'ios', id: '', name: 'iOS simulator' };
+  const phone: RunTarget = { platform: 'android', id: 'R58N', name: 'A15' };
+  const sim: RunTarget = { platform: 'ios', id: '', name: 'iOS simulator' };
   assert.deepEqual(cliArgs('start', 'shop', phone), ['android', 'run', '--app', 'shop', '--serial', 'R58N']);
   assert.deepEqual(cliArgs('debug', 'shop', phone), ['android', 'run', '--app', 'shop', '--serial', 'R58N', '--debug']);
   assert.deepEqual(cliArgs('watch', 'shop', sim), ['ios', 'run', '--app', 'shop', '--watch']);
@@ -189,12 +191,11 @@ test('lifecycle actions become CLI arguments', () => {
 });
 
 test('the debug server line becomes a CodeLLDB attach', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { parseDebugLine, debugServerArgs, lldbAttachConfig } = require('../actions');
   const line =
     'MORPHO_DEBUG {"platform":"android","pid":4242,"serial":"emulator-5554","package":"dev.morpho.shop",' +
     '"initCommands":["platform select remote-android","platform connect unix-abstract-connect://emulator-5554/dev.morpho.shop/lldb.sock"]}';
   const info = parseDebugLine(line);
+  assert.ok(info);
   assert.equal(info.pid, 4242);
   assert.equal(parseDebugLine('Compiling shop'), undefined);
   assert.equal(parseDebugLine('MORPHO_DEBUG {"pid":0,"initCommands":[]}'), undefined);

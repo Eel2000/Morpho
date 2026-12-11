@@ -1,6 +1,6 @@
 root = true
 
-# ktlint reads its settings from here. The Android host's Kotlin follows
-# Android's own style (Android Studio's defaults, 100 columns).
+# ktlint reads its settings from here: its own style (trailing commas,
+# 140 columns), which the Android host's Kotlin already follows.
 [*.{kt,kts}]
-ktlint_code_style = android_studio
+ktlint_code_style = ktlint_official

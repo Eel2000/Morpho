@@ -18,4 +18,14 @@ export default defineConfig(
       },
     },
   },
+  {
+    // `node:test` runs the promise `test()` returns.
+    files: ["src/test/**"],
+    rules: {
+      "@typescript-eslint/no-floating-promises": [
+        "error",
+        { allowForKnownSafeCalls: [{ from: "package", name: ["test", "describe", "it"], package: "node:test" }] },
+      ],
+    },
+  },
 );

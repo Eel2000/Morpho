@@ -21,6 +21,13 @@ export interface Frame {
   data: string;
 }
 
+/** A line from the server (docs/preview.md §2). */
+type ServerMessage =
+  | { type: 'list'; previews: PreviewInfo[]; devices: DeviceInfo[] }
+  | ({ type: 'frame' } & Frame)
+  | { type: 'panic'; session: number; message: string }
+  | { type: 'error'; message: string };
+
 /**
  * One run of the server. Events: `state` (ServerState), `frame` (Frame),
  * `panic` ({session, message}), `log` (string).
@@ -104,9 +111,9 @@ export class PreviewServer extends EventEmitter {
   }
 
   private receive(line: string): void {
-    let message: any;
+    let message: ServerMessage;
     try {
-      message = JSON.parse(line);
+      message = JSON.parse(line) as ServerMessage;
     } catch {
       return;
     }
@@ -115,7 +122,7 @@ export class PreviewServer extends EventEmitter {
         this.setState({ kind: 'ready', previews: message.previews, devices: message.devices });
         break;
       case 'frame':
-        this.emit('frame', message as Frame);
+        this.emit('frame', message);
         break;
       case 'panic':
         this.emit('panic', { session: message.session, message: message.message });

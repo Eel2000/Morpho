@@ -73,21 +73,21 @@ jobs:
           ./ktlint "crates/morpho-android/android/**/*.kt" "crates/morpho-android/android/**/*.kts" "examples/*/android/**/*.kts"
       - name: SwiftLint (the iOS host's Swift)
         if: ${{ !cancelled() }}
-        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 swiftlint lint --strict
+        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 lint --strict
       # TEMPORARY (ci/m4-linters): what each linter fixes by itself, and what is left.
       - name: fixes (temporary)
         if: ${{ !cancelled() }}
         run: |
           (cd editors/vscode && npx eslint src --fix) || true
           ./ktlint -F "crates/morpho-android/android/**/*.kt" "crates/morpho-android/android/**/*.kts" "examples/*/android/**/*.kts" || true
-          docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 swiftlint --fix || true
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 --fix || true
           echo "=== DIFF START ==="
           git diff
           echo "=== DIFF END ==="
           echo "=== LEFT ==="
           (cd editors/vscode && npx eslint src) || true
           ./ktlint "crates/morpho-android/android/**/*.kt" "crates/morpho-android/android/**/*.kts" "examples/*/android/**/*.kts" || true
-          docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 swiftlint lint --strict || true
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 lint --strict || true
 
   workspace:
     name: workspace (${{ matrix.os }})
