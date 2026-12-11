@@ -145,6 +145,16 @@ pub struct App {
     tapped: bool,
 }
 
+impl std::fmt::Debug for App {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("App")
+            .field("size", &self.size)
+            .field("scale", &self.scale)
+            .field("safe_area", &self.safe_area)
+            .finish_non_exhaustive()
+    }
+}
+
 impl App {
     /// Builds `root`. `text` measures text for layout; it must match the
     /// renderer that draws the frames.

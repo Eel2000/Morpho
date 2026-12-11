@@ -326,6 +326,12 @@ pub struct Compute<T> {
     cell: Arc<Mutex<ComputeCell<T>>>,
 }
 
+impl<T> std::fmt::Debug for Compute<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Compute").finish_non_exhaustive()
+    }
+}
+
 impl<T> Future for Compute<T> {
     type Output = T;
 

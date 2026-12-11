@@ -91,7 +91,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// An HTTP client: a cheap handle (connections are pooled inside), made
 /// once and provided to the app with `app(root).provide(Http::new())`.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Http {
     client: reqwest::Client,
 }
@@ -184,6 +184,7 @@ impl Default for Http {
 }
 
 /// Settings for an [`Http`] client.
+#[derive(Debug)]
 pub struct HttpBuilder {
     inner: reqwest::ClientBuilder,
 }
@@ -234,6 +235,7 @@ impl HttpBuilder {
 
 /// A request being built. Nothing is sent until [`Request::send`].
 #[must_use = "a request does nothing until it is sent"]
+#[derive(Debug)]
 pub struct Request {
     inner: reqwest::RequestBuilder,
     /// A body that failed to serialise, reported by `send`.
@@ -311,6 +313,7 @@ impl Request {
 
 /// The answer to a request: its status and headers, and the body still to
 /// read.
+#[derive(Debug)]
 pub struct Response {
     inner: reqwest::Response,
 }

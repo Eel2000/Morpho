@@ -11,6 +11,7 @@ use super::{remember, Scope, State};
 ///
 /// `Copy`, like [`State`]. It belongs to the component that created it and is
 /// freed with it.
+#[derive(Debug)]
 pub struct Derived<T: 'static> {
     value: State<T>,
 }

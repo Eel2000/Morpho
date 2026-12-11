@@ -9,6 +9,7 @@ use crate::tree::NodeId;
 /// `None`, a picture of it goes out the same way, taking no input, while
 /// what follows it moves up at once. The first build of a screen shows it
 /// without a transition.
+#[derive(Debug)]
 pub struct Transitioned<V> {
     view: V,
     transition: Transition,

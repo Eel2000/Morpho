@@ -14,6 +14,15 @@ pub enum Reactive<T> {
     Read(Rc<dyn Fn() -> T>),
 }
 
+impl<T: std::fmt::Debug> std::fmt::Debug for Reactive<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Reactive::Value(value) => f.debug_tuple("Value").field(value).finish(),
+            Reactive::Read(_) => f.debug_tuple("Read").finish_non_exhaustive(),
+        }
+    }
+}
+
 /// What a reactive property accepts: a plain value, a [`State`] or
 /// [`Derived`] (a deferred read of it), or a closure (`rx!(..)`).
 pub trait IntoReactive<T> {

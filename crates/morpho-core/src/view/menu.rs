@@ -76,7 +76,7 @@ pub(crate) mod cupertino {
 }
 
 /// What opens a [`menu`]: an icon, a word, or a [`Label`].
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MenuTrigger {
     /// An icon button (the "more" dots).
     Icon(Icon),
@@ -187,6 +187,14 @@ pub(crate) fn actions(items: Vec<Button>) -> Vec<MenuAction> {
 pub struct Menu {
     trigger: MenuTrigger,
     actions: Rc<Vec<MenuAction>>,
+}
+
+impl std::fmt::Debug for Menu {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Menu")
+            .field("trigger", &self.trigger)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A button showing `trigger` that opens `items` next to it. Tapping an

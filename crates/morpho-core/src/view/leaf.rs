@@ -42,6 +42,7 @@ fn set_text(cx: &mut Cx, id: NodeId, text: &str, style: TextStyle) {
 }
 
 /// A run of text.
+#[derive(Debug)]
 pub struct Text {
     text: Reactive<String>,
     style: TextStyle,
@@ -133,6 +134,7 @@ impl Text {
 /// An image from a URL is fetched by the [`ImageLoader`](super::ImageLoader)
 /// provided above it and shows once it has arrived: until then, or if it
 /// fails, it is empty and as large as its modifiers make it.
+#[derive(Debug)]
 pub struct Image {
     source: ImageSource,
 }
@@ -253,6 +255,14 @@ pub struct TextState {
     id: NodeId,
     /// Present while the text is a deferred read.
     effect: Option<Rc<TextEffect>>,
+}
+
+impl std::fmt::Debug for TextState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextState")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Re-reads a deferred text when the state it read changes, and updates the
@@ -384,6 +394,18 @@ pub struct Button {
     press: Option<super::PressEffect>,
     elevation: Option<f32>,
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
+}
+
+impl std::fmt::Debug for Button {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Button")
+            .field("label", &self.label)
+            .field("role", &self.role)
+            .field("style", &self.style)
+            .field("size", &self.size)
+            .field("disabled", &self.disabled)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A button: `button("Tap", move || count.update(|c| *c += 1))`.
@@ -758,6 +780,7 @@ pub enum Role {
 
 /// Empty space that takes a share of the leftover room in a stack
 /// (weight 1 unless changed with `.weight(..)`).
+#[derive(Debug)]
 pub struct Spacer;
 
 /// Empty space that takes a share of the leftover room in a stack.

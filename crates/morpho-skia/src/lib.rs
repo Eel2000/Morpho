@@ -158,6 +158,14 @@ pub struct SkiaText {
     loaded: Cell<u64>,
 }
 
+impl std::fmt::Debug for SkiaText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SkiaText")
+            .field("loaded", &self.loaded.get())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for SkiaText {
     fn default() -> Self {
         Self::new()
@@ -382,6 +390,16 @@ pub struct Renderer {
     image_budget: usize,
     /// Counts `replay` calls.
     frame: Cell<u64>,
+}
+
+impl std::fmt::Debug for Renderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Renderer")
+            .field("frame", &self.frame.get())
+            .field("image_bytes", &self.image_bytes.get())
+            .field("image_budget", &self.image_budget)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for Renderer {

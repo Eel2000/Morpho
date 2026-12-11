@@ -72,6 +72,7 @@ where
 
 /// The result of [`background`], as a future for the UI thread.
 #[must_use = "the work is aborted when this is dropped; await it"]
+#[derive(Debug)]
 pub struct Background<T> {
     task: JoinHandle<T>,
 }
@@ -131,6 +132,7 @@ where
 
 /// The items of a [`background_stream`], on the UI thread.
 #[must_use = "the stream is stopped when this is dropped"]
+#[derive(Debug)]
 pub struct BackgroundStream<T> {
     rx: mpsc::Receiver<T>,
     task: JoinHandle<()>,
@@ -182,6 +184,7 @@ where
 }
 
 /// Sends the items of a [`stream`].
+#[derive(Debug)]
 pub struct Sender<T>(mpsc::Sender<T>);
 
 impl<T> Sender<T> {

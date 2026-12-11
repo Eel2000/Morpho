@@ -72,6 +72,7 @@ pub enum PickerStyle {
 }
 
 /// One value out of a few: see [`picker`].
+#[derive(Debug)]
 pub struct Picker<T: 'static> {
     selection: State<T>,
     options: Rc<Vec<(String, T)>>,

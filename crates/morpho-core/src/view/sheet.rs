@@ -105,6 +105,18 @@ pub struct SheetFrame<W> {
     interactive_dismiss: bool,
 }
 
+impl<W: std::fmt::Debug> std::fmt::Debug for SheetFrame<W> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SheetFrame")
+            .field("content", &self.content)
+            .field("surface", &self.surface)
+            .field("radius", &self.radius)
+            .field("detents", &self.detents)
+            .field("interactive_dismiss", &self.interactive_dismiss)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What a [`SheetFrame`] keeps between builds.
 pub struct SheetFrameState<S> {
     frame: NodeId,
@@ -113,6 +125,15 @@ pub struct SheetFrameState<S> {
     handle: AnyViewState,
     filler: AnyViewState,
     ctl: Rc<SheetCtl>,
+}
+
+impl<S: std::fmt::Debug> std::fmt::Debug for SheetFrameState<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SheetFrameState")
+            .field("frame", &self.frame)
+            .field("content", &self.content)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<W> SheetFrame<W> {

@@ -473,6 +473,13 @@ pub struct AnimationController<T> {
     _value: std::marker::PhantomData<fn() -> T>,
 }
 
+impl<T> std::fmt::Debug for AnimationController<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AnimationController")
+            .finish_non_exhaustive()
+    }
+}
+
 impl<T> Clone for AnimationController<T> {
     fn clone(&self) -> Self {
         AnimationController {

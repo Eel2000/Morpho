@@ -38,6 +38,12 @@ pub struct ImageLoader {
     cache: Rc<RefCell<ImageCache>>,
 }
 
+impl std::fmt::Debug for ImageLoader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImageLoader").finish_non_exhaustive()
+    }
+}
+
 impl ImageLoader {
     /// A loader that gets an image's bytes with `fetch` (on the UI thread's
     /// executor: hand the I/O to another thread and await it). An error is
