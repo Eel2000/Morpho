@@ -42,8 +42,11 @@ pub const USER_AGENT: &str = concat!("morpho-http/", env!("CARGO_PKG_VERSION"));
 /// expected JSON.
 #[derive(Debug)]
 pub enum Error {
+    /// The request could not be sent or its answer could not be read.
     Request(reqwest::Error),
+    /// The server answered with an error status for this URL.
     Status(StatusCode, Url),
+    /// The body was not the expected JSON.
     Json(serde_json::Error),
 }
 
@@ -83,11 +86,12 @@ impl From<reqwest::Error> for Error {
     }
 }
 
+/// A `Result` whose error is this crate's [`Error`].
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// An HTTP client: a cheap handle (connections are pooled inside), made
 /// once and provided to the app with `app(root).provide(Http::new())`.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Http {
     client: reqwest::Client,
 }
@@ -114,22 +118,27 @@ impl Http {
         }
     }
 
+    /// A GET request to `url`.
     pub fn get(&self, url: impl AsRef<str>) -> Request {
         self.request(Method::GET, url)
     }
 
+    /// A POST request to `url`.
     pub fn post(&self, url: impl AsRef<str>) -> Request {
         self.request(Method::POST, url)
     }
 
+    /// A PUT request to `url`.
     pub fn put(&self, url: impl AsRef<str>) -> Request {
         self.request(Method::PUT, url)
     }
 
+    /// A PATCH request to `url`.
     pub fn patch(&self, url: impl AsRef<str>) -> Request {
         self.request(Method::PATCH, url)
     }
 
+    /// A DELETE request to `url`.
     pub fn delete(&self, url: impl AsRef<str>) -> Request {
         self.request(Method::DELETE, url)
     }
@@ -148,17 +157,14 @@ impl Http {
         morpho_core::view::ImageLoader::new(move |url: String| {
             let request = http.get(&url);
             async move {
-                let response = request
-                    .send()
-                    .await
-                    .and_then(Response::error_for_status)
-                    .map_err(|e| e.to_string())?;
-                let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-                Ok(bytes.to_vec())
+                let response = request.send().await.and_then(Response::error_for_status)?;
+                let bytes = response.bytes().await?;
+                Ok::<_, Error>(bytes.to_vec())
             }
         })
     }
 
+    /// A request with any method to `url`.
     pub fn request(&self, method: Method, url: impl AsRef<str>) -> Request {
         Request {
             inner: self.client.request(method, url.as_ref()),
@@ -174,6 +180,7 @@ impl Default for Http {
 }
 
 /// Settings for an [`Http`] client.
+#[derive(Debug)]
 pub struct HttpBuilder {
     inner: reqwest::ClientBuilder,
 }
@@ -197,11 +204,13 @@ impl HttpBuilder {
         self
     }
 
+    /// The `User-Agent` header sent with every request.
     pub fn user_agent(mut self, agent: impl AsRef<str>) -> Self {
         self.inner = self.inner.user_agent(agent.as_ref());
         self
     }
 
+    /// The client, or an error if the TLS backend cannot start.
     pub fn build(self) -> Result<Http> {
         #[cfg(feature = "webpki-roots")]
         let inner = self.inner.tls_certs_only(
@@ -222,6 +231,7 @@ impl HttpBuilder {
 
 /// A request being built. Nothing is sent until [`Request::send`].
 #[must_use = "a request does nothing until it is sent"]
+#[derive(Debug)]
 pub struct Request {
     inner: reqwest::RequestBuilder,
     /// A body that failed to serialise, reported by `send`.
@@ -229,11 +239,13 @@ pub struct Request {
 }
 
 impl Request {
+    /// Adds a header to every request.
     pub fn header(mut self, name: impl AsRef<str>, value: impl AsRef<str>) -> Self {
         self.inner = self.inner.header(name.as_ref(), value.as_ref());
         self
     }
 
+    /// Adds these headers to every request.
     pub fn headers(mut self, headers: HeaderMap) -> Self {
         self.inner = self.inner.headers(headers);
         self
@@ -297,15 +309,18 @@ impl Request {
 
 /// The answer to a request: its status and headers, and the body still to
 /// read.
+#[derive(Debug)]
 pub struct Response {
     inner: reqwest::Response,
 }
 
 impl Response {
+    /// The answer's status.
     pub fn status(&self) -> StatusCode {
         self.inner.status()
     }
 
+    /// The answer's headers.
     pub fn headers(&self) -> &HeaderMap {
         self.inner.headers()
     }

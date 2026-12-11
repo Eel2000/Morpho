@@ -9,6 +9,7 @@ use crate::runtime::State;
 use crate::tree::{Axis, Kind, NodeId};
 
 /// A scroll container. See [`scroll`].
+#[derive(Debug)]
 pub struct Scroll<V> {
     content: V,
     axis: Axis,
@@ -97,6 +98,7 @@ impl<V> Scroll<V> {
 /// are logical pixels along the scroll's axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollPhase {
+    /// The scroll's axis.
     pub axis: Axis,
     /// How far the scroll is scrolled.
     pub scroll: f32,
@@ -142,10 +144,13 @@ impl ScrollPhase {
 /// layout or taps.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VisualEffect {
+    /// The opacity, 0 to 1.
     pub opacity: f32,
+    /// The scale, around the view's centre.
     pub scale: f32,
     /// Degrees, clockwise.
     pub rotation: f32,
+    /// How far it moves, right and down.
     pub offset: (f32, f32),
 }
 
@@ -164,21 +169,25 @@ impl VisualEffect {
         offset: (0.0, 0.0),
     };
 
+    /// Sets the opacity, 0 to 1.
     pub fn opacity(mut self, opacity: f32) -> Self {
         self.opacity = opacity;
         self
     }
 
+    /// Sets the scale, around the view's centre.
     pub fn scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
     }
 
+    /// Sets the rotation, in degrees clockwise.
     pub fn rotation(mut self, degrees: f32) -> Self {
         self.rotation = degrees;
         self
     }
 
+    /// Sets how far it moves, right and down.
     pub fn offset(mut self, x: f32, y: f32) -> Self {
         self.offset = (x, y);
         self
@@ -190,6 +199,14 @@ impl VisualEffect {
 pub struct ScrollEffect<V> {
     view: V,
     effect: crate::tree::ScrollEffectFn,
+}
+
+impl<V: std::fmt::Debug> std::fmt::Debug for ScrollEffect<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScrollEffect")
+            .field("view", &self.view)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<V> ScrollEffect<V> {

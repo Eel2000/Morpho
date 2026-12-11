@@ -66,14 +66,12 @@ Ordered by value. Each is a separate pull request; some are design decisions for
 2. **Edition 2024** (stable since Rust 1.85, below the MSRV):
    - it brings `unsafe extern` blocks and `unsafe_op_in_unsafe_fn` by default, both already followed here, plus the new `impl Trait` capture rules;
    - `cargo fix --edition` does most of it.
-3. **Public items without docs: 506**, 437 of them in `morpho-core`, mostly struct fields and enum variants. CONTRIBUTING asks for docs on public items. Suggested order:
-   - document them crate by crate;
-   - then add `missing_docs = "warn"` to the workspace lints.
-4. **`Debug` on public types (API Guidelines C-DEBUG):** about 100 types have none, among them `App`, `Renderer`, `Http`, `Db`'s helpers and the `objc2` classes. Then `missing_debug_implementations` can join the workspace lints.
+3. **Public items without docs: 506**, 437 of them in `morpho-core`, mostly struct fields and enum variants. CONTRIBUTING asks for docs on public items. **Done in a follow-up:** every one documented, and `missing_docs = "warn"` joins the workspace lints.
+4. **`Debug` on public types (API Guidelines C-DEBUG):** about 100 types have none, among them `App`, `Renderer`, `Http`, `Db`'s helpers and the `objc2` classes. Then `missing_debug_implementations` can join the workspace lints. **Done in a follow-up:** the 86 types the lint finds have `Debug`, and the lint joins the workspace lints.
 5. **`#[must_use]` on view structs:** the trait-level attribute covers `-> impl View`. Concrete types returned by builders (`Text`, `Button`, `Modified<..>`) still need it, which is 122 places, best done with one attribute per type.
 6. **JNI:** 81 `unwrap()` calls read the JNI function table (`(f.FindClass.unwrap())(..)`). They never fail, but a small `jni_call!` helper would say so once. A crate such as `jni` would replace them, at the cost of a dependency.
 7. **Android drawing:** `host/frame.rs` views the window buffer (`MaybeUninit<u8>`) as `&mut [u8]` before Skia writes it. Skia only writes, so this works, but Rust's rules on uninitialised memory are not settled. Passing Skia a raw pointer would avoid the question.
-8. **Typed errors:** a few APIs return `Result<_, String>` (the platform bridge, opening a database). An error enum per crate, implementing `std::error::Error`, lets apps react to the kind of failure.
+8. **Typed errors:** a few APIs return `Result<_, String>` (the platform bridge, opening a database). An error enum per crate, implementing `std::error::Error`, lets apps react to the kind of failure. **Done in a follow-up:** `ImageLoadError`, `PlatformError`, and SQLite's `Open` and `Migration` keep their cause.
 9. **docs.rs:**
    - the platform crates build their docs for Linux there, so `morpho-android` shows only its three re-exports;
    - documenting the Android and iOS APIs there needs `[package.metadata.docs.rs]` targets, and Skia does not build offline. The alternative is documenting the host API through `doc(cfg)` on stubs.

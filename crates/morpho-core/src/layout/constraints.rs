@@ -3,13 +3,18 @@ use crate::Size;
 /// Size limits a parent passes to a child. `max_*` may be `f32::INFINITY`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Constraints {
+    /// The smallest width allowed.
     pub min_w: f32,
+    /// The largest width allowed (may be infinite).
     pub max_w: f32,
+    /// The smallest height allowed.
     pub min_h: f32,
+    /// The largest height allowed (may be infinite).
     pub max_h: f32,
 }
 
 impl Constraints {
+    /// Constraints from their four bounds.
     pub const fn new(min_w: f32, max_w: f32, min_h: f32, max_h: f32) -> Self {
         Self {
             min_w,
@@ -34,10 +39,12 @@ impl Constraints {
         Self::new(0.0, f32::INFINITY, 0.0, f32::INFINITY)
     }
 
+    /// Whether the largest width is finite.
     pub fn has_bounded_width(&self) -> bool {
         self.max_w.is_finite()
     }
 
+    /// Whether the largest height is finite.
     pub fn has_bounded_height(&self) -> bool {
         self.max_h.is_finite()
     }

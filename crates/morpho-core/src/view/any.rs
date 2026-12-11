@@ -13,18 +13,34 @@ use crate::tree::{NodeId, SegmentId};
 /// and builds the new one in its place, as a changed `Option` branch does.
 pub struct AnyView(Box<dyn Erased>);
 
+impl std::fmt::Debug for AnyView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("AnyView").finish_non_exhaustive()
+    }
+}
+
 impl AnyView {
+    /// Erases the view's type.
     pub fn new(view: impl View) -> Self {
         AnyView(Box::new(view))
     }
 }
 
+/// What an [`AnyView`] keeps between builds.
 pub struct AnyViewState {
     inner: Box<dyn Any>,
     node: fn(&dyn Any) -> NodeId,
     /// An empty segment around the node, as in `Option`: modifiers written
     /// around this view move to a replacement node.
     marker: SegmentId,
+}
+
+impl std::fmt::Debug for AnyViewState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AnyViewState")
+            .field("marker", &self.marker)
+            .finish_non_exhaustive()
+    }
 }
 
 trait Erased: 'static {

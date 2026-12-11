@@ -25,14 +25,23 @@ use crate::runtime::State;
 pub struct FontWeight(pub u16);
 
 impl FontWeight {
+    /// 100.
     pub const THIN: FontWeight = FontWeight(100);
+    /// 200.
     pub const EXTRA_LIGHT: FontWeight = FontWeight(200);
+    /// 300.
     pub const LIGHT: FontWeight = FontWeight(300);
+    /// 400, the usual weight of text.
     pub const REGULAR: FontWeight = FontWeight(400);
+    /// 500.
     pub const MEDIUM: FontWeight = FontWeight(500);
+    /// 600.
     pub const SEMIBOLD: FontWeight = FontWeight(600);
+    /// 700, bold.
     pub const BOLD: FontWeight = FontWeight(700);
+    /// 800.
     pub const EXTRA_BOLD: FontWeight = FontWeight(800);
+    /// 900.
     pub const BLACK: FontWeight = FontWeight(900);
 }
 
@@ -100,8 +109,11 @@ impl Font {
 /// them all), whether it is italic, and its bytes (TTF or OTF).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FontFace {
+    /// The face's weight (100 to 900).
     pub weight: u16,
+    /// Whether it is the italic face.
     pub italic: bool,
+    /// The font file's bytes (TrueType or OpenType).
     pub data: &'static [u8],
 }
 
@@ -115,6 +127,7 @@ pub struct FontFamily {
 }
 
 impl FontFamily {
+    /// An empty family called `name`; add its faces with [`regular`](Self::regular) and the others.
     pub fn new(name: impl Into<String>) -> Self {
         FontFamily {
             name: name.into(),
@@ -132,18 +145,22 @@ impl FontFamily {
         self
     }
 
+    /// Adds the regular face (weight 400).
     pub fn regular(self, data: &'static [u8]) -> Self {
         self.face(FontWeight::REGULAR, false, data)
     }
 
+    /// Adds the bold face (weight 700).
     pub fn bold(self, data: &'static [u8]) -> Self {
         self.face(FontWeight::BOLD, false, data)
     }
 
+    /// Adds the italic face (weight 400).
     pub fn italic(self, data: &'static [u8]) -> Self {
         self.face(FontWeight::REGULAR, true, data)
     }
 
+    /// Adds the bold italic face (weight 700).
     pub fn bold_italic(self, data: &'static [u8]) -> Self {
         self.face(FontWeight::BOLD, true, data)
     }
@@ -158,10 +175,12 @@ impl FontFamily {
         self
     }
 
+    /// The family's name, as text styles refer to it.
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    /// Its faces.
     pub fn faces(&self) -> &[FontFace] {
         &self.faces
     }

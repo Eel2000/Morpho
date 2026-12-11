@@ -118,10 +118,12 @@ impl ImageData {
         &self.bytes
     }
 
+    /// The width, in pixels.
     pub fn width(&self) -> u32 {
         self.width
     }
 
+    /// The height, in pixels.
     pub fn height(&self) -> u32 {
         self.height
     }

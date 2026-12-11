@@ -29,15 +29,25 @@ pub enum AccessibilityRole {
     Text,
     /// A heading (a screen's title): screen readers can jump between them.
     Header,
+    /// Something that acts when tapped.
     Button,
+    /// A link to another page or site.
     Link,
+    /// A picture, read by its label.
     Image,
+    /// An editable field.
     TextField,
+    /// An on / off switch.
     Switch,
+    /// A checkbox.
     Checkbox,
+    /// One choice of a group.
     RadioButton,
+    /// A value along a track.
     Slider,
+    /// One of a tab bar's tabs.
     Tab,
+    /// How far something has got.
     ProgressBar,
 }
 
@@ -65,9 +75,13 @@ impl AccessibilityRole {
 /// modifiers. Every part is optional: what is not set comes from the view.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Semantics {
+    /// What it is called, read first.
     pub label: Option<String>,
+    /// Its value (a slider's percentage, a field's text).
     pub value: Option<String>,
+    /// What it does, read after a pause.
     pub hint: Option<String>,
+    /// What kind of control it is.
     pub role: Option<AccessibilityRole>,
     /// Not read at all, with what is inside it (decoration).
     pub hidden: bool,
@@ -90,12 +104,19 @@ pub struct AccessibilityNode {
     /// Stable while the view exists: pass it back to
     /// [`App::accessibility_action`](crate::app::App::accessibility_action).
     pub id: u64,
+    /// Where it is, in window coordinates.
     pub rect: Rect,
+    /// What kind of control it is.
     pub role: AccessibilityRole,
+    /// What it is called.
     pub label: String,
+    /// Its value.
     pub value: String,
+    /// What it does.
     pub hint: String,
+    /// On or off, for a switch, a checkbox or a radio button.
     pub checked: Option<bool>,
+    /// Whether it is the chosen one of its group.
     pub selected: bool,
     /// A double tap does something (it taps it, or focuses the field).
     pub actionable: bool,

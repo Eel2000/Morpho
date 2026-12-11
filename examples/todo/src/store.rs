@@ -41,14 +41,19 @@ const TITLES: [&str; 8] = [
 /// What a task is about. Stored as its position in [`Category::ALL`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Category {
+    /// Personal matters.
     #[default]
     Personal,
+    /// Work.
     Work,
+    /// Things to buy.
     Shopping,
+    /// Health.
     Health,
 }
 
 impl Category {
+    /// Every category, in the order the picker shows them.
     pub const ALL: [Category; 4] = [
         Category::Personal,
         Category::Work,
@@ -56,6 +61,7 @@ impl Category {
         Category::Health,
     ];
 
+    /// Its name, for people.
     pub fn label(self) -> &'static str {
         match self {
             Category::Personal => "Personal",
@@ -81,24 +87,34 @@ impl Category {
 /// One task.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Todo {
+    /// Its database id.
     pub id: i64,
+    /// Its title.
     pub title: String,
+    /// More about it; may be empty.
     pub description: String,
+    /// Its category.
     pub category: Category,
+    /// Whether it is done.
     pub done: bool,
 }
 
 /// Which tasks the list shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Filter {
+    /// Every task.
     All,
+    /// The tasks left to do.
     Active,
+    /// The tasks done.
     Done,
 }
 
 impl Filter {
+    /// Every filter, in the order the tabs show them.
     pub const ALL: [Filter; 3] = [Filter::All, Filter::Active, Filter::Done];
 
+    /// Its name, for people.
     pub fn label(self) -> &'static str {
         match self {
             Filter::All => "All",
@@ -107,6 +123,7 @@ impl Filter {
         }
     }
 
+    /// Whether the filter shows `todo`.
     pub fn shows(self, todo: &Todo) -> bool {
         match self {
             Filter::All => true,
@@ -129,6 +146,7 @@ fn from_row(r: &Row<'_>) -> Result<Todo> {
 // The queries. An id is unique while its task exists, which is what the
 // list's keys need.
 impl Todo {
+    /// Every task, oldest first.
     pub fn all(c: &Connection) -> Result<Vec<Todo>> {
         let mut q = c.prepare_cached(
             "SELECT id, title, description, category, done FROM todos ORDER BY id",
@@ -137,6 +155,7 @@ impl Todo {
         rows
     }
 
+    /// The task with this id, if it exists.
     pub fn get(c: &Connection, id: i64) -> Result<Option<Todo>> {
         let mut q = c.prepare_cached(
             "SELECT id, title, description, category, done FROM todos WHERE id = ?1",
@@ -170,6 +189,7 @@ impl Todo {
         tx.commit()
     }
 
+    /// Marks the task done, or not done any more.
     pub fn toggle(c: &Connection, id: i64) -> Result<()> {
         c.execute(
             "UPDATE todos SET done = NOT done WHERE id = ?1",
@@ -178,6 +198,7 @@ impl Todo {
         Ok(())
     }
 
+    /// Deletes the task.
     pub fn delete(c: &Connection, id: i64) -> Result<()> {
         c.execute("DELETE FROM todos WHERE id = ?1", params![id])?;
         Ok(())

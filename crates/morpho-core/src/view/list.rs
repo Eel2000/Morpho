@@ -98,6 +98,16 @@ pub struct List<K, T, V> {
     overscroll: Overscroll,
 }
 
+impl<K, T, V> std::fmt::Debug for List<K, T, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("List")
+            .field("items", &self.items.len())
+            .field("separators", &self.separators)
+            .field("overscroll", &self.overscroll)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Rows one above the other in a vertical scroll, built only while they
 /// are near the visible area, like `scroll(lazy_vstack(..))`:
 ///
@@ -474,6 +484,15 @@ pub struct Refreshable<V> {
     look: Look,
 }
 
+impl<V: std::fmt::Debug> std::fmt::Debug for Refreshable<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Refreshable")
+            .field("inner", &self.inner)
+            .field("look", &self.look)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<V: View> Scroll<V> {
     /// Pulling the scroll down at its top past a threshold runs `refresh`;
     /// an indicator shows until its future completes. Each pull calls
@@ -518,10 +537,20 @@ pub(crate) struct RefreshCtl {
     pub finished: Rc<Cell<bool>>,
 }
 
+/// What a [`Refreshable`] keeps between builds.
 pub struct RefreshableState<S> {
     ctl: Rc<RefreshCtl>,
     outer: NodeId,
     inner: S,
+}
+
+impl<S: std::fmt::Debug> std::fmt::Debug for RefreshableState<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RefreshableState")
+            .field("outer", &self.outer)
+            .field("inner", &self.inner)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The indicator's size: Material's disc, iOS's activity indicator.

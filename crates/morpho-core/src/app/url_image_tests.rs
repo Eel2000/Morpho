@@ -140,3 +140,42 @@ fn the_cache_lets_the_oldest_go_past_its_size() {
     );
     assert_eq!(fetches.get(), 2);
 }
+
+/// Runs a future that never waits.
+fn now<T>(future: impl std::future::Future<Output = T>) -> T {
+    use std::task::{Context, Poll, Waker};
+    let mut future = std::pin::pin!(future);
+    let mut cx = Context::from_waker(Waker::noop());
+    match future.as_mut().poll(&mut cx) {
+        Poll::Ready(value) => value,
+        Poll::Pending => panic!("the future waited"),
+    }
+}
+
+#[test]
+fn a_failure_says_whether_the_fetch_or_the_decoding_failed() {
+    use std::error::Error as _;
+
+    let loader = loader(Rc::new(Cell::new(0)));
+    match now(loader.load("https://example.com/missing.jpg")) {
+        Err(crate::view::ImageLoadError::Fetch(e)) => {
+            assert_eq!(e.to_string(), "404 https://example.com/missing.jpg")
+        }
+        other => panic!("{other:?}"),
+    }
+
+    let garbage = ImageLoader::new(|_url: String| async { Ok::<_, String>(b"text".to_vec()) });
+    let error = now(garbage.load("https://example.com/a.png")).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            crate::view::ImageLoadError::Decode(crate::image::ImageError::Unsupported)
+        ),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "could not decode the image: neither a PNG nor a JPEG image"
+    );
+    assert!(error.source().is_some());
+}

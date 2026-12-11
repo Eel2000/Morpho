@@ -112,6 +112,7 @@ fn timing(look: Look) -> Timing {
 
 /// A handle to the nearest `navigation_stack` whose routes are `R`, from
 /// [`use_navigator`]. It is `Copy`: capture it in tap handlers and tasks.
+#[derive(Debug)]
 pub struct Navigator<R: 'static> {
     path: State<Vec<R>>,
 }
@@ -271,6 +272,14 @@ impl BarEdit {
 pub struct BarPref<V> {
     view: V,
     edit: BarEdit,
+}
+
+impl<V: std::fmt::Debug> std::fmt::Debug for BarPref<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BarPref")
+            .field("view", &self.view)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<V> BarPref<V> {
@@ -467,6 +476,7 @@ fn behind_status_bar(bar: impl View, color: Color, top: f32) -> AnyView {
 
 /// A stack of screens from [`navigation_stack`]; give it its screens with
 /// [`NavigationRoot::destination`].
+#[derive(Debug)]
 pub struct NavigationRoot<Root> {
     root: Root,
 }
@@ -500,6 +510,14 @@ pub struct NavigationStack<Root, R: 'static, V> {
     root: Root,
     destination: Rc<dyn Fn(R) -> V>,
     path: Option<State<Vec<R>>>,
+}
+
+impl<Root: std::fmt::Debug, R: 'static, V> std::fmt::Debug for NavigationStack<Root, R, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NavigationStack")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<Root, R: Clone + 'static, V> NavigationStack<Root, R, V> {
@@ -965,9 +983,20 @@ impl<R: Clone + PartialEq + 'static, V: View> NavHost for Host<R, V> {
     }
 }
 
+/// What a [`NavigationStack`] keeps between builds.
 pub struct NavigationStackState<RootState, R: 'static, V: View> {
     host: Rc<Host<R, V>>,
     root: RootState,
+}
+
+impl<RootState: std::fmt::Debug, R: 'static, V: View> std::fmt::Debug
+    for NavigationStackState<RootState, R, V>
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NavigationStackState")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<Root: View, R: Clone + PartialEq + 'static, V: View> View for NavigationStack<Root, R, V> {

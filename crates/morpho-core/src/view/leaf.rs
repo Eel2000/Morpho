@@ -42,6 +42,7 @@ fn set_text(cx: &mut Cx, id: NodeId, text: &str, style: TextStyle) {
 }
 
 /// A run of text.
+#[derive(Debug)]
 pub struct Text {
     text: Reactive<String>,
     style: TextStyle,
@@ -66,11 +67,13 @@ impl Text {
         self
     }
 
+    /// The text's colour.
     pub fn color(mut self, color: Color) -> Self {
         self.style.color = color;
         self
     }
 
+    /// Bold text (weight 700).
     pub fn bold(mut self) -> Self {
         self.style.bold = true;
         self
@@ -85,11 +88,13 @@ impl Text {
         self
     }
 
+    /// The text's weight, from `FontWeight::THIN` to `FontWeight::BLACK`.
     pub fn font_weight(mut self, weight: crate::font::FontWeight) -> Self {
         self.style.weight = weight.0;
         self
     }
 
+    /// Italic text.
     pub fn italic(mut self) -> Self {
         self.style.italic = true;
         self
@@ -129,6 +134,7 @@ impl Text {
 /// An image from a URL is fetched by the [`ImageLoader`](super::ImageLoader)
 /// provided above it and shows once it has arrived: until then, or if it
 /// fails, it is empty and as large as its modifiers make it.
+#[derive(Debug)]
 pub struct Image {
     source: ImageSource,
 }
@@ -136,7 +142,10 @@ pub struct Image {
 /// What an [`image`] shows: bytes the app has, or a URL.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ImageSource {
+    /// Decoded or encoded image bytes, in memory.
     Data(ImageData),
+    /// An image fetched from this URL by the [`ImageLoader`](crate::view::ImageLoader) provided
+    /// above it.
     Url(String),
 }
 
@@ -161,6 +170,7 @@ impl Image {
     }
 }
 
+/// An image view: `image(ImageData::png(BYTES)?)` or `image(Image::url(..))`.
 pub fn image(source: impl Into<ImageSource>) -> Image {
     Image {
         source: source.into(),
@@ -245,6 +255,14 @@ pub struct TextState {
     id: NodeId,
     /// Present while the text is a deferred read.
     effect: Option<Rc<TextEffect>>,
+}
+
+impl std::fmt::Debug for TextState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextState")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Re-reads a deferred text when the state it read changes, and updates the
@@ -378,6 +396,18 @@ pub struct Button {
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
+impl std::fmt::Debug for Button {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Button")
+            .field("label", &self.label)
+            .field("role", &self.role)
+            .field("style", &self.style)
+            .field("size", &self.size)
+            .field("disabled", &self.disabled)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A button: `button("Tap", move || count.update(|c| *c += 1))`.
 ///
 /// The callback never makes the button rebuild: each pass simply stores the
@@ -425,9 +455,12 @@ pub enum ButtonStyle {
 /// A button's size: padding and label size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonSize {
+    /// Less padding, a smaller label.
     Small,
+    /// The usual size.
     #[default]
     Regular,
+    /// More padding, a larger label.
     Large,
 }
 
@@ -736,6 +769,7 @@ impl View for Button {
 /// What a button in a dialog does ([`Button::role`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Role {
+    /// An ordinary action.
     #[default]
     Normal,
     /// Closes the dialog without doing anything. Back runs it.
@@ -746,8 +780,10 @@ pub enum Role {
 
 /// Empty space that takes a share of the leftover room in a stack
 /// (weight 1 unless changed with `.weight(..)`).
+#[derive(Debug)]
 pub struct Spacer;
 
+/// Empty space that takes a share of the leftover room in a stack.
 pub fn spacer() -> Spacer {
     Spacer
 }

@@ -7,6 +7,7 @@ use crate::tree::NodeId;
 
 /// A view with what it says to screen readers. Chain the methods: each
 /// sets one part.
+#[derive(Debug)]
 pub struct Accessible<V> {
     view: V,
     semantics: Semantics,

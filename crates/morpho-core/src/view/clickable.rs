@@ -24,6 +24,18 @@ pub struct Clickable<V> {
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
+impl<V: std::fmt::Debug> std::fmt::Debug for Clickable<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Clickable")
+            .field("view", &self.view)
+            .field("color", &self.color)
+            .field("effect", &self.effect)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a [`Clickable`] keeps between builds.
+#[derive(Debug)]
 pub struct ClickableState<S> {
     inner: S,
     /// Holds the ripple marker, and owns the tap handler.

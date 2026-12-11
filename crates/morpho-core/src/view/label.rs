@@ -9,7 +9,7 @@ use crate::tree::NodeId;
 use crate::Color;
 
 /// An icon and a title side by side: see [`label`].
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Label {
     pub(crate) title: String,
     pub(crate) icon: Icon,

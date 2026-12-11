@@ -232,6 +232,17 @@ pub struct Dialog {
     show: State<bool>,
 }
 
+impl std::fmt::Debug for Dialog {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Dialog")
+            .field("title", &self.title)
+            .field("message", &self.message)
+            .field("look", &self.look)
+            .field("show", &self.show)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<V> Present<V, Dialog> {
     /// Text under the title.
     pub fn message(mut self, message: impl Into<String>) -> Self {

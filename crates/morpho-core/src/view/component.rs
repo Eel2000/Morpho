@@ -42,7 +42,14 @@ pub struct Handler<F: ?Sized> {
     slot: Rc<RefCell<Rc<F>>>,
 }
 
+impl<F: ?Sized> std::fmt::Debug for Handler<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Handler").finish_non_exhaustive()
+    }
+}
+
 impl<F: ?Sized> Handler<F> {
+    /// A component from its body function (`#[component]` writes this).
     pub fn new(f: Rc<F>) -> Self {
         Handler {
             slot: Rc::new(RefCell::new(f)),
@@ -75,6 +82,14 @@ pub struct Component<V, P = ()> {
     body: Body<V, P>,
 }
 
+impl<V, P: std::fmt::Debug> std::fmt::Debug for Component<V, P> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Component")
+            .field("props", &self.props)
+            .finish_non_exhaustive()
+    }
+}
+
 type Body<V, P> = Rc<dyn Fn(&P) -> V>;
 
 /// A component: `component(|| { let n = state(0); text(format!("{}", n.get())) })`.
@@ -102,6 +117,12 @@ pub fn component_with<P: Props, V: View>(
 
 pub struct ComponentState<V: View, P> {
     inner: Rc<Inner<V, P>>,
+}
+
+impl<V: View, P> std::fmt::Debug for ComponentState<V, P> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ComponentState").finish_non_exhaustive()
+    }
 }
 
 struct Inner<V: View, P> {
@@ -235,6 +256,7 @@ pub mod private {
     /// 2. [`ViaPartialEq`] (on `&&EqProbe`): any `PartialEq` type;
     /// 3. [`ViaFallback`] (on `EqProbe`): anything else, never equal, so the
     ///    component re-runs; debug builds report the parameter once.
+    #[derive(Debug)]
     pub struct EqProbe<'a, T>(pub &'a T, pub &'a T);
 
     pub trait ViaPointer {

@@ -63,6 +63,7 @@ impl<F: Fn(Constraints) -> Size> Measure for F {
 pub struct StackProps {
     /// Gap between children (ignored by the `Space*` arrangements).
     pub spacing: f32,
+    /// How the children share the main axis.
     pub arrangement: Arrangement,
     /// Default alignment of children on the cross axis.
     pub cross: Align,
@@ -70,18 +71,24 @@ pub struct StackProps {
 
 /// What a node is.
 pub enum Kind {
+    /// Children one under the other.
     VStack(StackProps),
+    /// Children side by side.
     HStack(StackProps),
+    /// Children on top of each other.
     ZStack {
+        /// Where each child sits, unless it says otherwise.
         alignment: Alignment,
     },
     /// Empty, weighted child (`weight` 1 by default).
     Spacer,
+    /// A control that measures itself (text, an image, a field).
     Leaf(Box<dyn Measure>),
     /// A viewport onto one child that may be longer than it along `axis`.
     /// The child is measured with unbounded space on that axis and drawn
     /// shifted by the scroll offset, clipped to the viewport.
     Scroll {
+        /// The axis that scrolls.
         axis: Axis,
     },
     /// A stack of `count` items of which only some are built (the node's
@@ -93,6 +100,24 @@ pub enum Kind {
     Custom(std::rc::Rc<dyn LayoutPolicy>),
 }
 
+impl std::fmt::Debug for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Kind::VStack(props) => f.debug_tuple("VStack").field(props).finish(),
+            Kind::HStack(props) => f.debug_tuple("HStack").field(props).finish(),
+            Kind::ZStack { alignment } => f
+                .debug_struct("ZStack")
+                .field("alignment", alignment)
+                .finish(),
+            Kind::Spacer => f.write_str("Spacer"),
+            Kind::Leaf(_) => f.debug_tuple("Leaf").finish_non_exhaustive(),
+            Kind::Scroll { axis } => f.debug_struct("Scroll").field("axis", axis).finish(),
+            Kind::Lazy(layout) => f.debug_tuple("Lazy").field(layout).finish(),
+            Kind::Custom(_) => f.debug_tuple("Custom").finish_non_exhaustive(),
+        }
+    }
+}
+
 /// Layout data of a [`Kind::Lazy`] node.
 ///
 /// Item sizes are kept in two Fenwick trees (sum and count of the measured
@@ -100,7 +125,9 @@ pub enum Kind {
 /// a frame's work does not grow with the number of items.
 #[derive(Debug)]
 pub struct LazyLayout {
+    /// The stacking axis.
     pub axis: Axis,
+    /// The gap between items.
     pub spacing: f32,
     /// Main-axis size of each item, once measured (by item index).
     sizes: Vec<Option<f32>>,
@@ -115,6 +142,7 @@ pub struct LazyLayout {
 }
 
 impl LazyLayout {
+    /// An empty layout along `axis`.
     pub fn new(axis: Axis) -> Self {
         Self {
             axis,
@@ -134,6 +162,7 @@ impl LazyLayout {
         self.sizes.len()
     }
 
+    /// Whether there are no items.
     pub fn is_empty(&self) -> bool {
         self.sizes.is_empty()
     }
@@ -284,8 +313,11 @@ impl Fenwick {
 /// before its children.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Content {
+    /// Text, laid out to the content box's width.
     Text {
+        /// The text.
         text: String,
+        /// Its font, size, colour and alignment.
         style: TextStyle,
     },
     /// Drawn as large as fits in the content box, keeping its aspect ratio,
@@ -298,8 +330,11 @@ pub enum Content {
     /// A filled SVG path in its view box (x, y, width, height), as large as
     /// fits in the content box, centred.
     Svg {
+        /// The SVG path data.
         svg: std::rc::Rc<str>,
+        /// The path's view box: x, y, width, height.
         view: [f32; 4],
+        /// The fill colour.
         color: crate::Color,
     },
     /// A refresh indicator, drawn in the content box.
@@ -439,6 +474,15 @@ pub struct Tree {
     dropped_overscrolls: Vec<NodeId>,
 }
 
+impl std::fmt::Debug for Tree {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tree")
+            .field("errors", &self.errors)
+            .field("stats", &self.stats)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What `.scroll_effect(..)` computes from a view's place in its scroll.
 pub(crate) type ScrollEffectFn =
     std::rc::Rc<dyn Fn(crate::view::ScrollPhase) -> crate::view::VisualEffect>;
@@ -458,10 +502,12 @@ pub(crate) struct Ghost {
 }
 
 impl Tree {
+    /// An empty tree.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// How much work layout did, for tests and budgets.
     pub fn stats(&self) -> Stats {
         self.stats
     }
@@ -532,16 +578,19 @@ impl Tree {
         })))
     }
 
+    /// Whether node `id` is in the tree.
     pub fn contains(&self, id: NodeId) -> bool {
         self.slots
             .get(id.index as usize)
             .is_some_and(|s| s.generation == id.generation && s.node.is_some())
     }
 
+    /// Node `id`'s children, in order.
     pub fn children(&self, id: NodeId) -> &[NodeId] {
         &self.node(id).children
     }
 
+    /// Node `id`'s parent, if it has one.
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {
         self.node(id).parent
     }
@@ -809,6 +858,7 @@ impl Tree {
         self.node_mut(id).content = content;
     }
 
+    /// What node `id` draws, if anything.
     pub fn content(&self, id: NodeId) -> Option<&Content> {
         self.node(id).content.as_ref()
     }
@@ -950,6 +1000,7 @@ impl Tree {
         self.node_mut(id).semantics = semantics.map(Box::new);
     }
 
+    /// What node `id` says to screen readers, if it set anything.
     pub fn semantics(&self, id: NodeId) -> Option<&crate::accessibility::Semantics> {
         self.node(id).semantics.as_deref()
     }
