@@ -123,7 +123,9 @@ impl<F> AppBuilder<F> {
 /// What a host takes as the app: a function returning the root view, or
 /// an [`AppBuilder`].
 pub trait IntoRoot {
+    /// The root view.
     type View: View;
+    /// The root view, with what the app provides around it.
     fn into_root(self) -> Self::View;
 }
 

@@ -14,11 +14,13 @@ use crate::tree::{NodeId, SegmentId};
 pub struct AnyView(Box<dyn Erased>);
 
 impl AnyView {
+    /// Erases the view's type.
     pub fn new(view: impl View) -> Self {
         AnyView(Box::new(view))
     }
 }
 
+/// What an [`AnyView`] keeps between builds.
 pub struct AnyViewState {
     inner: Box<dyn Any>,
     node: fn(&dyn Any) -> NodeId,

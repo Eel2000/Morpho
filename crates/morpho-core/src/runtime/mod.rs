@@ -464,6 +464,7 @@ pub(crate) fn invalidate_all() {
     }
 }
 
+/// Whether some scope waits to recompute: the next frame will rebuild.
 pub fn has_invalid_scopes() -> bool {
     with_inner(|rt| !rt.dirty.is_empty())
 }

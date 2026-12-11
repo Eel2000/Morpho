@@ -234,6 +234,7 @@ macro_rules! modifier_methods {
         // Same names as inherent methods, which take precedence over the trait's,
         // so `.padding(..).background(..)` stays one flat `Modified`.
         impl<V: View> Modified<V> {
+            /// Adds any layout or drawing modifier.
             pub fn modifier(mut self, modifier: Modifier) -> Self {
                 self.modifiers.push(modifier);
                 self
@@ -255,10 +256,15 @@ modifier_methods! {
     fn padding_insets(insets: Insets) => Modifier::Padding(insets);
     /// A fixed size (coerced into what the parent allows).
     fn size(width: f32, height: f32) => Modifier::size(width, height);
+    /// A fixed width.
     fn width(width: f32) => Modifier::width(width);
+    /// A fixed height.
     fn height(height: f32) => Modifier::height(height);
+    /// All the width the parent allows.
     fn fill_max_width() => Modifier::fill_max_width();
+    /// All the height the parent allows.
     fn fill_max_height() => Modifier::fill_max_height();
+    /// All the space the parent allows.
     fn fill_max_size() => Modifier::fill_max_size();
     /// Moves the content without changing its size.
     fn offset(x: f32, y: f32) => Modifier::Offset { x, y };
@@ -266,8 +272,11 @@ modifier_methods! {
     fn weight(weight: f32) => Modifier::Weight(weight);
     /// Position inside the parent stack.
     fn align(alignment: Alignment) => Modifier::Align(alignment);
+    /// Fills the box of everything written before it.
     fn background(color: Color) => Modifier::Background(color);
+    /// Outlines the box of everything written before it, inside its edges.
     fn border(width: f32, color: Color) => Modifier::Border { width, color };
+    /// Rounds the corners of the backgrounds, borders and shadows.
     fn corner_radius(radius: f32) => Modifier::CornerRadius(radius);
     /// On the root view: draw under the status bar, navigation bar and
     /// cutouts. Read [`crate::env::safe_area`] to keep content clear of them.

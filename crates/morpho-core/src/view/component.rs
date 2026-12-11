@@ -43,6 +43,7 @@ pub struct Handler<F: ?Sized> {
 }
 
 impl<F: ?Sized> Handler<F> {
+    /// A component from its body function (`#[component]` writes this).
     pub fn new(f: Rc<F>) -> Self {
         Handler {
             slot: Rc::new(RefCell::new(f)),

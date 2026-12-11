@@ -81,6 +81,7 @@ where
 }
 
 impl<K, T, V> LazyGrid<K, T, V> {
+    /// How many columns, fixed or as many as fit.
     pub fn columns(mut self, columns: Columns) -> Self {
         self.columns = columns;
         self

@@ -16,6 +16,7 @@ pub fn click_label(count: u32) -> String {
     }
 }
 
+/// The app: a count and a button that adds one.
 #[component]
 pub fn counter() -> impl View {
     let count = state(0u32);

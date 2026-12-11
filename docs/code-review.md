@@ -66,9 +66,7 @@ Ordered by value. Each is a separate pull request; some are design decisions for
 2. **Edition 2024** (stable since Rust 1.85, below the MSRV):
    - it brings `unsafe extern` blocks and `unsafe_op_in_unsafe_fn` by default, both already followed here, plus the new `impl Trait` capture rules;
    - `cargo fix --edition` does most of it.
-3. **Public items without docs: 506**, 437 of them in `morpho-core`, mostly struct fields and enum variants. CONTRIBUTING asks for docs on public items. Suggested order:
-   - document them crate by crate;
-   - then add `missing_docs = "warn"` to the workspace lints.
+3. **Public items without docs: 506**, 437 of them in `morpho-core`, mostly struct fields and enum variants. CONTRIBUTING asks for docs on public items. **Done in a follow-up:** every one documented, and `missing_docs = "warn"` joins the workspace lints.
 4. **`Debug` on public types (API Guidelines C-DEBUG):** about 100 types have none, among them `App`, `Renderer`, `Http`, `Db`'s helpers and the `objc2` classes. Then `missing_debug_implementations` can join the workspace lints.
 5. **`#[must_use]` on view structs:** the trait-level attribute covers `-> impl View`. Concrete types returned by builders (`Text`, `Button`, `Modified<..>`) still need it, which is 122 places, best done with one attribute per type.
 6. **JNI:** 81 `unwrap()` calls read the JNI function table (`(f.FindClass.unwrap())(..)`). They never fail, but a small `jni_call!` helper would say so once. A crate such as `jni` would replace them, at the cost of a dependency.

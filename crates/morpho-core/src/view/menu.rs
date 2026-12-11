@@ -78,8 +78,11 @@ pub(crate) mod cupertino {
 /// What opens a [`menu`]: an icon, a word, or a [`Label`].
 #[derive(Clone, PartialEq)]
 pub enum MenuTrigger {
+    /// An icon button (the "more" dots).
     Icon(Icon),
+    /// A text button.
     Text(String),
+    /// An icon and a text.
     Label(Label),
 }
 
@@ -115,6 +118,7 @@ impl From<Label> for MenuTrigger {
 
 /// The buttons of a [`menu`]: an array or a `Vec`, or a tuple.
 pub trait MenuItems {
+    /// The menu's items as buttons.
     fn into_buttons(self) -> Vec<Button>;
 }
 

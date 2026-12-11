@@ -24,6 +24,7 @@ pub struct Clickable<V> {
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
+/// What a [`Clickable`] keeps between builds.
 pub struct ClickableState<S> {
     inner: S,
     /// Holds the ripple marker, and owns the tap handler.

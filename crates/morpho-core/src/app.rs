@@ -100,6 +100,8 @@ struct Fling {
 
 type Teardown = Box<dyn FnOnce(&mut Cx)>;
 
+/// A running app: its views, their tree and what the host feeds it (size, input, appearance). Hosts
+/// own one, call [`App::frame`] for each frame and pass the events they receive.
 pub struct App {
     cx: Cx,
     /// The window: a `zstack` holding `base`, then each presented layer's
@@ -240,6 +242,8 @@ impl App {
         self.needs_frame.set(true);
     }
 
+    /// The system bars and cutouts, in logical pixels: content stays inside them unless the root
+    /// view ignores the safe area.
     pub fn set_safe_area(&mut self, insets: Insets) {
         if insets != self.safe_area {
             self.safe_area = insets;

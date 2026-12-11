@@ -22,6 +22,7 @@ impl<K, V> Keyed<K, V> {
         Keyed { key, view }
     }
 
+    /// The key.
     pub fn key(&self) -> &K {
         &self.key
     }

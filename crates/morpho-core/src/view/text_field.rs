@@ -140,11 +140,13 @@ impl TextField {
         self
     }
 
+    /// The text's size, in logical pixels.
     pub fn font_size(mut self, size: f32) -> Self {
         self.props.style.size = size;
         self
     }
 
+    /// The text's colour.
     pub fn color(mut self, color: Color) -> Self {
         self.props.style.color = color;
         self
@@ -200,6 +202,7 @@ impl TextField {
         self
     }
 
+    /// Which keyboard layout to show.
     pub fn keyboard(mut self, keyboard: Keyboard) -> Self {
         self.props.input.keyboard = keyboard;
         self
@@ -239,6 +242,7 @@ impl TextField {
         self
     }
 
+    /// What the keyboard capitalises on its own.
     pub fn capitalization(mut self, capitalization: Capitalization) -> Self {
         self.props.input.capitalization = capitalization;
         self
@@ -906,6 +910,7 @@ fn field_kind(field: &Rc<Field>) -> Kind {
     }))
 }
 
+/// What a [`TextField`] keeps between builds.
 pub struct TextFieldState {
     field: Rc<Field>,
 }

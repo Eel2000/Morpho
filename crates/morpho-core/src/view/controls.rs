@@ -166,6 +166,7 @@ pub fn toggle(label: impl Into<String>, on: State<bool>) -> Toggle {
 }
 
 impl Toggle {
+    /// A switch or a checkbox.
     pub fn toggle_style(mut self, style: ToggleStyle) -> Self {
         self.style = style;
         self
@@ -503,6 +504,7 @@ impl View for Progress {
 /// A value from 0 to 1 for [`progress_value`]: a number, a state or
 /// derived value, or a closure.
 pub trait IntoFraction {
+    /// A function returning the current fraction.
     fn read(self) -> Rc<dyn Fn() -> f32>;
 }
 

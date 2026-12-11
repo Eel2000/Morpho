@@ -38,10 +38,12 @@ pub struct LayoutChildren<'a> {
 }
 
 impl LayoutChildren<'_> {
+    /// How many children.
     pub fn len(&self) -> usize {
         self.ids.len()
     }
 
+    /// Whether there are no children.
     pub fn is_empty(&self) -> bool {
         self.ids.is_empty()
     }

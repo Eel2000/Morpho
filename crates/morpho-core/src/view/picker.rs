@@ -99,6 +99,7 @@ where
 }
 
 impl<T: Clone + PartialEq + 'static> Picker<T> {
+    /// A menu or segments.
     pub fn picker_style(mut self, style: PickerStyle) -> Self {
         self.style = style;
         self

@@ -27,7 +27,9 @@ use crate::{Color, Size};
 /// A value that can be animated: interpolated and split into numbers (a
 /// spring moves each number).
 pub trait Animatable: Clone + PartialEq + 'static {
+    /// The value as numbers, each animated on its own.
     fn components(&self) -> Vec<f32>;
+    /// The value back from its numbers.
     fn from_components(c: &[f32]) -> Self;
 }
 
@@ -88,6 +90,7 @@ impl Animatable for Color {
 pub enum MotionSpeed {
     /// Small things, short distances (a switch's thumb).
     Fast,
+    /// Most things: medium distances.
     #[default]
     Default,
     /// Large things, long distances (a sheet, a screen).
@@ -99,7 +102,9 @@ pub enum MotionSpeed {
 /// utilitarian one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MotionScheme {
+    /// Calm, utilitarian motion: little overshoot.
     Standard,
+    /// Material 3 Expressive: springs that overshoot a little.
     #[default]
     Expressive,
 }
@@ -107,7 +112,9 @@ pub enum MotionScheme {
 /// How many times an animation runs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Repeat {
+    /// This many times (1 is once).
     Times(u32),
+    /// Until it is stopped.
     Forever,
 }
 
@@ -219,6 +226,7 @@ impl Animation {
         self
     }
 
+    /// Waits `seconds` before starting.
     pub fn delay(mut self, seconds: f64) -> Self {
         self.delay = seconds.max(0.0);
         self
@@ -517,6 +525,7 @@ impl<T: Animatable> AnimationController<T> {
         T::from_components(&self.motion.borrow().velocity)
     }
 
+    /// Whether the value is still moving.
     pub fn is_running(&self) -> bool {
         !self.motion.borrow().done
     }
@@ -582,9 +591,13 @@ impl<T: Animatable> AnimationController<T> {
 /// A side of a view or of the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edge {
+    /// The top edge.
     Top,
+    /// The bottom edge.
     Bottom,
+    /// The leading edge (the left, in left-to-right languages).
     Leading,
+    /// The trailing edge (the right, in left-to-right languages).
     Trailing,
 }
 

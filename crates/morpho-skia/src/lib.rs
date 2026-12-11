@@ -165,6 +165,7 @@ impl Default for SkiaText {
 }
 
 impl SkiaText {
+    /// Text measured and drawn with the system's fonts.
     pub fn new() -> Self {
         let mut fonts = FontCollection::new();
         fonts.set_default_font_manager(FontMgr::new(), None);
@@ -390,6 +391,7 @@ impl Default for Renderer {
 }
 
 impl Renderer {
+    /// A renderer with no image decoded yet.
     pub fn new() -> Self {
         Self {
             text: Rc::new(SkiaText::new()),

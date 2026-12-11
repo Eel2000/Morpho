@@ -124,8 +124,11 @@ pub enum Icon {
     Glyph(Glyph),
     /// An SVG path (`d` attribute) in a `width` × `height` box from (0, 0).
     Path {
+        /// The path data.
         svg: Rc<str>,
+        /// The box's width.
         width: f32,
+        /// The box's height.
         height: f32,
     },
 }

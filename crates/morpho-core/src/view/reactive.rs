@@ -8,13 +8,16 @@ use crate::runtime::{Derived, State};
 
 /// A property value: fixed, or read from state each time it changes.
 pub enum Reactive<T> {
+    /// A fixed value.
     Value(T),
+    /// A value read each time the view builds (a state, a derived value).
     Read(Rc<dyn Fn() -> T>),
 }
 
 /// What a reactive property accepts: a plain value, a [`State`] or
 /// [`Derived`] (a deferred read of it), or a closure (`rx!(..)`).
 pub trait IntoReactive<T> {
+    /// The value, fixed or read.
     fn into_reactive(self) -> Reactive<T>;
 }
 

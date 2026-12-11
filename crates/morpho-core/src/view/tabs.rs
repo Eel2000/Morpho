@@ -159,6 +159,7 @@ impl Tab {
 
 /// The tabs of a [`tab_view`]: a tuple of [`Tab`]s, an array or a `Vec`.
 pub trait TabSeq {
+    /// The tabs, in order.
     fn into_tabs(self) -> Vec<Tab>;
 }
 

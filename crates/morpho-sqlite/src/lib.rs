@@ -52,14 +52,29 @@ pub enum Error {
     Sqlite(rusqlite::Error),
     /// The database could not be opened, or set up (WAL, foreign keys).
     /// Every call returns this error.
-    Open { path: String, message: String },
+    Open {
+        /// The database file.
+        path: String,
+        /// What went wrong.
+        message: String,
+    },
     /// Migration `number` (counted from 1) failed and was rolled back.
     /// The database stays at the version before it, and every call returns
     /// this error.
-    Migration { number: usize, message: String },
+    Migration {
+        /// The migration, counted from 1.
+        number: usize,
+        /// What went wrong.
+        message: String,
+    },
     /// The database records more migrations than this app has: it was
     /// written by a newer version of the app.
-    TooNew { version: usize, known: usize },
+    TooNew {
+        /// The migrations the database records.
+        version: usize,
+        /// The migrations this app has.
+        known: usize,
+    },
     /// A [`Db::watch`] query panicked. It runs again on the next change.
     WatchPanicked,
 }
@@ -123,6 +138,7 @@ impl Error {
     }
 }
 
+/// A `Result` whose error is this crate's [`Error`].
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// The connection, or why there is none.

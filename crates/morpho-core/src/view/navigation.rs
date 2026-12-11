@@ -965,6 +965,7 @@ impl<R: Clone + PartialEq + 'static, V: View> NavHost for Host<R, V> {
     }
 }
 
+/// What a [`NavigationStack`] keeps between builds.
 pub struct NavigationStackState<RootState, R: 'static, V: View> {
     host: Rc<Host<R, V>>,
     root: RootState,

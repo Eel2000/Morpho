@@ -105,6 +105,7 @@ pub struct SheetFrame<W> {
     interactive_dismiss: bool,
 }
 
+/// What a [`SheetFrame`] keeps between builds.
 pub struct SheetFrameState<S> {
     frame: NodeId,
     column: NodeId,

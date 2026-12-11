@@ -26,7 +26,9 @@ pub struct ByteIdx(pub usize);
 /// the start of the next.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Affinity {
+    /// With the text before it: the end of the previous line.
     Upstream,
+    /// With the text after it: the start of the next line.
     #[default]
     Downstream,
 }
@@ -35,8 +37,11 @@ pub enum Affinity {
 /// extends the selection; `focus` moves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Selection {
+    /// The end that stays put while the selection grows.
     pub anchor: CharIdx,
+    /// The end that moves (the caret).
     pub focus: CharIdx,
+    /// Which line the caret belongs to at a soft line break.
     pub affinity: Affinity,
 }
 
@@ -59,14 +64,17 @@ impl Selection {
         }
     }
 
+    /// Whether it is a caret: an empty selection.
     pub fn is_collapsed(&self) -> bool {
         self.anchor == self.focus
     }
 
+    /// The selection's first position.
     pub fn start(&self) -> CharIdx {
         self.anchor.min(self.focus)
     }
 
+    /// The selection's position past its last char.
     pub fn end(&self) -> CharIdx {
         self.anchor.max(self.focus)
     }

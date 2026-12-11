@@ -518,6 +518,7 @@ pub(crate) struct RefreshCtl {
     pub finished: Rc<Cell<bool>>,
 }
 
+/// What a [`Refreshable`] keeps between builds.
 pub struct RefreshableState<S> {
     ctl: Rc<RefreshCtl>,
     outer: NodeId,

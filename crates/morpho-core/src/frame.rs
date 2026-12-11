@@ -7,6 +7,7 @@ pub struct FrameScheduler {
 }
 
 impl FrameScheduler {
+    /// A new counter.
     pub fn new() -> Self {
         Self::default()
     }
@@ -27,6 +28,7 @@ impl FrameScheduler {
         }
     }
 
+    /// How many frames were drawn.
     pub fn frames_drawn(&self) -> u64 {
         self.frames_drawn
     }

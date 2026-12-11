@@ -25,6 +25,7 @@ pub struct Present<V, W> {
     on_dismiss: Rc<dyn Fn()>,
 }
 
+/// What a [`Present`] keeps between builds.
 pub struct PresentState<S, W: View> {
     inner: S,
     shown: Option<(W::State, LayerId)>,

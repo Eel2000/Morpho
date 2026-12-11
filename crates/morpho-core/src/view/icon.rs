@@ -338,6 +338,7 @@ impl Glyph {
         color: Color::BLACK,
     };
 
+    /// The glyph's colour.
     pub const fn color(mut self, color: Color) -> Self {
         self.color = color;
         self
@@ -449,6 +450,7 @@ pub struct IconView {
     color: Option<Color>,
 }
 
+/// An icon view: `icon(Icon::Home)`, sized with `.icon_size(..)`.
 pub fn icon(icon: impl Into<crate::view::Icon>) -> IconView {
     IconView {
         icon: icon.into(),
@@ -464,6 +466,7 @@ impl IconView {
         self
     }
 
+    /// The icon's colour (the text colour otherwise).
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self

@@ -150,6 +150,7 @@ pub struct Cx {
 }
 
 impl Cx {
+    /// A context measuring text with `text`.
     pub fn new(text: Rc<dyn TextSystem>) -> Self {
         Self {
             tree: Tree::new(),
@@ -181,10 +182,12 @@ impl Cx {
             .or_else(|| self.taps.get(&node))
     }
 
+    /// The control tree being built.
     pub fn tree(&self) -> &Tree {
         &self.tree
     }
 
+    /// The control tree, to change.
     pub fn tree_mut(&mut self) -> &mut Tree {
         &mut self.tree
     }
@@ -208,8 +211,11 @@ pub trait View: 'static {
     /// Per-instance data kept between passes.
     type State: 'static;
 
+    /// Builds the view's nodes for the first time; returns its root node and its state.
     fn build(&self, cx: &mut Cx) -> (NodeId, Self::State);
+    /// Updates the nodes built from `prev` to show `self` instead.
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx);
+    /// Releases what the view registered (handlers, scopes).
     fn teardown(&self, state: Self::State, cx: &mut Cx);
     /// The view's current root node.
     fn node(state: &Self::State) -> NodeId;

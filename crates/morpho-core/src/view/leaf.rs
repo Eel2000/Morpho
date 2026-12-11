@@ -66,11 +66,13 @@ impl Text {
         self
     }
 
+    /// The text's colour.
     pub fn color(mut self, color: Color) -> Self {
         self.style.color = color;
         self
     }
 
+    /// Bold text (weight 700).
     pub fn bold(mut self) -> Self {
         self.style.bold = true;
         self
@@ -85,11 +87,13 @@ impl Text {
         self
     }
 
+    /// The text's weight, from `FontWeight::THIN` to `FontWeight::BLACK`.
     pub fn font_weight(mut self, weight: crate::font::FontWeight) -> Self {
         self.style.weight = weight.0;
         self
     }
 
+    /// Italic text.
     pub fn italic(mut self) -> Self {
         self.style.italic = true;
         self
@@ -136,7 +140,10 @@ pub struct Image {
 /// What an [`image`] shows: bytes the app has, or a URL.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ImageSource {
+    /// Decoded or encoded image bytes, in memory.
     Data(ImageData),
+    /// An image fetched from this URL by the [`ImageLoader`](crate::view::ImageLoader) provided
+    /// above it.
     Url(String),
 }
 
@@ -161,6 +168,7 @@ impl Image {
     }
 }
 
+/// An image view: `image(ImageData::png(BYTES)?)` or `image(Image::url(..))`.
 pub fn image(source: impl Into<ImageSource>) -> Image {
     Image {
         source: source.into(),
@@ -425,9 +433,12 @@ pub enum ButtonStyle {
 /// A button's size: padding and label size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonSize {
+    /// Less padding, a smaller label.
     Small,
+    /// The usual size.
     #[default]
     Regular,
+    /// More padding, a larger label.
     Large,
 }
 
@@ -736,6 +747,7 @@ impl View for Button {
 /// What a button in a dialog does ([`Button::role`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Role {
+    /// An ordinary action.
     #[default]
     Normal,
     /// Closes the dialog without doing anything. Back runs it.
@@ -748,6 +760,7 @@ pub enum Role {
 /// (weight 1 unless changed with `.weight(..)`).
 pub struct Spacer;
 
+/// Empty space that takes a share of the leftover room in a stack.
 pub fn spacer() -> Spacer {
     Spacer
 }
