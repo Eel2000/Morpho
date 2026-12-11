@@ -200,6 +200,23 @@ controls.md §1 asks for the full platform look on the controls people touch mos
   - Disabled buttons are flat.
 - **Gallery:** the buttons page shows an elevated button and one raised to 6.
 
+**Built (M4c part 3): moving controls.**
+
+- **Switch:**
+  - The thumb slides on the fast spatial spring: a little bounce on Material 3 Expressive, iOS's spring on iOS.
+  - On Material it grows from 16 to 24 as it goes.
+  - The track's colour and outline cross-fade on the fast effects spring.
+- **Checkbox:** the box fills and the check grows in.
+- **iOS segmented picker:** the white pill (now with a soft shadow) slides to the chosen segment on iOS's default spring. It is laid out under the titles, between weighted gaps.
+- **Springs catching up:** springs in `animate` now catch up a gap of up to 1 s between frames.
+- Still to come in M4c:
+  - the pressed thumb growing to 28;
+  - Material's segmented check animating in;
+  - the fade between tabs;
+  - text field styles;
+  - large titles and toolbar icons;
+  - icon and label buttons, and custom `ButtonStyle`.
+
 ## 7. Date and time pickers
 
 Drawn by Morpho in each look, like the other controls (native pickers are the "native later" column of controls.md).
