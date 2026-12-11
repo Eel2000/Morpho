@@ -32,8 +32,9 @@ pub fn wait_if_requested() {
 }
 
 fn property(name: &CStr) -> Option<String> {
-    let mut value = [0 as c_char; 92]; // PROP_VALUE_MAX
-                                       // SAFETY: `value` has room for PROP_VALUE_MAX bytes, as the call requires.
+    // PROP_VALUE_MAX bytes.
+    let mut value = [0 as c_char; 92];
+    // SAFETY: `value` has room for PROP_VALUE_MAX bytes, as the call requires.
     let len = unsafe { libc::__system_property_get(name.as_ptr(), value.as_mut_ptr()) };
     (len > 0).then(|| {
         // SAFETY: the call wrote a NUL-terminated value into `value`.
