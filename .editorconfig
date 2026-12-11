@@ -1,0 +1,6 @@
+root = true
+
+# ktlint reads its settings from here. The Android host's Kotlin follows
+# Android's own style (Android Studio's defaults, 100 columns).
+[*.{kt,kts}]
+ktlint_code_style = android_studio
