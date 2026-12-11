@@ -23,19 +23,31 @@ internal object MorphoNative {
      * to crates that call Android APIs (ndk-context). Returns Rust's protocol
      * version.
      */
-    @JvmStatic external fun nativeCreate(context: Context, density: Float): Int
+    @JvmStatic external fun nativeCreate(
+        context: Context,
+        density: Float,
+    ): Int
 
     @JvmStatic external fun nativeSurfaceChanged(surface: Surface)
 
     @JvmStatic external fun nativeSurfaceDestroyed()
 
     /** [action] is a `MotionEvent` masked action; x and y are in pixels. */
-    @JvmStatic external fun nativeTouch(action: Int, x: Float, y: Float)
+    @JvmStatic external fun nativeTouch(
+        action: Int,
+        x: Float,
+        y: Float,
+    )
 
     @JvmStatic external fun nativeDensity(density: Float)
 
     /** The system bars and display cutouts over the surface, in pixels. */
-    @JvmStatic external fun nativeInsets(left: Int, top: Int, right: Int, bottom: Int)
+    @JvmStatic external fun nativeInsets(
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+    )
 
     /**
      * Light or dark, and on Android 12+ the wallpaper's palettes: 65 colours,
@@ -76,7 +88,11 @@ internal object MorphoNative {
     @JvmStatic external fun nativeImeState(session: Long): IntArray?
 
     /** Kotlin's answer to Rust's call [id] (see [MorphoPlatform.result]). */
-    @JvmStatic external fun nativeCallback(id: Long, code: Int, data: IntArray?)
+    @JvmStatic external fun nativeCallback(
+        id: Long,
+        code: Int,
+        data: IntArray?,
+    )
 
     /** A screen reader turned on or off: Rust reports its nodes only while one is on. */
     @JvmStatic external fun nativeAccessibilityEnabled(enabled: Boolean)
@@ -88,10 +104,19 @@ internal object MorphoNative {
     @JvmStatic external fun nativeAccessibilityNodes(): String?
 
     /** TalkBack's action on node [id]: 0 is a double tap. True if it did something. */
-    @JvmStatic external fun nativeAccessibilityAction(id: Long, action: Int): Boolean
+    @JvmStatic external fun nativeAccessibilityAction(
+        id: Long,
+        action: Int,
+    ): Boolean
 
     /** One editor command, see [MorphoIme]. False if [session] ended. */
-    @JvmStatic external fun nativeImeEdit(session: Long, op: Int, text: String?, a: Int, b: Int): Boolean
+    @JvmStatic external fun nativeImeEdit(
+        session: Long,
+        op: Int,
+        text: String?,
+        a: Int,
+        b: Int,
+    ): Boolean
 }
 
 /** Lifecycle states sent to Rust (docs/hosts.md §6). */

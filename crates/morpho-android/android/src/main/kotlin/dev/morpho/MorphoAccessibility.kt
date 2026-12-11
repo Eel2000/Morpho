@@ -65,19 +65,27 @@ internal object MorphoAccessibility {
     private fun nodes(): List<Node> {
         nodes?.let { return it }
         val text = MorphoNative.nativeAccessibilityNodes() ?: return emptyList()
-        val parsed = text.lineSequence().filter { it.isNotEmpty() }.mapNotNull { line ->
-            val f = line.split('\u001f')
-            if (f.size < 10) return@mapNotNull null
-            val x = f[1].toFloat()
-            val y = f[2].toFloat()
-            val w = f[3].toFloat()
-            val h = f[4].toFloat()
-            Node(
-                f[0].toLong(),
-                Rect(x.toInt(), y.toInt(), (x + w).toInt(), (y + h).toInt()),
-                f[5], f[6], f[7], f[8], f[9],
-            )
-        }.toList()
+        val parsed =
+            text
+                .lineSequence()
+                .filter { it.isNotEmpty() }
+                .mapNotNull { line ->
+                    val f = line.split('\u001f')
+                    if (f.size < 10) return@mapNotNull null
+                    val x = f[1].toFloat()
+                    val y = f[2].toFloat()
+                    val w = f[3].toFloat()
+                    val h = f[4].toFloat()
+                    Node(
+                        f[0].toLong(),
+                        Rect(x.toInt(), y.toInt(), (x + w).toInt(), (y + h).toInt()),
+                        f[5],
+                        f[6],
+                        f[7],
+                        f[8],
+                        f[9],
+                    )
+                }.toList()
         nodes = parsed
         return parsed
     }
@@ -85,15 +93,22 @@ internal object MorphoAccessibility {
     private fun node(virtualId: Int): Node? = nodes().firstOrNull { it.virtualId == virtualId }
 
     /** The smallest node under (x, y), view pixels. */
-    private fun nodeAt(x: Float, y: Float): Node? =
-        nodes().filter { it.bounds.contains(x.toInt(), y.toInt()) }
+    private fun nodeAt(
+        x: Float,
+        y: Float,
+    ): Node? =
+        nodes()
+            .filter { it.bounds.contains(x.toInt(), y.toInt()) }
             .minByOrNull { it.bounds.width().toLong() * it.bounds.height() }
 
     @Suppress("DEPRECATION") // obtain() before API 30
     private fun obtainEvent(type: Int): AccessibilityEvent =
         if (Build.VERSION.SDK_INT >= 30) AccessibilityEvent(type) else AccessibilityEvent.obtain(type)
 
-    private fun send(virtualId: Int, type: Int) {
+    private fun send(
+        virtualId: Int,
+        type: Int,
+    ) {
         val v = view?.get() ?: return
         val event = obtainEvent(type)
         event.packageName = v.context.packageName
@@ -111,11 +126,14 @@ internal object MorphoAccessibility {
         if (manager == null || !manager.isTouchExplorationEnabled) return false
         val at = nodeAt(event.x, event.y)?.virtualId ?: View.NO_ID
         when (event.action) {
-            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> if (at != hovered) {
-                if (at != View.NO_ID) send(at, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
-                if (hovered != View.NO_ID) send(hovered, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
-                hovered = at
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                if (at != hovered) {
+                    if (at != View.NO_ID) send(at, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+                    if (hovered != View.NO_ID) send(hovered, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+                    hovered = at
+                }
             }
+
             MotionEvent.ACTION_HOVER_EXIT -> {
                 if (hovered != View.NO_ID) send(hovered, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
                 hovered = View.NO_ID
@@ -124,113 +142,130 @@ internal object MorphoAccessibility {
         return true
     }
 
-    private fun className(role: String): String = when (role) {
-        "button", "link" -> "android.widget.Button"
-        "textfield" -> "android.widget.EditText"
-        "switch" -> "android.widget.Switch"
-        "checkbox" -> "android.widget.CheckBox"
-        "radio" -> "android.widget.RadioButton"
-        "slider" -> "android.widget.SeekBar"
-        "progress" -> "android.widget.ProgressBar"
-        "image" -> "android.widget.ImageView"
-        "tab" -> "android.widget.TabWidget"
-        else -> "android.widget.TextView"
-    }
+    private fun className(role: String): String =
+        when (role) {
+            "button", "link" -> "android.widget.Button"
+            "textfield" -> "android.widget.EditText"
+            "switch" -> "android.widget.Switch"
+            "checkbox" -> "android.widget.CheckBox"
+            "radio" -> "android.widget.RadioButton"
+            "slider" -> "android.widget.SeekBar"
+            "progress" -> "android.widget.ProgressBar"
+            "image" -> "android.widget.ImageView"
+            "tab" -> "android.widget.TabWidget"
+            else -> "android.widget.TextView"
+        }
 
-    val provider = object : AccessibilityNodeProvider() {
-        @Suppress("DEPRECATION") // obtain() and setBoundsInParent() before API 30
-        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
-            val v = view?.get() ?: return null
-            if (virtualViewId == View.NO_ID) {
-                val info = AccessibilityNodeInfo.obtain(v)
-                v.onInitializeAccessibilityNodeInfo(info)
-                for (n in nodes()) info.addChild(v, n.virtualId)
+    val provider =
+        object : AccessibilityNodeProvider() {
+            @Suppress("DEPRECATION") // obtain() and setBoundsInParent() before API 30
+            override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+                val v = view?.get() ?: return null
+                if (virtualViewId == View.NO_ID) {
+                    val info = AccessibilityNodeInfo.obtain(v)
+                    v.onInitializeAccessibilityNodeInfo(info)
+                    for (n in nodes()) info.addChild(v, n.virtualId)
+                    return info
+                }
+                val n = node(virtualViewId) ?: return null
+                val info = AccessibilityNodeInfo.obtain(v, virtualViewId)
+                info.packageName = v.context.packageName
+                info.className = className(n.role)
+                info.setParent(v)
+                info.setSource(v, virtualViewId)
+                info.setBoundsInParent(n.bounds)
+                val onScreen = IntArray(2)
+                v.getLocationOnScreen(onScreen)
+                val screen = Rect(n.bounds)
+                screen.offset(onScreen[0], onScreen[1])
+                info.setBoundsInScreen(screen)
+                info.isVisibleToUser = Rect.intersects(n.bounds, Rect(0, 0, v.width, v.height))
+                info.isEnabled = true
+                info.isFocusable = true
+                info.isImportantForAccessibility = true
+                if (n.role == "textfield") {
+                    info.isEditable = true
+                    info.hintText = n.label
+                    info.text = n.value
+                    info.isPassword = 'p' in n.flags
+                    info.isFocused = 'f' in n.flags
+                } else {
+                    info.text = n.label
+                }
+                if (n.value.isNotEmpty() && n.role != "textfield") {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        info.stateDescription = n.value
+                    } else {
+                        info.text = "${n.label}, ${n.value}"
+                    }
+                }
+                if (n.hint.isNotEmpty() && n.role != "textfield") info.hintText = n.hint
+                if (Build.VERSION.SDK_INT >= 28 && n.role == "header") info.isHeading = true
+                if ('c' in n.flags || 'u' in n.flags) {
+                    info.isCheckable = true
+                    info.isChecked = 'c' in n.flags
+                }
+                info.isSelected = 's' in n.flags
+                if ('a' in n.flags) {
+                    info.isClickable = true
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+                }
+                info.isAccessibilityFocused = focused == virtualViewId
+                info.addAction(
+                    if (focused == virtualViewId) {
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                    } else {
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS
+                    },
+                )
                 return info
             }
-            val n = node(virtualViewId) ?: return null
-            val info = AccessibilityNodeInfo.obtain(v, virtualViewId)
-            info.packageName = v.context.packageName
-            info.className = className(n.role)
-            info.setParent(v)
-            info.setSource(v, virtualViewId)
-            info.setBoundsInParent(n.bounds)
-            val onScreen = IntArray(2)
-            v.getLocationOnScreen(onScreen)
-            val screen = Rect(n.bounds)
-            screen.offset(onScreen[0], onScreen[1])
-            info.setBoundsInScreen(screen)
-            info.isVisibleToUser = Rect.intersects(n.bounds, Rect(0, 0, v.width, v.height))
-            info.isEnabled = true
-            info.isFocusable = true
-            info.isImportantForAccessibility = true
-            if (n.role == "textfield") {
-                info.isEditable = true
-                info.hintText = n.label
-                info.text = n.value
-                info.isPassword = 'p' in n.flags
-                info.isFocused = 'f' in n.flags
-            } else {
-                info.text = n.label
-            }
-            if (n.value.isNotEmpty() && n.role != "textfield") {
-                if (Build.VERSION.SDK_INT >= 30) info.stateDescription = n.value
-                else info.text = "${n.label}, ${n.value}"
-            }
-            if (n.hint.isNotEmpty() && n.role != "textfield") info.hintText = n.hint
-            if (Build.VERSION.SDK_INT >= 28 && n.role == "header") info.isHeading = true
-            if ('c' in n.flags || 'u' in n.flags) {
-                info.isCheckable = true
-                info.isChecked = 'c' in n.flags
-            }
-            info.isSelected = 's' in n.flags
-            if ('a' in n.flags) {
-                info.isClickable = true
-                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
-            }
-            info.isAccessibilityFocused = focused == virtualViewId
-            info.addAction(
-                if (focused == virtualViewId) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
-                else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS
-            )
-            return info
-        }
 
-        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
-            val v = view?.get() ?: return false
-            if (virtualViewId == View.NO_ID) return v.performAccessibilityAction(action, arguments)
-            val n = node(virtualViewId) ?: return false
-            return when (action) {
-                AccessibilityNodeInfo.ACTION_CLICK -> {
-                    val done = MorphoNative.nativeAccessibilityAction(n.id, 0)
-                    if (done) send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
-                    done
-                }
-                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
-                    if (focused == virtualViewId) return false
-                    if (focused != View.NO_ID) {
-                        send(focused, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+            override fun performAction(
+                virtualViewId: Int,
+                action: Int,
+                arguments: Bundle?,
+            ): Boolean {
+                val v = view?.get() ?: return false
+                if (virtualViewId == View.NO_ID) return v.performAccessibilityAction(action, arguments)
+                val n = node(virtualViewId) ?: return false
+                return when (action) {
+                    AccessibilityNodeInfo.ACTION_CLICK -> {
+                        val done = MorphoNative.nativeAccessibilityAction(n.id, 0)
+                        if (done) send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
+                        done
                     }
-                    focused = virtualViewId
-                    v.invalidate()
-                    send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
-                    true
-                }
-                AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
-                    if (focused != virtualViewId) return false
-                    focused = View.NO_ID
-                    v.invalidate()
-                    send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
-                    true
-                }
-                else -> false
-            }
-        }
 
-        override fun findFocus(focus: Int): AccessibilityNodeInfo? =
-            if (focus == AccessibilityNodeInfo.FOCUS_ACCESSIBILITY && focused != View.NO_ID) {
-                createAccessibilityNodeInfo(focused)
-            } else {
-                null
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                        if (focused == virtualViewId) return false
+                        if (focused != View.NO_ID) {
+                            send(focused, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                        }
+                        focused = virtualViewId
+                        v.invalidate()
+                        send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                        true
+                    }
+
+                    AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                        if (focused != virtualViewId) return false
+                        focused = View.NO_ID
+                        v.invalidate()
+                        send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                        true
+                    }
+
+                    else -> {
+                        false
+                    }
+                }
             }
-    }
+
+            override fun findFocus(focus: Int): AccessibilityNodeInfo? =
+                if (focus == AccessibilityNodeInfo.FOCUS_ACCESSIBILITY && focused != View.NO_ID) {
+                    createAccessibilityNodeInfo(focused)
+                } else {
+                    null
+                }
+        }
 }

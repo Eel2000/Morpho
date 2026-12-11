@@ -20,7 +20,7 @@ import { addModule, componentFile, isSnakeCase, pageFile, title } from '../templ
 // The webview's decoder: plain JavaScript, shared with the panel.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { qoiDecode } = require('../../media/qoi.js') as {
-  qoiDecode(bytes: Uint8Array): { width: number; height: number; pixels: Uint8ClampedArray };
+  qoiDecode: (bytes: Uint8Array) => { width: number; height: number; pixels: Uint8ClampedArray };
 };
 
 function preview(fields: Partial<PreviewInfo>): PreviewInfo {
