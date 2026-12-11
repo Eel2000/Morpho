@@ -116,7 +116,7 @@ impl Filter {
     }
 }
 
-fn from_row(r: &Row) -> Result<Todo> {
+fn from_row(r: &Row<'_>) -> Result<Todo> {
     Ok(Todo {
         id: r.get(0)?,
         title: r.get(1)?,

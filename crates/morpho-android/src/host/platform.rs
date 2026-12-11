@@ -10,6 +10,7 @@ use std::ffi::CString;
 use jni_sys::{jclass, jint, jintArray, jlong, jobject, jvalue, JNIEnv, JNI_TRUE};
 
 /// An argument of a call into Kotlin.
+#[derive(Clone, Copy, Debug)]
 pub enum Arg<'a> {
     /// A `java.lang.String`.
     Str(&'a str),

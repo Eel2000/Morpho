@@ -7,3 +7,6 @@ publish = false
 
 [dependencies]
 morpho-cli = { path = "../crates/morpho-cli" }
+
+[lints]
+workspace = true

@@ -17,3 +17,6 @@ unicode-segmentation = "1"
 # `#[preview]` registers previews at link time; only the desktop shows them.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 inventory = "0.3"
+
+[lints]
+workspace = true

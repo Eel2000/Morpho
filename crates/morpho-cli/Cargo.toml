@@ -20,3 +20,6 @@ zip = { version = "9.9", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 # Reads `cargo metadata`: where the workspace, the app and the hosts are.
 serde_json = "1.0.157"
+
+[lints]
+workspace = true

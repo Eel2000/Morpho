@@ -299,7 +299,7 @@ fn watch(opts: &Options) -> Result {
 }
 
 /// Starts the installed app, then shows its log or debugs it.
-fn launch(sdk: &Sdk, app: &App, device: &Device, abi: &str, opts: &Options) -> Result {
+fn launch(sdk: &Sdk, app: &App, device: &Device<'_>, abi: &str, opts: &Options) -> Result {
     if opts.debug_server {
         return debug::serve(sdk, device, &fast::lib_path(app, abi), abi);
     }

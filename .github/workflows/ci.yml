@@ -54,12 +54,12 @@ jobs:
         run: |
           for v in 1.90 1.91 1.92 1.93 1.94 1.95 1.96 1.97 1.98 1.99 1.100; do
             rustup toolchain install $v --profile minimal >/dev/null 2>&1
-            if cargo +$v check --workspace --all-targets > msrv.log 2>&1; then echo "MSRV: builds with $v"; break; else echo "does not build with $v:"; grep -E -m3 -A4 "^error" msrv.log; fi
+            if CARGO_TERM_COLOR=never cargo +$v check --workspace --all-targets > msrv.log 2>&1; then echo "MSRV: builds with $v"; break; else echo "does not build with $v:"; grep -E -m3 -A4 "^error" msrv.log || tail -5 msrv.log; fi
           done
       - name: Cargo.lock with the advisories fixed
         run: |
-          cargo update -p serde_json -p serde -p serde_core -p serde_derive 2>&1 | tail -20
-          git diff Cargo.lock
+          CARGO_TERM_COLOR=never cargo update -p serde_json -p serde -p serde_core -p serde_derive 2>&1 | tail -20 || true
+          git diff Cargo.lock || true
 
   review-android:
     name: review, Android (temporary)

@@ -26,3 +26,6 @@ ndk-context = "0.1"
 # `log` records go to Logcat, tagged with their target.
 log = "0.4"
 android_logger = { version = "0.15", default-features = false }
+
+[lints]
+workspace = true

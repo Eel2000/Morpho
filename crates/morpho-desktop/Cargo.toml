@@ -16,3 +16,6 @@ morpho-core.workspace = true
 morpho-skia.workspace = true
 # The preview server's messages.
 serde_json = "1.0.157"
+
+[lints]
+workspace = true

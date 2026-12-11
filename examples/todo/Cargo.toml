@@ -28,3 +28,6 @@ morpho-ios = { path = "../../crates/morpho-ios" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 morpho-desktop = { path = "../../crates/morpho-desktop" }
+
+[lints]
+workspace = true

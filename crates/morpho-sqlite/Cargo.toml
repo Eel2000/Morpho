@@ -17,3 +17,6 @@ rusqlite = { version = "0.43", default-features = false, features = ["bundled", 
 
 [dev-dependencies]
 morpho-core.workspace = true
+
+[lints]
+workspace = true

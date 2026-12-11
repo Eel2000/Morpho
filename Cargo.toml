@@ -23,6 +23,18 @@ morpho-ui = { path = "crates/morpho-ui", version = "0.1.0-alpha.3" }
 morpho-permissions = { path = "crates/morpho-permissions", version = "0.1.0-alpha.3" }
 morpho-notifications = { path = "crates/morpho-notifications", version = "0.1.0-alpha.3" }
 
+# Lints every crate inherits (`[lints] workspace = true`). CI runs clippy
+# with `-D warnings`, so these hold for every pull request.
+[workspace.lints.rust]
+# Unsafe operations inside an `unsafe fn` still need their own block (the
+# default in edition 2024).
+unsafe_op_in_unsafe_fn = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+# Every unsafe block says why it is sound, in a `// SAFETY:` comment.
+undocumented_unsafe_blocks = "warn"
+
 [profile.release]
 opt-level = "s"
 lto = true

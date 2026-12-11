@@ -41,3 +41,6 @@ morpho-ios.workspace = true
 # Elsewhere, the desktop window that previews the app.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 morpho-desktop.workspace = true
+
+[lints]
+workspace = true

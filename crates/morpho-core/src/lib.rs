@@ -3,8 +3,9 @@
 //!
 //! This crate must compile without Skia and without any platform crate.
 
-// `#[component]` expands to `::morpho_core::..` paths; this makes them
-// resolve inside this crate too (its own tests).
+// `#[component]` and `#[preview]` expand to `::morpho_core::..` paths;
+// this makes them resolve inside this crate's own tests.
+#[cfg(test)]
 extern crate self as morpho_core;
 
 pub mod accessibility;

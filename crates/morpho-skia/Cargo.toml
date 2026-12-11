@@ -12,3 +12,6 @@ categories = ["gui", "rendering"]
 [dependencies]
 morpho-core.workspace = true
 skia-safe = { version = "0.158.0", features = ["textlayout"] }
+
+[lints]
+workspace = true

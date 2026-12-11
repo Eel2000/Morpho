@@ -153,8 +153,7 @@ impl Db {
         } else {
             morpho_core::paths::data_dir().join(path)
         };
-        let shown = path.display().to_string();
-        Db::start(shown.clone(), move || {
+        Db::start(path.display().to_string(), move || {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
