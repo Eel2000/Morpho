@@ -10,9 +10,9 @@ use crate::theme::{CARD, MUTED};
 pub fn tabs() -> impl View {
     let unread = state(3u32);
     tab_view((
-        tab("Feed", Glyph::HOME, feed()),
-        tab("Count", Glyph::STAR, count()),
-        tab("Inbox", Glyph::LIST, inbox(unread)).badge(rx!(unread.get())),
+        tab("Feed", Icon::Home, feed()),
+        tab("Count", Icon::Star, count()),
+        tab("Inbox", Icon::Mail, inbox(unread)).badge(rx!(unread.get())),
     ))
     .navigation_title(Page::Tabs.title())
 }

@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
 use super::{
-    component, hstack, icon, layout, spacer, text, vstack, zstack, Cx, Glyph, View, ViewExt,
+    component, glyph_icon, hstack, layout, spacer, text, vstack, zstack, Cx, Glyph, View, ViewExt,
 };
 use crate::env::{look, Look};
 use crate::layout::{Align, Constraints, Insets, Modifier};
@@ -197,13 +197,14 @@ fn checkbox(on: bool, look: Look) -> AnyView {
     match look {
         Look::Material if on => zstack((
             shape(18.0, 18.0, material::primary(), 2.0),
-            icon(Glyph::CHECK.color(crate::theme::colors().on_primary), 14.0).offset(2.0, 2.0),
+            glyph_icon(Glyph::CHECK.color(crate::theme::colors().on_primary), 14.0)
+                .offset(2.0, 2.0),
         ))
         .any(),
         Look::Material => ring(18.0, 18.0, 2.0, material::on_surface_variant(), 2.0).any(),
         Look::Cupertino if on => zstack((
             shape(22.0, 22.0, cupertino::blue(), 11.0),
-            icon(Glyph::CHECK.color(Color::WHITE), 14.0).offset(4.0, 4.0),
+            glyph_icon(Glyph::CHECK.color(Color::WHITE), 14.0).offset(4.0, 4.0),
         ))
         .any(),
         Look::Cupertino => ring(22.0, 22.0, 1.5, cupertino::gray(), 11.0).any(),
@@ -315,7 +316,7 @@ fn material_radio_row(label: &str, picked: bool) -> AnyView {
 }
 
 fn cupertino_radio_row(label: &str, picked: bool, last: bool) -> AnyView {
-    let check = picked.then(|| icon(Glyph::CHECK.color(cupertino::blue()), 18.0));
+    let check = picked.then(|| glyph_icon(Glyph::CHECK.color(cupertino::blue()), 18.0));
     let row = hstack((
         text(label.to_owned()).color(cupertino::label()).weight(1.0),
         check,

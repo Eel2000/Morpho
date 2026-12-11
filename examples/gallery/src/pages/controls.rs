@@ -103,10 +103,10 @@ pub fn controls() -> impl View {
             .spacing(8.0),
             vstack((
                 heading("Labels"),
-                label("Settings", Glyph::SETTINGS),
-                label("Edit", Glyph::PENCIL),
-                label("Delete", Glyph::TRASH).color(DANGER),
-                label("Add", Glyph::PLUS),
+                label("Settings", Icon::Settings),
+                label("Edit", Icon::Edit),
+                label("Delete", Icon::Delete).color(DANGER),
+                label("Add", Icon::Add),
             ))
             .spacing(12.0),
             vstack((
@@ -114,7 +114,7 @@ pub fn controls() -> impl View {
                 hstack((
                     text("A note").weight(1.0),
                     menu(
-                        Glyph::MORE,
+                        Icon::MoreVert,
                         [
                             button("Edit", move || last.set("Edit".into())),
                             button("Share", move || last.set("Share".into())),

@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
 use super::{
-    component, hstack, icon, spacer, text, vstack, zstack, Cx, Glyph, Text, View, ViewExt,
+    component, hstack, spacer, text, tinted, vstack, zstack, Cx, Icon, Text, View, ViewExt,
 };
 use crate::env::{look, safe_area, Look};
 use crate::layout::{Align, Alignment, Insets, Modifier};
@@ -129,16 +129,16 @@ type BadgeFn = Rc<dyn Fn() -> Option<String>>;
 /// One tab of a [`tab_view`]: see [`tab`].
 pub struct Tab {
     label: String,
-    icon: Glyph,
+    icon: Icon,
     content: AnyView,
     badge: Option<BadgeFn>,
 }
 
 /// A tab with its label and icon in the bar, showing `content` when picked.
-pub fn tab(label: impl Into<String>, icon: Glyph, content: impl View) -> Tab {
+pub fn tab(label: impl Into<String>, icon: impl Into<Icon>, content: impl View) -> Tab {
     Tab {
         label: label.into(),
-        icon,
+        icon: icon.into(),
         content: content.any(),
         badge: None,
     }
@@ -201,7 +201,7 @@ tab_tuple!(a, b, c, d, e, f);
 /// A tab's bar item.
 struct TabItem {
     label: String,
-    icon: Glyph,
+    icon: Icon,
     badge: Option<BadgeFn>,
 }
 
@@ -473,7 +473,7 @@ fn material_item(item: &TabItem, picked: bool, badge: Option<String>) -> AnyView
         .any(),
     });
     let indicator = zstack((
-        zstack((pill, icon(item.icon.clone().color(tint), 24.0))).alignment(Alignment::CENTER),
+        zstack((pill, tinted(&item.icon, tint, 24.0))).alignment(Alignment::CENTER),
         badge,
     ));
     vstack((
@@ -507,7 +507,7 @@ fn cupertino_item(item: &TabItem, picked: bool, badge: Option<String>) -> AnyVie
             .corner_radius(9.0)
             .offset(15.0, -4.0)
     });
-    let glyph = zstack((icon(item.icon.clone().color(tint), 25.0), badge));
+    let glyph = zstack((tinted(&item.icon, tint, 25.0), badge));
     vstack((glyph, text(item.label.clone()).font_size(10.0).color(tint)))
         .spacing(2.0)
         .alignment(Align::Center)

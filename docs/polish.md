@@ -80,6 +80,12 @@ Today icons are internal line `Glyph`s (polylines), with thirteen shapes.
 - **SF Symbols on iOS:** their licence allows drawing them only through Apple's frameworks. They need a native image per icon and size (`UIImage(systemName:)` rendered to a bitmap by the host). I propose to leave them after M4 (§10, decision 4): Material Symbols on both is consistent and far simpler.
 - **App icons:** `Icon::path("M12 2L…")` takes SVG path data, for an app's own icons.
 
+**Built (M4a part 4):** `view/symbols.rs` and `view/icon.rs`.
+- `Icon`: 50 Material Symbols to start (`Icon::Home`, `Search`, `Settings`, `Person`, `Add`, `Close`, `Check`, arrows and chevrons, `Menu`, `MoreVert`, `Edit`, `Delete`, `Share`, `Favorite`, `Star`, `Info`, `Warning`, `Error`, `Notifications`, `Mail`, `Call`, …), outlined, from Google's repository (Apache 2.0, `crates/morpho-core/icons/`); `Icon::Glyph(..)` (a `Glyph` converts); `Icon::path(svg, width, height)` for an app's own.
+- `icon(Icon::Search).icon_size(20.0).color(..)` as a view: 24 wide in `on_surface` by default. `tab`, `label` and `menu` take any `Icon`.
+- Drawing: a new `DrawCmd::FillPath` carries the SVG path data, its offset and scale; Skia parses it (`Path::from_svg`) and fills it. The icon is as large as fits its box, centred.
+- Not yet: filled variants (`Favorite` filled), more symbols (added on request: copy the path, add a variant), SF Symbols on iOS.
+
 ## 5. Animations
 
 Today transitions are internal (`Transition`, `Curve`, read against the app's clock) and drive layers, sheets, navigation and swipe rows. M4 makes them public.

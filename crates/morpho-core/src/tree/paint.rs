@@ -125,6 +125,17 @@ impl Tree {
                 });
             }
             Some(Content::Field(field)) => field.0.paint(content_box, list),
+            Some(Content::Svg { svg, view, color }) => {
+                let [vx, vy, vw, vh] = *view;
+                let s = (content_box.width / vw).min(content_box.height / vh);
+                list.push(DrawCmd::FillPath {
+                    svg: svg.clone(),
+                    x: content_box.x + (content_box.width - vw * s) / 2.0 - vx * s,
+                    y: content_box.y + (content_box.height - vh * s) / 2.0 - vy * s,
+                    scale: s,
+                    color: *color,
+                });
+            }
             Some(Content::Icon(glyph)) => {
                 let (vw, vh) = glyph.view;
                 let s = (content_box.width / vw).min(content_box.height / vh);
