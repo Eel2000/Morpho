@@ -296,6 +296,273 @@ fn callback(it: &syn::TypeImplTrait) -> syn::Result<Kind> {
     found.ok_or_else(unsupported)
 }
 
+/// Shows a component on its own in the VS Code preview panel
+/// (docs/preview.md).
+///
+/// ```ignore
+/// #[preview]
+/// #[preview(name = "Dark, large text", dark, font_scale = 1.5)]
+/// #[preview(device = "iphone-15", look = "cupertino")]
+/// fn todo_row_preview() -> impl View {
+///     todo_row(Todo::sample())
+/// }
+/// ```
+///
+/// - Each `#[preview(..)]` on the function is one preview; the panel shows
+///   them side by side under their component: the function's name without
+///   `_preview` (or `preview_`), or `component = "todo_row"`.
+/// - Options: `name = ".."`, `component = ".."`, `device = "pixel-8"` (see
+///   `morpho_core::preview::DEVICES`), `width = 360, height = 200` (logical
+///   pixels, instead of a device), `dark` or `light`,
+///   `look = "material" | "cupertino"`, `font_scale = 1.3`. What is not set
+///   follows the panel's toolbar.
+/// - A free function without parameters that returns a view. One whose
+///   component reads services returns `app(..).provide(..).into_root()`.
+/// - Previews are registered on the desktop only; on Android and iOS the
+///   function stays and nothing else is compiled.
+#[proc_macro_attribute]
+pub fn preview(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let mut func = parse_macro_input!(item as ItemFn);
+    expand_preview(attr.into(), &mut func)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// The options of one `#[preview(..)]`.
+#[derive(Default)]
+struct PreviewOptions {
+    name: Option<String>,
+    component: Option<String>,
+    device: Option<String>,
+    width: Option<f64>,
+    height: Option<f64>,
+    dark: Option<bool>,
+    look: Option<String>,
+    font_scale: Option<f64>,
+}
+
+fn parse_preview_options(args: TokenStream2) -> syn::Result<PreviewOptions> {
+    use syn::parse::Parser;
+    use syn::punctuated::Punctuated;
+    use syn::{Expr, Lit, Meta, Token};
+
+    let mut options = PreviewOptions::default();
+    let metas = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(args)?;
+    for meta in metas {
+        let key = meta
+            .path()
+            .get_ident()
+            .map(ToString::to_string)
+            .unwrap_or_default();
+        match &meta {
+            Meta::Path(_) if key == "dark" || key == "light" => {
+                options.dark = Some(key == "dark");
+            }
+            Meta::NameValue(nv) => {
+                let Expr::Lit(lit) = &nv.value else {
+                    return Err(Error::new(nv.value.span(), "expected a literal"));
+                };
+                let string = || match &lit.lit {
+                    Lit::Str(s) => Ok(s.value()),
+                    other => Err(Error::new(other.span(), "expected a string")),
+                };
+                let number = || match &lit.lit {
+                    Lit::Int(i) => i.base10_parse::<f64>(),
+                    Lit::Float(f) => f.base10_parse::<f64>(),
+                    other => Err(Error::new(other.span(), "expected a number")),
+                };
+                match key.as_str() {
+                    "name" => options.name = Some(string()?),
+                    "component" => options.component = Some(string()?),
+                    "device" => options.device = Some(string()?),
+                    "width" => options.width = Some(number()?),
+                    "height" => options.height = Some(number()?),
+                    "font_scale" => options.font_scale = Some(number()?),
+                    "look" => {
+                        let look = string()?;
+                        if look != "material" && look != "cupertino" {
+                            return Err(Error::new(
+                                lit.span(),
+                                "look is \"material\" or \"cupertino\"",
+                            ));
+                        }
+                        options.look = Some(look);
+                    }
+                    _ => return Err(unknown_option(&meta)),
+                }
+            }
+            _ => return Err(unknown_option(&meta)),
+        }
+    }
+    if options.width.is_some() != options.height.is_some() {
+        return Err(Error::new(
+            Span::call_site(),
+            "#[preview] takes width and height together",
+        ));
+    }
+    Ok(options)
+}
+
+fn unknown_option(meta: &syn::Meta) -> Error {
+    Error::new(
+        meta.span(),
+        "unknown #[preview] option (expected name, component, device, width, height, \
+         dark, light, look or font_scale)",
+    )
+}
+
+/// Whether `attr` is another `#[preview(..)]` on the same function.
+fn is_preview_attr(attr: &syn::Attribute) -> bool {
+    attr.path()
+        .segments
+        .last()
+        .is_some_and(|s| s.ident == "preview")
+}
+
+fn expand_preview(attr: TokenStream2, func: &mut ItemFn) -> syn::Result<TokenStream2> {
+    if !func.sig.inputs.is_empty() {
+        return Err(Error::new(
+            func.sig.inputs.span(),
+            "a #[preview] function takes no parameters",
+        ));
+    }
+    if matches!(func.sig.output, ReturnType::Default) {
+        return Err(Error::new(
+            func.sig.ident.span(),
+            "a #[preview] function returns the view it shows",
+        ));
+    }
+    if !func.sig.generics.params.is_empty() || func.sig.asyncness.is_some() {
+        return Err(Error::new(
+            func.sig.ident.span(),
+            "a #[preview] function is neither generic nor async",
+        ));
+    }
+    // This attribute, then the other #[preview(..)] still on the function:
+    // each is one preview, and they are all expanded here, once.
+    let mut all = vec![parse_preview_options(attr)?];
+    let mut kept = Vec::new();
+    for a in std::mem::take(&mut func.attrs) {
+        if is_preview_attr(&a) {
+            let args = match &a.meta {
+                syn::Meta::Path(_) => TokenStream2::new(),
+                syn::Meta::List(list) => list.tokens.clone(),
+                syn::Meta::NameValue(nv) => {
+                    return Err(Error::new(nv.span(), "use #[preview(..)]"))
+                }
+            };
+            all.push(parse_preview_options(args)?);
+        } else {
+            kept.push(a);
+        }
+    }
+    func.attrs = kept;
+
+    let root = core_root();
+    let ident = &func.sig.ident;
+    let function = ident.to_string();
+    let span = ident.span();
+    let line = quote::quote_spanned!(span=> ::core::line!());
+    let file = quote::quote_spanned!(span=> ::core::file!());
+    let some_str = |v: &Option<String>| match v {
+        Some(v) => quote!(::core::option::Option::Some(#v)),
+        None => quote!(::core::option::Option::None),
+    };
+    let some_f32 = |v: Option<f64>| match v {
+        Some(v) => {
+            let v = v as f32;
+            quote!(::core::option::Option::Some(#v))
+        }
+        None => quote!(::core::option::Option::None),
+    };
+    let entries = all.iter().map(|o| {
+        let name = o.name.clone().unwrap_or_else(|| function.clone());
+        let component = o
+            .component
+            .clone()
+            .unwrap_or_else(|| component_of(&function));
+        let device = some_str(&o.device);
+        let size = match (o.width, o.height) {
+            (Some(w), Some(h)) => {
+                let (w, h) = (w as f32, h as f32);
+                quote!(::core::option::Option::Some((#w, #h)))
+            }
+            _ => quote!(::core::option::Option::None),
+        };
+        let dark = match o.dark {
+            Some(d) => quote!(::core::option::Option::Some(#d)),
+            None => quote!(::core::option::Option::None),
+        };
+        let look = match o.look.as_deref() {
+            Some("cupertino") => quote!(::core::option::Option::Some(#root::env::Look::Cupertino)),
+            Some(_) => quote!(::core::option::Option::Some(#root::env::Look::Material)),
+            None => quote!(::core::option::Option::None),
+        };
+        let font_scale = some_f32(o.font_scale);
+        quote! {
+            #root::__inventory::submit! {
+                #root::preview::Preview {
+                    component: #component,
+                    name: #name,
+                    function: #function,
+                    module: ::core::module_path!(),
+                    file: #file,
+                    line: #line,
+                    device: #device,
+                    size: #size,
+                    dark: #dark,
+                    look: #look,
+                    font_scale: #font_scale,
+                    build: __morpho_preview_build,
+                }
+            }
+        }
+    });
+    Ok(quote! {
+        // Nothing calls it on the phones.
+        #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
+        #func
+
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        const _: () = {
+            fn __morpho_preview_build(
+                text: ::std::rc::Rc<dyn #root::text::TextSystem>,
+            ) -> #root::app::App {
+                #root::app::App::new(#ident(), text)
+            }
+            #(#entries)*
+        };
+    })
+}
+
+/// The component a preview function shows, from its name:
+/// `todo_row_preview` and `preview_todo_row` show `todo_row`.
+fn component_of(function: &str) -> String {
+    function
+        .strip_suffix("_preview")
+        .or_else(|| function.strip_prefix("preview_"))
+        .filter(|c| !c.is_empty())
+        .unwrap_or(function)
+        .to_string()
+}
+
+/// The `morpho_core` crate as the calling crate can name it (see
+/// [`core_path`]).
+fn core_root() -> TokenStream2 {
+    let named = |name: String| {
+        let ident = syn::Ident::new(&name.replace('-', "_"), Span::call_site());
+        quote!(::#ident)
+    };
+    match crate_name("morpho-core") {
+        Ok(FoundCrate::Itself) => quote!(::morpho_core),
+        Ok(FoundCrate::Name(name)) => named(name),
+        Err(_) => match crate_name("morpho-ui") {
+            Ok(FoundCrate::Name(name)) => named(name),
+            _ => quote!(::morpho_core),
+        },
+    }
+}
+
 /// `morpho_core::view` as the calling crate can name it: through
 /// `morpho-core` when it depends on it (or is it), else through `morpho-ui`,
 /// which re-exports it, so an app that only depends on `morpho-ui` works.

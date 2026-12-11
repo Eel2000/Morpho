@@ -327,7 +327,7 @@ unsafe fn from_java(env: *mut JNIEnv, s: jstring) -> String {
 ///
 /// # Safety
 /// `env` live.
-unsafe fn to_java(env: *mut JNIEnv, s: &str) -> jstring {
+pub(super) unsafe fn to_java(env: *mut JNIEnv, s: &str) -> jstring {
     let units: Vec<u16> = s.encode_utf16().collect();
     // SAFETY: guaranteed by the caller; `units` holds `len` code units.
     unsafe { ((**env).NewString.unwrap())(env, units.as_ptr(), units.len() as i32) }

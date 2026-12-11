@@ -18,12 +18,19 @@ io = ["dep:morpho-io"]
 http = ["io", "dep:morpho-http"]
 # SQLite with migrations and live queries.
 sqlite = ["dep:morpho-sqlite"]
+# Runtime permissions: camera, microphone, location, notifications, photos,
+# contacts.
+permissions = ["dep:morpho-permissions"]
+# Local notifications, shown now or scheduled.
+notifications = ["permissions", "dep:morpho-notifications"]
 
 [dependencies]
 morpho-core.workspace = true
 morpho-io = { workspace = true, optional = true }
 morpho-http = { workspace = true, optional = true }
 morpho-sqlite = { workspace = true, optional = true }
+morpho-permissions = { workspace = true, optional = true }
+morpho-notifications = { workspace = true, optional = true }
 
 # The platform's host: the one the app is built for.
 [target.'cfg(target_os = "android")'.dependencies]

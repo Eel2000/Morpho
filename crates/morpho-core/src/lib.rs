@@ -7,6 +7,7 @@
 // resolve inside this crate too (its own tests).
 extern crate self as morpho_core;
 
+pub mod accessibility;
 pub mod animation;
 pub mod app;
 pub mod demo;
@@ -20,6 +21,9 @@ pub mod image;
 pub mod layer;
 pub mod layout;
 pub mod paths;
+/// `#[preview]`'s registry and devices: on the desktop only.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod preview;
 pub mod runtime;
 pub mod text;
 pub mod theme;
@@ -29,9 +33,16 @@ pub mod view;
 pub use display_list::{DisplayList, DrawCmd};
 pub use frame::FrameScheduler;
 pub use geometry::{Color, Rect, Size};
+/// Shows a component on its own in the VS Code preview (docs/preview.md).
+pub use morpho_macros::preview;
+
+#[doc(hidden)]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use inventory as __inventory;
 
 /// Everything an app needs: `use morpho_core::prelude::*;`
 pub mod prelude {
+    pub use crate::accessibility::AccessibilityRole;
     pub use crate::animation::{
         animate, animation_controller, frame_time, reduce_motion, Animatable, Animation,
         AnimationController, Edge, MotionScheme, MotionSpeed, Repeat, Transition,
@@ -56,7 +67,8 @@ pub mod prelude {
         radio_group, scroll, secure_field, slider, spacer, tab, tab_view, text, text_field, toggle,
         try_use_ctx, use_ctx, use_navigator, vstack, zstack, ButtonSize, ButtonStyle, Columns,
         Detent, Glyph, Icon, Image, ImageLoader, Navigator, PickerStyle, PressEffect, Role,
-        ScrollPhase, Shadow, TaskExt, ToggleStyle, View, ViewExt, VisualEffect,
+        ScrollPhase, Shadow, TaskExt, TextFieldStyle, ToggleStyle, View, ViewExt, VisualEffect,
     };
     pub use crate::{Color, Size};
+    pub use morpho_macros::preview;
 }

@@ -217,6 +217,31 @@ controls.md §1 asks for the full platform look on the controls people touch mos
   - large titles and toolbar icons;
   - icon and label buttons, and custom `ButtonStyle`.
 
+### Text areas that stop growing (added 2026-12-10)
+
+A multiline field grew with every line and pushed the page down. Android (`maxLines`) and iOS (`lineLimit(2...6)`) both let a text area grow to a limit and then scroll its text inside.
+
+**Built:**
+
+- `text_field(..).multiline(min).max_lines(max)` grows from `min` to `max` lines, then stops. Without `max_lines` it still grows with all its text, as in Compose and SwiftUI.
+- **How the tree handles it:**
+  - The field measures how much of its text does not fit. The tree then treats the field's node as a vertical scroll of that length: it shows up in `scrolls_at`, wheels and drags scroll it, and its offset is mirrored to the field for drawing, taps and the caret.
+- **Caret:** the caret is revealed from the inside out. The text area scrolls first, then each scroll around it, so typing on the last line keeps that line in view.
+- **Drag hand-off:** a drag picks the innermost scroll that can still move that way, so a text area at its end hands the drag to the page. A pull to refresh at the top still takes it.
+- **Examples:** the gallery's note grows from three to six lines; the todo description from three to eight.
+
+**Built (M4c part 4): text field styles.**
+
+- `.text_field_style(TextFieldStyle::Outlined | Filled | Plain)`:
+  - **Outlined:** Material's outlined field (as before), iOS's rounded border.
+  - **Filled:** Material's filled field (the highest container, 4 corners, a line along its bottom, 2 px in the accent while focused); iOS's grey rounded field.
+  - **Plain:** the text alone.
+- **`.label("Email")` on Material** rests in the empty field at full size. When the field is focused or filled it floats up to 12, over a gap in the outline (or inside the top of a filled field), in 150 ms on the standard curve (at once with reduced motion). The placeholder shows only once the label is up. On iOS, where fields have no floating labels, the label stands in for a missing placeholder.
+- **`.supporting_text(..)`** draws a line of help under the field.
+- **`.error(Option<String>)`** turns the outline, line and label to the error colour and shows the message in place of the help.
+- A field's box is refreshed when its style, label or error changes.
+- **Gallery:** the fields page has an email field (label, help and a live error) and a filled city field.
+
 ## 7. Date and time pickers
 
 Drawn by Morpho in each look, like the other controls (native pickers are the "native later" column of controls.md).
@@ -273,6 +298,16 @@ spawn(async move {
 - **The hosts come with the crates:** the Kotlin host, its resources and the Gradle template are packaged in the published `morpho-android` crate, the Swift template in `morpho-ios`. The CLI finds them through `cargo metadata` (the version the app resolved), so an app always gets the host matching its Morpho version, and no clone is needed.
 - The xtask code moves into `morpho-cli`'s library; this repository keeps `cargo xtask` as a thin wrapper for its examples.
 
+**Built (M4e part 2, 2026-12-11):**
+
+- `crates/morpho-cli`, with the `morpho` binary. The xtask code moved there unchanged, apart from where it looks. `xtask` is now ten lines calling `morpho_cli::main_with("cargo xtask", args, Some("counter"))`.
+- **Where things are** comes from `cargo metadata` (`layout.rs`): the workspace root, the target folder, the package of the current folder, each app's folder, and the hosts inside the `morpho-android` and `morpho-ios` packages. Those are the repository's copies in this repository, or cargo's registry copies for an app taking Morpho from crates.io, so an app gets the host of the Morpho version it resolved.
+- **`morpho new NAME [--path DIR]`** writes the layout above: `Cargo.toml` with `morpho-ui` from crates.io (at the CLI's own version), `lib.rs` (a navigation stack and `morpho_ui::main!`), `main.rs` (the preview), `routes.rs`, `theme.rs`, `pages/home.rs` and `pages/details.rs`, `components/card.rs`, `assets/`, `.gitignore` and a README. It refuses a folder that is not empty, and names that Cargo, Android or iOS would reject. `--morpho-path` takes Morpho from a clone instead: a new CI job, "morpho new makes an app that builds", creates an app so and builds it.
+- **`morpho doctor`** checks cargo, the Rust targets, the Android SDK, NDK, adb, a JDK and cargo-ndk, and on a Mac Xcode and xcrun. It says how to install what is missing and changes nothing.
+- **`morpho android build|run|release` and `morpho ios build|run`** are xtask's commands. `--app` defaults to the package of the current folder.
+- Not yet: `--template` and `--id` for `new`; `release` for an app outside the repository (it needs a Gradle project; `morpho new` does not write one yet); `run desktop` (it is `cargo run`).
+- **Publishing:** `morpho-cli` is new on crates.io, so its first publish needs the API token (trusted publishing cannot create a crate). The publish workflow lists it last.
+
 **crates.io:**
 
 - All crates share one version, starting at `0.1.0`, published in dependency order (macros, core, skia, io, http, sqlite, files, android, ios, desktop, ui, cli) by a release workflow started by a tag: a pre-release (`-alpha`, `-beta`, `-rc`) tagged on `staging`, a release on `main` (the rule of 2026-12-10, docs/publishing.md).
@@ -306,3 +341,109 @@ Each with a recommendation; numbered for answers.
 - The file pickers' bridge tested in core with a fake host; on phones by hand: images, PDFs and extension filters, a folder kept across restarts, a cloud provider.
 - `morpho new` tested in CI: create an app outside the workspace, depending on the crates by path, and build it for Android and the iOS simulator.
 - Each slice adds its screens to the gallery, and the phase is tried on both phones before it goes to `staging`.
+
+## 12. Accessibility (added 2026-12-11)
+
+Morpho draws with Skia, so the platforms' screen readers (TalkBack, VoiceOver) see one surface unless Morpho describes what is on it. Apps built on native views get this for free; a drawn UI has to bridge it, as Flutter does with its semantics tree.
+
+**Built:**
+
+- **The semantics** (`morpho_core::accessibility`): after each frame, `App::accessibility_nodes()` gives a flat list in reading order. Each node has an id, its frame, a role (text, header, button, link, image, text field, switch, checkbox, radio button, slider, tab, progress bar), label, value, hint, checked and selected states, and flags (actionable, focused, secure).
+  - A tappable view is one node, labelled with the text inside it, like Compose's merged semantics. Tappable views inside it come after it, as nodes of their own.
+  - A text field reads its label or placeholder, its text, and its error or help line.
+  - Text elsewhere is read as it is.
+  - Images and unlabelled icons are skipped.
+  - Hidden, inert (covered screens) and `accessibility_hidden` views are skipped.
+  - While a modal layer is shown (a sheet, an alert), only it is read.
+- **Actions:** `App::accessibility_action(id, Activate)` runs the node's tap, or focuses the field.
+- **Modifiers:** `.accessibility_label(..)`, `.accessibility_hint(..)`, `.accessibility_value(..)`, `.accessibility_role(..)`, `.accessibility_hidden(..)`, and on the result `.accessibility_checked(..)` and `.accessibility_selected(..)`.
+- **Controls describe themselves:**
+  - toggles (a switch or a checkbox, on or off);
+  - radio rows (checked);
+  - tabs (selected);
+  - sliders and progress bars (their percentage);
+  - bar titles (headings);
+  - the Material back arrow ("Back").
+- **Android:**
+  - `MorphoAccessibility.kt` is an `AccessibilityNodeProvider` for the surface view. Each node is a virtual child (its slot index is the virtual id), with its class name per role, text, state description, hint, heading, checkable or checked, selected, password, and click.
+  - Touch exploration goes through `dispatchHoverEvent`, and TalkBack's focus is managed there.
+  - Rust tells Kotlin after a frame whose nodes changed, only while a screen reader is on (`nativeAccessibilityEnabled`). JNI protocol 10.
+- **iOS:**
+  - `MorphoView` is an accessibility container. Its elements are `MorphoElement`s (a `UIAccessibilityElement` subclass) kept by node id, so VoiceOver's focus survives frames, with label, value ("on" or "off" for toggles), hint, traits per role, and their frame.
+  - `accessibilityActivate` runs the node's action.
+  - A frame whose nodes changed posts a layout change, once VoiceOver has asked for elements.
+- **Still to come:**
+  - sliders' increment and decrement (swipe up and down);
+  - scrolling by three-finger swipe;
+  - announcing changes (`announce(..)`);
+  - text field editing actions for screen readers;
+  - checks with TalkBack and VoiceOver on devices.
+
+
+## 13. Permissions and notifications (added 2026-12-11)
+
+Two plugin crates, each optional behind a `morpho-ui` feature: an app that uses neither carries none of their code. They show how a plugin reaches the platform without a Morpho release: Kotlin in the Android host, called through `morpho_android::platform`, and the Objective-C runtime on iOS.
+
+**Built:**
+
+- **`morpho-permissions`** (feature `permissions`):
+  - `Permission::{Camera, Microphone, Location, Notifications, Photos, Contacts}`;
+  - `.status().await` and `.request().await` give a `Status` (`Granted`, `Limited`, `NotDetermined`, `Denied`, `Restricted`; `.allowed()`);
+  - `open_settings()` opens the app's page in Settings.
+  - Android: `checkSelfPermission` and `requestPermissions`. Location is limited when only the approximate permission is granted. Photos use `READ_MEDIA_IMAGES`, or `READ_EXTERNAL_STORAGE` before Android 13. Android does not tell "not asked" from "denied".
+  - iOS: AVFoundation (camera, microphone), Photos (read and write), Contacts, CoreLocation (when in use, through a delegate) and UserNotifications. Each framework is loaded with `dlopen` the first time it is needed, so an app links none of them.
+  - The desktop preview grants everything.
+- **`morpho-notifications`** (feature `notifications`):
+  - `Notification::new(id, title, body).after(delay).schedule()`, `cancel(id)` and `request_permission()`;
+  - a notification with the same id replaces the previous one; tapping one opens the app.
+  - Android: a `morpho` channel, `AlarmManager.setAndAllowWhileIdle` with `MorphoNotificationReceiver` for later ones (inexact: Android may deliver a few minutes late).
+  - iOS: `UNUserNotificationCenter` with a time-interval trigger, and a delegate so notifications also show while the app is open.
+- **The platform bridge** (`morpho_android::platform`):
+  - `call_static_void` and `call_static_int` call a static Kotlin method through the app's class loader;
+  - `on_result` keeps a closure until Kotlin answers with `MorphoPlatform.result(id, code, data)`, through the new native `nativeCallback` (JNI protocol 11).
+  - The activity forwards `onRequestPermissionsResult` to `MorphoPermissions`.
+- **Declaring them** in the app's `Cargo.toml`, read by `morpho` (`crates/morpho-cli/src/device.rs`):
+
+  ```toml
+  [package.metadata.morpho.permissions]
+  camera = "Scan receipts with the camera."
+  notifications = ""
+
+  [package.metadata.morpho]
+  android-permissions = ["android.permission.VIBRATE"]
+  ```
+
+  Each permission becomes `<uses-permission>` lines in the Android manifest and, with its sentence, a usage key in the iOS Info.plist (`NSCameraUsageDescription` and the others). A missing sentence or an unknown name stops the build with a message. An app that depends on `morpho-notifications` gets `POST_NOTIFICATIONS` without declaring it. The fast path's manifest declares the receiver; Gradle builds merge it from the library's manifest.
+- **The gallery's Device page** asks for each permission and shows, schedules and cancels a notification. CI builds the gallery for Android and iOS and checks its manifest and Info.plist.
+- **Still to come:**
+  - background location, push notifications, notification actions and badges;
+  - telling "not asked" from "denied" on Android (`shouldShowRequestPermissionRationale`);
+  - permissions in an app's own Gradle project (its manifest is the app's to edit);
+  - checks on devices: the code was built in CI, not yet run on a phone.
+
+## 14. Watch mode: a hot restart (added 2026-12-11)
+
+`--watch` on `morpho preview`, `morpho android run` and `morpho ios run` rebuilds and restarts the app each time a source file is saved.
+
+It is a hot **restart**, not Flutter's hot reload: the app starts again from its first screen and its state is lost. A real hot reload would need to swap code inside a running process and keep the state of every component. Rust has no supported way to do that today, so it stays out of scope for M4.
+
+**Built** (`crates/morpho-cli/src/watch.rs`):
+
+- **What is watched:** the app's folder and every path package. That includes Morpho's crates in the repository, or with `morpho new --morpho-path`.
+  - Files counted: `.rs`, `.toml`, images, fonts, `.json`, `.kt`, `.swift`, `.plist`, `.xml`, `.h`.
+  - `target`, `build` and hidden folders are skipped.
+- **How changes are found:** the files are polled every 300 ms. This works the same on Windows, macOS and Linux and needs no extra crate. After a change, the loop waits until the files stop changing, so saving several files rebuilds once.
+- **Desktop:** `morpho preview --watch` stops the window, then runs `cargo run` again.
+- **Android:** `morpho android run --watch` runs the normal `run` each time.
+  - When only Rust changed, that is the hot-swap: the new library is pushed and the app restarted, without a reinstall.
+  - Logcat follows each new process.
+- **iOS:** `morpho ios run --watch` builds, reinstalls and relaunches on the simulator.
+  - The unified log is streamed by subsystem, so it outlives each relaunch.
+- **Errors:** a compile error is printed and the loop waits for the next save.
+- **CI:** checks that `preview --watch` in a new app notices a saved file.
+
+**Still to come:**
+
+- keeping the navigation stack across a restart (the route is plain data, so it could be saved and restored);
+- file-system events instead of polling, if the poll proves slow on big projects;
+- measuring the Android cycle on a device (save to visible change).

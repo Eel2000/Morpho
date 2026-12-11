@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use super::{java_tool, kotlin, with_jdk, App, Sdk, COMPILE_SDK, MIN_SDK};
-use crate::util::{cargo, cmd, exec, home, root, Result};
+use crate::util::{cargo, cmd, exec, home, Result};
 
 const MANIFEST_TEMPLATE: &str = include_str!("../../templates/AndroidManifest.xml");
 
@@ -59,8 +59,17 @@ fn manifest(app: &App) -> String {
         .replace("@PACKAGE@", &app.package)
         .replace("@LIB_NAME@", &app.lib_name)
         .replace("@LABEL@", &app.label)
-        .replace("@PERMISSIONS@", &app.network.permissions())
+        .replace("@PERMISSIONS@", &permissions(app))
         .replace("@NETWORK_CONFIG@", app.network.application_attributes())
+}
+
+/// The `<uses-permission>` lines: networking's, then the declared ones.
+fn permissions(app: &App) -> String {
+    let mut device = app.device.clone();
+    if app.network.notifications {
+        device.add_android("android.permission.POST_NOTIFICATIONS", None);
+    }
+    app.network.permissions() + &device.manifest_lines()
 }
 
 /// The rustls verifier's `res` folder, if the app checks certificates with
@@ -107,7 +116,7 @@ pub fn fingerprint(app: &App, abis: &[String], host: &HostDex) -> Result<String>
 }
 
 fn host_main_dir() -> PathBuf {
-    root().join("crates/morpho-android/android/src/main")
+    crate::layout::get().android_host_main()
 }
 
 /// The host's resources (launcher icon, launch screen, theme).
@@ -388,7 +397,9 @@ mod tests {
             network: Network {
                 internet: verifier.is_some(),
                 verifier: verifier.map(Into::into),
+                notifications: false,
             },
+            device: Default::default(),
             gradle: None,
         }
     }

@@ -6,6 +6,7 @@
 //! *rebuilt* against the previous one: both have the same concrete type, so
 //! each property is compared and only changes reach the tree.
 
+mod accessible;
 mod any;
 mod clickable;
 mod component;
@@ -46,6 +47,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+pub use accessible::Accessible;
 pub use any::{AnyView, AnyViewState};
 pub use clickable::{Clickable, ClickableState};
 #[doc(hidden)]
@@ -98,7 +100,9 @@ pub use symbols::Icon;
 pub use tabs::{tab, tab_view, Badge, Tab, TabSeq, TabView};
 pub use task::{TaskExt, WithTask, WithTaskId};
 pub(crate) use text_field::Field;
-pub use text_field::{secure_field, text_field, FieldPaint, TextField, TextFieldState};
+pub use text_field::{
+    secure_field, text_field, FieldPaint, TextField, TextFieldState, TextFieldStyle,
+};
 pub use transitioned::Transitioned;
 pub use url_image::ImageLoader;
 

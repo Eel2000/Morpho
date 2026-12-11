@@ -219,7 +219,21 @@ impl Tree {
 
     fn measure_content(&mut self, id: NodeId, c: Constraints) -> Size {
         match &self.node(id).kind {
-            Kind::Leaf(m) => c.constrain(m.measure(c)),
+            Kind::Leaf(m) => {
+                let size = c.constrain(m.measure(c));
+                // A text area taller than it shows scrolls itself.
+                let overflow = match &self.node(id).content {
+                    Some(super::Content::Field(f)) => Some(f.0.overflow.get()),
+                    _ => None,
+                };
+                if let Some(max) = overflow {
+                    let n = self.node_mut(id);
+                    n.max_scroll = max;
+                    n.scroll = n.scroll.min(max);
+                    self.mirror_field_scroll(id);
+                }
+                size
+            }
             Kind::Spacer => c.constrain(Size::default()),
             Kind::VStack(p) => {
                 let p = *p;

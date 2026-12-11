@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use crate::bail;
 use crate::util::{
-    capture, cmd, exec, home, parse_flags, root, take_switches, tool_in, which, Result,
+    capture, cmd, exec, home, parse_flags, take_switches, target_dir, tool_in, which, Result,
 };
 use gradle::GradleProject;
 
@@ -40,9 +40,7 @@ const COMPILE_SDK: &str = "36";
 /// The NDK the Gradle projects pin; preferred when several are installed.
 const NDK_VERSION: &str = "27.2.12479018";
 
-/// The app built when `--app` is not given.
-pub const DEFAULT_APP: &str = "counter";
-
+#[derive(Clone)]
 pub struct Options {
     /// The app's Cargo package.
     app: String,
@@ -55,19 +53,26 @@ pub struct Options {
     debug: bool,
     /// Return once the app starts instead of showing its log.
     detach: bool,
+    /// Rebuild and restart on each change (`run --watch`).
+    watch: bool,
+    /// Set by the watch loop for each of its runs.
+    in_watch: bool,
 }
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let ([full, debug, detach], rest) = take_switches(args, ["--full", "--debug", "--detach"]);
+        let ([full, debug, detach, watch], rest) =
+            take_switches(args, ["--full", "--debug", "--detach", "--watch"]);
         let mut opts = Options {
-            app: DEFAULT_APP.to_string(),
+            app: crate::layout::default_app(),
             abis: Vec::new(),
             avd: None,
             serial: None,
             full,
             debug,
             detach,
+            watch,
+            in_watch: false,
         };
         for (flag, value) in parse_flags(&rest, &["--app", "--abi", "--avd", "--serial"])? {
             match flag {
@@ -94,6 +99,8 @@ pub struct App {
     label: String,
     /// What its networking needs in the APK.
     network: verifier::Network,
+    /// The permissions it declares (`[package.metadata.morpho]`).
+    device: crate::device::Device,
     gradle: Option<GradleProject>,
 }
 
@@ -117,6 +124,7 @@ impl App {
             package,
             label,
             network: verifier::Network::of(name)?,
+            device: crate::device::Device::of(name)?,
             gradle,
         })
     }
@@ -129,7 +137,7 @@ impl App {
 
     /// Build output of the fast path: `target/android/<app>`.
     fn out_dir(&self) -> PathBuf {
-        root().join("target").join("android").join(&self.name)
+        target_dir().join("android").join(&self.name)
     }
 }
 
@@ -162,9 +170,12 @@ pub fn release(opts: &Options) -> Result {
     let Some(project) = &app.gradle else {
         bail!(
             "release builds go through Gradle, and `{}` has no Gradle project \
-             (expected examples/{}/android; copy examples/counter/android)",
+             (expected {}; copy examples/counter/android from the Morpho repository)",
             app.name,
-            app.name
+            crate::layout::get()
+                .app_dir(&app.name)
+                .join("android")
+                .display()
         );
     };
     let bundle = project.bundle_release(&sdk, &opts.abis)?;
@@ -176,6 +187,9 @@ pub fn release(opts: &Options) -> Result {
 }
 
 pub fn run(opts: &Options) -> Result {
+    if opts.watch && !opts.in_watch {
+        return watch(opts);
+    }
     let sdk = Sdk::find()?;
     let adb = sdk.adb()?;
     let app = App::new(&opts.app)?;
@@ -238,6 +252,44 @@ pub fn run(opts: &Options) -> Result {
     fs::create_dir_all(app.out_dir())?;
     fs::write(&marker, fingerprint)?;
     launch(&sdk, &app, &device, &abis[0], opts)
+}
+
+/// `run --watch`: runs the app, then rebuilds and restarts it on each
+/// change, showing its log throughout. When only Rust changed, the new
+/// library is pushed (the hot-swap) instead of reinstalling.
+fn watch(opts: &Options) -> Result {
+    if opts.debug {
+        bail!("--watch and --debug do not go together");
+    }
+    let sdk = Sdk::find()?;
+    let adb = sdk.adb()?;
+    let package = App::new(&opts.app)?.package;
+    let mut serial = opts.serial.clone();
+    let mut log: Option<std::process::Child> = None;
+    crate::watch::run(&opts.app, || {
+        let mut once = opts.clone();
+        once.in_watch = true;
+        once.detach = true;
+        once.serial = serial.clone();
+        run(&once)?;
+        if serial.is_none() {
+            serial = online_devices(&adb)?.into_iter().next();
+        }
+        let Some(serial) = &serial else {
+            return Ok(());
+        };
+        if let Some(mut old) = log.take() {
+            old.kill().ok();
+            old.wait().ok();
+        }
+        let device = Device {
+            adb: &adb,
+            serial,
+            package: &package,
+        };
+        log = Some(device.spawn_log()?);
+        Ok(())
+    })
 }
 
 /// Starts the installed app, then shows its log or debugs it.
@@ -347,6 +399,9 @@ impl Device<'_> {
     /// until Ctrl-C, like `cargo run`; the app keeps running. `--detach`
     /// returns at once.
     fn follow(&self, opts: &Options) -> Result {
+        if opts.in_watch {
+            return Ok(());
+        }
         if opts.detach {
             eprintln!(
                 "Logs: adb -s {} logcat --pid=$(adb -s {} shell pidof {})",
@@ -359,20 +414,30 @@ impl Device<'_> {
             "Showing the log of {} (pid {pid}); Ctrl-C stops showing it",
             self.package
         );
-        cmd(self.adb)
-            .args([
-                "-s",
-                self.serial,
-                "logcat",
-                "-v",
-                "color",
-                "-v",
-                "brief",
-                "--pid",
-                &pid,
-            ])
-            .status()?;
+        self.logcat(&pid).status()?;
         Ok(())
+    }
+
+    /// The app's log in the background, for `run --watch`.
+    fn spawn_log(&self) -> Result<std::process::Child> {
+        let pid = self.pid()?;
+        Ok(self.logcat(&pid).spawn()?)
+    }
+
+    fn logcat(&self, pid: &str) -> std::process::Command {
+        let mut c = cmd(self.adb);
+        c.args([
+            "-s",
+            self.serial,
+            "logcat",
+            "-v",
+            "color",
+            "-v",
+            "brief",
+            "--pid",
+            pid,
+        ]);
+        c
     }
 }
 
@@ -520,6 +585,48 @@ fn java_tool(name: &str) -> Result<PathBuf> {
         })
 }
 
+/// What `morpho doctor` reports for Android: each check, and what to do
+/// when it fails.
+pub fn doctor_checks() -> Vec<(String, std::result::Result<String, String>)> {
+    let mut checks = Vec::new();
+    let sdk = Sdk::find().map_err(|e| e.to_string());
+    checks.push((
+        "Android SDK".to_string(),
+        sdk.as_ref()
+            .map(|s| s.home.display().to_string())
+            .map_err(Clone::clone),
+    ));
+    if let Ok(sdk) = &sdk {
+        checks.push((
+            "Android NDK".to_string(),
+            sdk.ndk()
+                .map(|p| p.display().to_string())
+                .map_err(|e| e.to_string()),
+        ));
+        checks.push((
+            "adb".to_string(),
+            sdk.adb()
+                .map(|p| p.display().to_string())
+                .map_err(|e| e.to_string()),
+        ));
+    }
+    let jdk = std::env::var_os("JAVA_HOME")
+        .map(|p| format!("JAVA_HOME = {}", PathBuf::from(p).display()))
+        .or_else(|| which("java").map(|p| p.display().to_string()))
+        .or_else(|| studio_jdk().map(|p| format!("Android Studio's JDK, {}", p.display())))
+        .ok_or_else(|| {
+            "no JDK: install Android Studio or a JDK (17 or newer), or set JAVA_HOME".to_string()
+        });
+    checks.push(("JDK".to_string(), jdk));
+    checks.push((
+        "cargo-ndk".to_string(),
+        which("cargo-ndk")
+            .map(|p| p.display().to_string())
+            .ok_or_else(|| "not installed: cargo install cargo-ndk".to_string()),
+    ));
+    checks
+}
+
 /// Serials of devices and emulators that adb can talk to.
 fn online_devices(adb: &Path) -> Result<Vec<String>> {
     let list = capture(cmd(adb).arg("devices"))?;
@@ -660,7 +767,7 @@ mod launch_tests {
     fn both_manifests_keep_one_activity() {
         let fast = include_str!("../../templates/AndroidManifest.xml");
         let gradle =
-            include_str!("../../../examples/counter/android/app/src/main/AndroidManifest.xml");
+            include_str!("../../../../examples/counter/android/app/src/main/AndroidManifest.xml");
         for manifest in [fast, gradle] {
             assert!(manifest.contains(r#"android:launchMode="singleTop""#));
         }

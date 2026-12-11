@@ -15,7 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::bail;
-use crate::util::{capture, cargo, cmd, exec, parse_flags, root, take_switches, Result};
+use crate::util::{capture, cargo, cmd, exec, parse_flags, take_switches, target_dir, Result};
 
 const FRAMEWORKS: [&str; 9] = [
     "UIKit",
@@ -31,6 +31,7 @@ const FRAMEWORKS: [&str; 9] = [
 
 const MIN_IOS: &str = "15.0";
 
+#[derive(Clone)]
 pub struct Options {
     app: String,
     device: Option<String>,
@@ -39,18 +40,21 @@ pub struct Options {
     debug: bool,
     /// Return once the app starts instead of showing its output.
     detach: bool,
+    /// Rebuild, reinstall and relaunch on each change (`run --watch`).
+    watch: bool,
 }
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let ([release, debug, detach], args) =
-            take_switches(args, ["--release", "--debug", "--detach"]);
+        let ([release, debug, detach, watch], args) =
+            take_switches(args, ["--release", "--debug", "--detach", "--watch"]);
         let mut opts = Options {
-            app: "counter".to_string(),
+            app: crate::layout::default_app(),
             device: None,
             release,
             debug,
             detach,
+            watch,
         };
         for (flag, value) in parse_flags(&args, &["--app", "--device"])? {
             match flag {
@@ -62,6 +66,35 @@ impl Options {
     }
 }
 
+/// `run --watch`: builds, installs and launches, then does it again on
+/// each change, showing the app's unified log throughout.
+fn watch(opts: &Options) -> Result {
+    if opts.debug {
+        bail!("--watch and --debug do not go together");
+    }
+    let mut once = opts.clone();
+    once.watch = false;
+    once.detach = true;
+    let mut log: Option<std::process::Child> = None;
+    crate::watch::run(&opts.app, || {
+        run(&once)?;
+        if log.is_none() {
+            // By subsystem, so it outlives each relaunch.
+            let subsystem = format!("subsystem == \"{}\"", bundle_id(&opts.app));
+            log = Some(
+                cmd("xcrun")
+                    .args([
+                        "simctl", "spawn", "booted", "log", "stream", "--style", "compact",
+                    ])
+                    .args(["--level", "debug", "--predicate"])
+                    .arg(subsystem)
+                    .spawn()?,
+            );
+        }
+        Ok(())
+    })
+}
+
 /// An app crate and what the bundle needs to know about it.
 struct App {
     /// Cargo package name.
@@ -71,6 +104,8 @@ struct App {
     /// `dev.morpho.<name>`, like the Android application ID (bundle IDs
     /// allow `-` but not `_`).
     bundle_id: String,
+    /// The permissions it declares: their sentences go in the Info.plist.
+    device: crate::device::Device,
 }
 
 impl App {
@@ -79,14 +114,14 @@ impl App {
             name: name.to_string(),
             lib_name: name.replace('-', "_"),
             bundle_id: bundle_id(name),
+            device: Default::default(),
         }
     }
 
     /// The app's own iOS files, if any: `examples/<app>/ios/<file>`.
     fn own(&self, file: &str) -> Option<PathBuf> {
-        let path = root()
-            .join("examples")
-            .join(&self.name)
+        let path = crate::layout::get()
+            .app_dir(&self.name)
             .join("ios")
             .join(file);
         path.exists().then_some(path)
@@ -99,16 +134,17 @@ fn bundle_id(name: &str) -> String {
 
 /// The host's Swift sources, header, Info.plist template and assets.
 fn host_dir() -> PathBuf {
-    root().join("crates").join("morpho-ios").join("ios")
+    crate::layout::get().ios_host()
 }
 
 /// Fills the `$(...)` values of an Info.plist template.
 fn fill_plist(template: &str, app: &App, platform: &str) -> String {
-    template
+    let plist = template
         .replace("$(BUNDLE_ID)", &app.bundle_id)
         .replace("$(APP_NAME)", &app.name)
         .replace("$(EXECUTABLE)", &app.name)
-        .replace("$(PLATFORM)", platform)
+        .replace("$(PLATFORM)", platform);
+    app.device.fill_plist(&plist)
 }
 
 fn require_mac() -> Result {
@@ -120,7 +156,8 @@ fn require_mac() -> Result {
 
 pub fn build(opts: &Options) -> Result<PathBuf> {
     require_mac()?;
-    let app = App::new(&opts.app);
+    let mut app = App::new(&opts.app);
+    app.device = crate::device::Device::of(&app.name)?;
     let (rust_target, swift_target) = if std::env::consts::ARCH == "aarch64" {
         ("aarch64-apple-ios-sim", "arm64-apple-ios15.0-simulator")
     } else {
@@ -142,7 +179,7 @@ pub fn build(opts: &Options) -> Result<PathBuf> {
     }
     exec(&mut rustc)?;
 
-    let out = root().join("target").join("ios").join(&app.name);
+    let out = target_dir().join("ios").join(&app.name);
     let bundle = out.join(format!("{}.app", app.name));
     if bundle.exists() {
         fs::remove_dir_all(&bundle)?;
@@ -150,8 +187,7 @@ pub fn build(opts: &Options) -> Result<PathBuf> {
     fs::create_dir_all(&bundle)?;
 
     let sdk = capture(cmd("xcrun").args(["--sdk", "iphonesimulator", "--show-sdk-path"]))?;
-    let static_lib = root()
-        .join("target")
+    let static_lib = target_dir()
         .join(rust_target)
         .join(profile)
         .join(format!("lib{}.a", app.lib_name));
@@ -229,6 +265,9 @@ fn compile_assets(assets: &Path, bundle: &Path, out: &Path, plist: &Path) -> Res
 
 pub fn run(opts: &Options) -> Result {
     require_mac()?;
+    if opts.watch {
+        return watch(opts);
+    }
     let app = build(opts)?;
     let devices = simulators()?;
     let device = match &opts.device {

@@ -328,6 +328,7 @@ fn new_task_form(tasks: Tasks, adding: State<bool>) -> impl View {
         text_field(description)
             .placeholder("Details (optional)")
             .multiline(3)
+            .max_lines(8)
             .fill_max_width(),
         text("Category").color(MUTED).font_size(14.0),
         flow(

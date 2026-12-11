@@ -36,6 +36,7 @@ use super::{
     component, glyph_icon, hstack, spacer, text, vstack, zstack, AnyView, AnyViewState, Button, Cx,
     Glyph, Role, TapHandler, Text, View, ViewExt,
 };
+use crate::accessibility::AccessibilityRole;
 use crate::env::{look, safe_area, Look};
 use crate::layer::{Curve, Timing, Transition};
 use crate::layout::{Align, Alignment, Insets, Modifier};
@@ -342,6 +343,8 @@ fn material_bar(bar: BarInfo, back: Option<Rc<dyn Fn()>>, top: f32) -> AnyView {
             .padding(12.0)
             .corner_radius(24.0)
             .clickable(move || b())
+            // An icon alone: screen readers need its name.
+            .accessibility_label("Back")
             .padding_insets(Insets::new(4.0, 0.0, 0.0, 0.0))
     });
     let actions: Vec<AnyView> = bar
@@ -370,7 +373,8 @@ fn material_bar(bar: BarInfo, back: Option<Rc<dyn Fn()>>, top: f32) -> AnyView {
             .color(material::on_surface())
             .line_limit(1)
             .padding_insets(Insets::new(lead, 0.0, 8.0, 0.0))
-            .weight(1.0),
+            .weight(1.0)
+            .accessibility_role(AccessibilityRole::Header),
         hstack(actions).alignment(Align::Center),
     ))
     .alignment(Align::Center)
@@ -431,7 +435,8 @@ fn cupertino_bar(
             .text_align(TextAlign::Center)
             .line_limit(1)
             .fill_max_width()
-            .padding_insets(Insets::symmetric(88.0, 0.0)),
+            .padding_insets(Insets::symmetric(88.0, 0.0))
+            .accessibility_role(AccessibilityRole::Header),
         hstack((back, spacer(), hstack(actions).alignment(Align::Center)))
             .alignment(Align::Center)
             .fill_max_width(),

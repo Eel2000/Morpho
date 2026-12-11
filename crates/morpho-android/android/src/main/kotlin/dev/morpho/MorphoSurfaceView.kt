@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 
@@ -68,7 +69,16 @@ internal class MorphoSurfaceView(context: Context) : SurfaceView(context), Surfa
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         MorphoIme.view = this
+        MorphoAccessibility.attach(this)
     }
+
+    /** TalkBack's view of what Rust draws: one virtual child per node. */
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
+        MorphoAccessibility.provider
+
+    /** Touch exploration: TalkBack reads what is under the finger. */
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        MorphoAccessibility.hover(event) || super.dispatchHoverEvent(event)
 
     override fun onDetachedFromWindow() {
         if (MorphoIme.view === this) MorphoIme.view = null
