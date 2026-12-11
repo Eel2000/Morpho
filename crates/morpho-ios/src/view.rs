@@ -15,7 +15,8 @@ use objc2_quartz_core::{CADisplayLink, CAFrameRateRange, CAMetalLayer};
 use objc2_ui_kit::{
     UIColor, UIEvent, UISceneDidActivateNotification, UISceneDidEnterBackgroundNotification,
     UISceneWillDeactivateNotification, UISceneWillEnterForegroundNotification, UIStatusBarStyle,
-    UITouch, UITouchPhase, UIView, UIViewController,
+    UITouch, UITouchPhase, UITraitCollection, UITraitEnvironment, UIUserInterfaceStyle, UIView,
+    UIViewController,
 };
 use std::cell::{OnceCell, RefCell};
 
@@ -208,18 +209,41 @@ define_class!(
             let view = MorphoView::new(mtm, host::screen_bounds(mtm));
             self.setView(Some(&view));
             host::set_view(view);
+            self.report_appearance();
         }
 
-        /// Dark status bar text: app content is light until theming lands
-        /// (as on Android).
+        /// Light or dark changed in Settings or Control Centre.
+        #[unsafe(method(traitCollectionDidChange:))]
+        fn trait_collection_did_change(&self, previous: Option<&UITraitCollection>) {
+            let _: () = unsafe { msg_send![super(self), traitCollectionDidChange: previous] };
+            self.report_appearance();
+        }
+
+        /// Status bar text that reads on the app: dark on a light app,
+        /// light on a dark one.
         #[unsafe(method(preferredStatusBarStyle))]
         fn preferred_status_bar_style(&self) -> UIStatusBarStyle {
-            UIStatusBarStyle::DarkContent
+            if host::dark() {
+                UIStatusBarStyle::LightContent
+            } else {
+                UIStatusBarStyle::DarkContent
+            }
         }
     }
 );
 
 impl MorphoViewController {
+    /// Tells the app whether the system is light or dark, and the status
+    /// bar to match.
+    fn report_appearance(&self) {
+        // SAFETY: reading a property of the view controller's own trait
+        // collection, on the main thread.
+        let style = unsafe { self.traitCollection().userInterfaceStyle() };
+        let dark = style == UIUserInterfaceStyle::Dark;
+        host::appearance(dark);
+        self.setNeedsStatusBarAppearanceUpdate();
+    }
+
     pub fn new(mtm: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(());
         // SAFETY: `init` calls the designated `initWithNibName:bundle:` with nil.

@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 6;
+pub const PROTOCOL_VERSION: i32 = 7;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -100,6 +100,18 @@ macro_rules! main {
                 bottom: jint,
             ) {
                 $crate::insets(left, top, right, bottom)
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeAppearance(
+                env: *mut JNIEnv,
+                _class: jclass,
+                dark: jboolean,
+                palettes: jintArray,
+            ) {
+                // SAFETY: `env` is the live JNI env of this call and
+                // `palettes` a Java int array or null.
+                unsafe { $crate::appearance(env, dark != 0, palettes) }
             }
 
             #[unsafe(no_mangle)]
@@ -185,7 +197,7 @@ macro_rules! main {
 
 #[cfg(target_os = "android")]
 pub use host::{
-    back, create, density, destroy, ime_config, ime_edit, ime_state, ime_text, insets,
+    appearance, back, create, density, destroy, ime_config, ime_edit, ime_state, ime_text, insets,
     keyboard_inset, lifecycle, surface_changed, surface_destroyed, touch,
 };
 #[cfg(target_os = "android")]
@@ -500,6 +512,36 @@ mod host {
     /// `nativeInsets`: the system bars and cutouts, in device pixels.
     pub fn insets(left: i32, top: i32, right: i32, bottom: i32) {
         with_host(|host| host.insets = [left, top, right, bottom]);
+        invalidate();
+    }
+
+    /// `nativeAppearance`: light or dark, and the wallpaper's palettes
+    /// (Android 12+) for themes with dynamic colour.
+    ///
+    /// # Safety
+    /// `env` must be the live JNI env and `palettes` a Java `int[]` or null.
+    pub unsafe fn appearance(env: *mut JNIEnv, dark: bool, palettes: jni_sys::jintArray) {
+        let colors = if palettes.is_null() {
+            None
+        } else {
+            // SAFETY: the caller's contract; jni-sys's functions are set on a
+            // live env.
+            unsafe {
+                let len = ((**env).GetArrayLength.unwrap())(env, palettes);
+                let mut buf = vec![0i32; len.max(0) as usize];
+                ((**env).GetIntArrayRegion.unwrap())(env, palettes, 0, len, buf.as_mut_ptr());
+                let argb: Vec<u32> = buf.into_iter().map(|c| c as u32).collect();
+                morpho_core::theme::Palettes::from_android(&argb)
+            }
+        };
+        with_host(|host| {
+            host.ui.set_appearance(if dark {
+                morpho_core::theme::Appearance::Dark
+            } else {
+                morpho_core::theme::Appearance::Light
+            });
+            host.ui.set_dynamic_palettes(colors);
+        });
         invalidate();
     }
 

@@ -107,10 +107,15 @@ impl Tree {
         let content_box = boxes[0];
         match &node.content {
             Some(Content::Text { text, style }) => {
+                let mut style = *style;
+                // Unstyled text takes the theme's text colour, light or dark.
+                if style.color == Color::TEXT {
+                    style.color = crate::theme::app_colors().on_surface;
+                }
                 list.push(DrawCmd::Text {
                     text: text.clone(),
                     rect: content_box,
-                    style: *style,
+                    style,
                 });
             }
             Some(Content::Image(image)) => {

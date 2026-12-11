@@ -95,7 +95,8 @@ impl Color {
     pub const VIOLET: Color = Color::rgb(0x7B, 0x3F, 0xF2);
     pub const BLACK: Color = Color::rgb(0, 0, 0);
     pub const TRANSPARENT: Color = Color::rgba(0, 0, 0, 0);
-    /// Default text colour (Material 3 "on surface").
+    /// The theme's text colour: text in this colour (the default) is drawn
+    /// in `colors().on_surface` of the app's theme, light or dark.
     pub const TEXT: Color = Color::rgb(0x1C, 0x1B, 0x1F);
     /// Default accent for buttons (Material 3 baseline primary).
     pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);

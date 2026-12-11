@@ -10,7 +10,7 @@ use crate::layout::{Alignment, Constraints, Insets, Modifier};
 use crate::text::TextSystem;
 use crate::tree::{Axis, Ink, Kind, NodeId};
 use crate::view::{apply_pending, Cx, View};
-use crate::{env, runtime, Color, DisplayList, DrawCmd, Size};
+use crate::{env, runtime, DisplayList, DrawCmd, Size};
 
 /// How far (logical pixels) a pointer moves before it is a drag, not a tap.
 const TOUCH_SLOP: f32 = 8.0;
@@ -90,7 +90,6 @@ pub struct App {
     /// Device pixels per logical pixel, for pixel snapping.
     scale: f32,
     safe_area: Insets,
-    background: Color,
     needs_frame: Rc<Cell<bool>>,
     /// Node under the pointer when it went down, if it has a tap handler.
     pressed: Option<NodeId>,
@@ -145,7 +144,6 @@ impl App {
             size: Size::default(),
             scale: 1.0,
             safe_area: Insets::default(),
-            background: Color::WHITE,
             needs_frame,
             pressed: None,
             pointer: None,
@@ -187,6 +185,21 @@ impl App {
     /// The window area covered by system bars and cutouts, logical pixels.
     /// The root view is laid out inside it unless it uses `.ignores_safe_area()`;
     /// components read it with [`crate::env::safe_area`].
+    /// Light or dark, as the system is set; hosts report it at start and
+    /// when it changes. Components reading [`crate::theme::colors`] rebuild.
+    pub fn set_appearance(&mut self, appearance: crate::theme::Appearance) {
+        crate::theme::set_system_appearance(appearance);
+        // The window's colour changes even if no component reads the theme.
+        self.needs_frame.set(true);
+    }
+
+    /// The wallpaper's palettes (Android 12+), for themes with
+    /// `dynamic_color(true)`; `None` where the system has none.
+    pub fn set_dynamic_palettes(&mut self, palettes: Option<crate::theme::Palettes>) {
+        crate::theme::set_dynamic_palettes(palettes);
+        self.needs_frame.set(true);
+    }
+
     pub fn set_safe_area(&mut self, insets: Insets) {
         if insets != self.safe_area {
             self.safe_area = insets;
@@ -288,7 +301,8 @@ impl App {
         self.step_ripples();
         self.blink_caret();
         let mut list = DisplayList::new();
-        list.push(DrawCmd::Clear(self.background));
+        // The theme's surface, light or dark.
+        list.push(DrawCmd::Clear(crate::theme::app_colors().surface));
         self.paint_layers(&mut list);
         self.paint_magnifier(&mut list);
         self.paint_handles(&mut list);

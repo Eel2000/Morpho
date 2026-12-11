@@ -155,6 +155,13 @@ macro_rules! modifier_methods {
             fn provide<T: Clone + 'static>(self, value: T) -> Provide<Self> {
                 Provide::new(self, value)
             }
+            /// Gives this view and what is inside it another theme's
+            /// colours (`colors()` there reads it): an accent for one
+            /// screen, a dark card in a light app. The design (Material or
+            /// Cupertino) stays the app's.
+            fn theme(self, theme: crate::theme::Theme) -> Provide<Self> {
+                Provide::new(self, theme)
+            }
             $(
                 $(#[$doc])*
                 fn $name(self, $($arg: $ty),*) -> Modified<Self> {
