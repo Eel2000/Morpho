@@ -207,6 +207,7 @@ mod tests {
 
     #[test]
     fn the_desktop_grants_everything() {
+        use std::future::Future;
         let waker = std::task::Waker::noop();
         let mut cx = std::task::Context::from_waker(waker);
         let mut status = Permission::Camera.request();
