@@ -324,14 +324,14 @@ M5a to M5c are M2.5 in practice: they prove the native seam with a real use inst
 These were open questions; all were settled on 2026-12-09 as recommended.
 
 1. **CameraX and other Maven dependencies:** xtask downloads the jars/AARs a plugin lists once and caches them, as it does for kotlinc, so the fast build path keeps working without Gradle. The download is part of phase 5. *With the camera in M6, this moves to M6; `morpho-webview` needs no download.*
-2. **One-frame lag on Android:** accepted for V1. If it shows on a phone, the surface post will wait for the UI thread to apply that frame's ops. *Proposed on 2026-12-11 to be replaced by §14: no lag on Android 10+, and this decision only for Android 8 and 9. Waiting before the post would not have helped: the `SurfaceView`'s buffer and the window reach the screen separately.*
+2. **One-frame lag on Android:** accepted for V1. If it shows on a phone, the surface post will wait for the UI thread to apply that frame's ops. *Replaced on 2026-12-11 by §14: no lag on Android 10+, and this decision only for Android 8 and 9. Waiting before the post would not have helped: the `SurfaceView`'s buffer and the window reach the screen separately.*
 3. **Where plugins live:** in this repository (`crates/morpho-camera`) until the API settles.
 4. **Where permissions are declared:** `[package.metadata.morpho]` in the app's `Cargo.toml`; no new file.
 5. **Scrims over platform views:** the platform view is hidden while a modal layer is over it. Revisit if it looks wrong on a phone.
 
 ## 14. Staying in step: synchronised composition
 
-**Status: proposed (2026-12-11).** Replaces §13 decision 2 once accepted; the decisions to settle are at the end of this section.
+**Status: accepted (2026-12-11), except the iOS part, which is being reworked (decision 2 at the end of this section).** Replaces §13 decision 2.
 
 ### The problem
 
@@ -407,13 +407,13 @@ That choice is made with the raster thread. Nothing in core or in plugins change
 - Reading the video needs `ffmpeg` on the developer's machine. It is not a build dependency: the command says how to install it when it is missing.
 - **Passes when** 10 flings show no frame out of step on the A15, the Note20 and the iOS simulator. The Android 8 and 9 fallback is measured on an emulator, to document its lag.
 
-### Decisions to settle
+### Decisions
 
-Answer by number; each has a recommendation.
+Answered on 2026-12-11: 1, 3, 4, 5 and 6 accepted as recommended; 2 rejected, to be reworked.
 
-1. **Android:** the image path on Android 10+, the translucent `SurfaceView` with up to one frame of lag on Android 8 and 9. *Recommended.*
-2. **iOS:** `presentsWithTransaction`, only while platform views exist. *Recommended.*
-3. **The rule in core** (ops travel with their frame and are applied in the same turn) is fixed now; how each host keeps it with a raster thread is decided with the raster thread. *Recommended.*
-4. **Input moves to `MorphoRootLayout` for every app,** not only while platform views exist, so there is one input path. *Recommended.*
-5. **The sync check** as xtask commands using `ffmpeg` when installed, and part of M5b's and M5c's checks. *Recommended.*
-6. **The camera moves to M6** with GPU textures (§10), and **`morpho-webview` is M5's first plugin** (§12): it needs no download and proves platform views where they are really needed. *Recommended.*
+1. **Android:** the image path on Android 10+, the translucent `SurfaceView` with up to one frame of lag on Android 8 and 9. *Accepted.*
+2. **iOS:** `presentsWithTransaction`, only while platform views exist. *Rejected; the iOS sync is to be reworked.*
+3. **The rule in core** (ops travel with their frame and are applied in the same turn) is fixed now; how each host keeps it with a raster thread is decided with the raster thread. *Accepted.*
+4. **Input moves to `MorphoRootLayout` for every app,** not only while platform views exist, so there is one input path. *Accepted.*
+5. **The sync check** as xtask commands using `ffmpeg` when installed, and part of M5b's and M5c's checks. *Accepted.*
+6. **The camera moves to M6** with GPU textures (§10), and **`morpho-webview` is M5's first plugin** (§12): it needs no download and proves platform views where they are really needed. *Accepted.*
