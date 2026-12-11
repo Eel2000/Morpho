@@ -380,19 +380,25 @@ fn hairlines(frame: &DisplayList) -> usize {
         .commands()
         .iter()
         .filter(|c| {
+            // iOS's separator, or Material's divider (outline variant).
             matches!(c, DrawCmd::FillRect { color, rect }
-                if *color == Color::rgb(0xC6, 0xC6, 0xC8) && rect.height <= 1.0)
+                if (*color == Color::rgb(0xC6, 0xC6, 0xC8) || *color == Color::rgb(0xCA, 0xC4, 0xD0))
+                    && rect.height <= 1.0)
         })
         .count()
 }
 
 #[test]
 fn cupertino_lists_have_separators_between_rows_and_material_ones_none() {
+    // One app at a time: apps on one thread share its runtime, and a look
+    // change reaches every component that reads the colours.
     let three = Setup { rows: 3, ..SETUP };
     let mut f = Fixture::new(Look::Cupertino, three, Gate::default());
     assert_eq!(hairlines(&f.app.frame()), 2);
+    drop(f);
     let mut f = Fixture::new(Look::Material, three, Gate::default());
     assert_eq!(hairlines(&f.app.frame()), 0);
+    drop(f);
     let mut f = Fixture::new(
         Look::Material,
         Setup {

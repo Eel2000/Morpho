@@ -16,6 +16,15 @@ pub struct Provide<V> {
     values: Vec<Rc<dyn Any>>,
 }
 
+impl<V: std::fmt::Debug> std::fmt::Debug for Provide<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Provide")
+            .field("view", &self.view)
+            .field("values", &self.values.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<V> Provide<V> {
     pub(super) fn new<T: Clone + 'static>(view: V, value: T) -> Self {
         Self {
@@ -85,6 +94,15 @@ pub fn try_use_ctx<T: Clone + 'static>() -> Option<T> {
 pub struct AppBuilder<F> {
     root: F,
     values: Vec<Rc<dyn Any>>,
+    theme: Option<crate::theme::Theme>,
+}
+
+impl<F> std::fmt::Debug for AppBuilder<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppBuilder")
+            .field("theme", &self.theme)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Starts an app with `root`, a function that returns the root view.
@@ -92,6 +110,7 @@ pub fn app<F: FnOnce() -> V, V: View>(root: F) -> AppBuilder<F> {
     AppBuilder {
         root,
         values: Vec::new(),
+        theme: None,
     }
 }
 
@@ -102,12 +121,28 @@ impl<F> AppBuilder<F> {
         self.values.push(Rc::new(value));
         self
     }
+
+    /// Bundles a font family with the app (docs/polish.md §3); use it with
+    /// `.font_family("Name")` or `Theme::font_family("Name")`.
+    pub fn font(self, family: crate::font::FontFamily) -> Self {
+        crate::font::register_family(family);
+        self
+    }
+
+    /// The app's theme: its design, light or dark, and its colours
+    /// (docs/polish.md §2). [`crate::theme::Theme::platform`] by default.
+    pub fn theme(mut self, theme: crate::theme::Theme) -> Self {
+        self.theme = Some(theme);
+        self
+    }
 }
 
 /// What a host takes as the app: a function returning the root view, or
 /// an [`AppBuilder`].
 pub trait IntoRoot {
+    /// The root view.
     type View: View;
+    /// The root view, with what the app provides around it.
     fn into_root(self) -> Self::View;
 }
 
@@ -121,6 +156,9 @@ impl<F: FnOnce() -> V, V: View> IntoRoot for F {
 impl<F: FnOnce() -> V, V: View> IntoRoot for AppBuilder<F> {
     type View = Provide<V>;
     fn into_root(self) -> Provide<V> {
+        if let Some(theme) = self.theme {
+            crate::theme::set_app_theme(theme);
+        }
         Provide {
             view: (self.root)(),
             values: self.values,

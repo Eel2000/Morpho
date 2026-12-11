@@ -3,6 +3,8 @@
 //! controls that take one (`tab`); drawing one alone waits for the public
 //! icon API (M4).
 
+use std::rc::Rc;
+
 use super::{Cx, View};
 use crate::layout::Constraints;
 use crate::tree::{Content, Kind, NodeId};
@@ -336,6 +338,7 @@ impl Glyph {
         color: Color::BLACK,
     };
 
+    /// The glyph's colour.
     pub const fn color(mut self, color: Color) -> Self {
         self.color = color;
         self
@@ -344,35 +347,99 @@ impl Glyph {
 
 /// A [`Glyph`] `size` logical pixels across, `size` × its height / width
 /// tall.
-pub(crate) struct Icon {
-    glyph: Glyph,
+/// What an icon leaf draws.
+#[derive(Clone, PartialEq)]
+enum Source {
+    Glyph(Glyph),
+    Svg {
+        svg: Rc<str>,
+        view: [f32; 4],
+        color: Color,
+    },
+}
+
+impl Source {
+    fn aspect(&self) -> f32 {
+        match self {
+            Source::Glyph(g) => g.view.1 / g.view.0,
+            Source::Svg { view, .. } => view[3] / view[2],
+        }
+    }
+
+    fn content(&self) -> Content {
+        match self {
+            Source::Glyph(g) => Content::Icon(g.clone()),
+            Source::Svg { svg, view, color } => Content::Svg {
+                svg: svg.clone(),
+                view: *view,
+                color: *color,
+            },
+        }
+    }
+}
+
+/// An icon `width` wide: a line glyph or a filled path. Public only as
+/// [`IconView`]'s state; nothing outside the crate can name it.
+#[doc(hidden)]
+#[derive(Clone, PartialEq)]
+pub struct IconLeaf {
+    source: Source,
     width: f32,
 }
 
-pub(crate) fn icon(glyph: Glyph, width: f32) -> Icon {
-    Icon { glyph, width }
+impl std::fmt::Debug for IconLeaf {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IconLeaf")
+            .field("width", &self.width)
+            .finish_non_exhaustive()
+    }
 }
 
-fn icon_kind(glyph: &Glyph, width: f32) -> Kind {
-    let size = Size::new(width, width * glyph.view.1 / glyph.view.0);
+/// A line glyph (its own colour), `width` wide.
+pub(crate) fn glyph_icon(glyph: Glyph, width: f32) -> IconLeaf {
+    IconLeaf {
+        source: Source::Glyph(glyph),
+        width,
+    }
+}
+
+/// Any icon in `color`, `width` wide.
+pub(crate) fn tinted(icon: &crate::view::Icon, color: Color, width: f32) -> IconLeaf {
+    use crate::view::Icon;
+    let source = match icon {
+        Icon::Glyph(g) => Source::Glyph(g.clone().color(color)),
+        Icon::Path { svg, width, height } => Source::Svg {
+            svg: svg.clone(),
+            view: [0.0, 0.0, *width, *height],
+            color,
+        },
+        symbol => Source::Svg {
+            svg: symbol.symbol().unwrap_or("").into(),
+            view: crate::view::symbols::SYMBOL_VIEW,
+            color,
+        },
+    };
+    IconLeaf { source, width }
+}
+
+fn icon_kind(source: &Source, width: f32) -> Kind {
+    let size = Size::new(width, width * source.aspect());
     Kind::Leaf(Box::new(move |c: Constraints| c.constrain(size)))
 }
 
-impl View for Icon {
+impl View for IconLeaf {
     type State = NodeId;
 
     fn build(&self, cx: &mut Cx) -> (NodeId, NodeId) {
-        let id = cx.tree.insert(icon_kind(&self.glyph, self.width));
-        cx.tree
-            .set_content(id, Some(Content::Icon(self.glyph.clone())));
+        let id = cx.tree.insert(icon_kind(&self.source, self.width));
+        cx.tree.set_content(id, Some(self.source.content()));
         (id, id)
     }
 
     fn rebuild(&self, prev: &Self, id: &mut NodeId, cx: &mut Cx) {
-        if self.glyph != prev.glyph || self.width != prev.width {
-            cx.tree.set_kind(*id, icon_kind(&self.glyph, self.width));
-            cx.tree
-                .set_content(*id, Some(Content::Icon(self.glyph.clone())));
+        if self != prev {
+            cx.tree.set_kind(*id, icon_kind(&self.source, self.width));
+            cx.tree.set_content(*id, Some(self.source.content()));
         }
     }
 
@@ -380,5 +447,66 @@ impl View for Icon {
 
     fn node(id: &NodeId) -> NodeId {
         *id
+    }
+}
+
+/// An icon as a view: `icon(Icon::Search)`. 24 wide, in the theme's text
+/// colour, unless told otherwise.
+#[derive(Debug)]
+pub struct IconView {
+    icon: crate::view::Icon,
+    size: f32,
+    color: Option<Color>,
+}
+
+/// An icon view: `icon(Icon::Home)`, sized with `.icon_size(..)`.
+pub fn icon(icon: impl Into<crate::view::Icon>) -> IconView {
+    IconView {
+        icon: icon.into(),
+        size: 24.0,
+        color: None,
+    }
+}
+
+impl IconView {
+    /// Its width (and height, for a square icon).
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// The icon's colour (the text colour otherwise).
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    fn leaf(&self) -> IconLeaf {
+        let color = self
+            .color
+            .unwrap_or_else(|| crate::theme::colors().on_surface);
+        tinted(&self.icon, color, self.size)
+    }
+}
+
+impl View for IconView {
+    type State = (IconLeaf, NodeId);
+
+    fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
+        let leaf = self.leaf();
+        let (id, _) = leaf.build(cx);
+        (id, (leaf, id))
+    }
+
+    fn rebuild(&self, _prev: &Self, state: &mut Self::State, cx: &mut Cx) {
+        let leaf = self.leaf();
+        leaf.rebuild(&state.0, &mut state.1, cx);
+        state.0 = leaf;
+    }
+
+    fn teardown(&self, _state: Self::State, _cx: &mut Cx) {}
+
+    fn node(state: &Self::State) -> NodeId {
+        state.1
     }
 }

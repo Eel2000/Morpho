@@ -2,10 +2,10 @@
 name = "morpho-desktop"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "A desktop window to preview Morpho apps on Windows, macOS and Linux"
-homepage.workspace = true
 readme = "README.md"
 keywords = ["gui", "ui", "preview", "desktop"]
 categories = ["gui"]
@@ -15,3 +15,8 @@ softbuffer = "0.4.8"
 winit = "0.30.13"
 morpho-core.workspace = true
 morpho-skia.workspace = true
+# The preview server's messages.
+serde_json = "1.0.157"
+
+[lints]
+workspace = true

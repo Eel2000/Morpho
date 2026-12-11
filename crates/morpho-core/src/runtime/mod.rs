@@ -207,6 +207,12 @@ pub struct Scope {
     id: ScopeId,
 }
 
+impl std::fmt::Debug for Scope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Scope").finish_non_exhaustive()
+    }
+}
+
 impl Scope {
     /// Create a scope and run its body once, recording the state it reads.
     pub fn new(body: impl FnMut() + 'static) -> Scope {
@@ -440,6 +446,31 @@ pub(crate) fn recompose_with(mut apply: impl FnMut()) -> usize {
 }
 
 /// True if any scope is waiting to recompose.
+/// Marks every live scope invalid, so all components run again in the next
+/// frame: for changes that views read outside any tracked read (the theme).
+pub(crate) fn invalidate_all() {
+    let requester = with_inner(|inner| {
+        let Inner { scopes, dirty, .. } = inner;
+        let mut any = false;
+        for (id, scope) in scopes.iter_mut().enumerate() {
+            if scope.alive && !scope.invalid {
+                scope.invalid = true;
+                dirty.insert((scope.order, id));
+                any = true;
+            }
+        }
+        if any {
+            inner.frame_requester.clone()
+        } else {
+            None
+        }
+    });
+    if let Some(request) = requester {
+        request();
+    }
+}
+
+/// Whether some scope waits to recompute: the next frame will rebuild.
 pub fn has_invalid_scopes() -> bool {
     with_inner(|rt| !rt.dirty.is_empty())
 }

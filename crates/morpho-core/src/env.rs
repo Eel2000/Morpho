@@ -49,7 +49,9 @@ pub(crate) fn set_safe_area(insets: Insets) {
 /// Which platform's design controls follow: Material 3 or Cupertino.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
+    /// Android's design: Material 3.
     Material,
+    /// iOS's design.
     Cupertino,
 }
 

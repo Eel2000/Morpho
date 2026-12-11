@@ -1,4 +1,4 @@
-﻿//! The retained control tree and its layout pass.
+//! The retained control tree and its layout pass.
 //!
 //! Nodes live in an arena and are addressed by [`NodeId`]. Layout follows
 //! `docs/architecture.md` Â§7: constraints down, sizes up, one measurement per
@@ -30,6 +30,22 @@ pub struct NodeId {
     generation: u32,
 }
 
+impl NodeId {
+    /// The handle as one number (for hosts: accessibility node ids).
+    pub fn to_bits(self) -> u64 {
+        (u64::from(self.generation) << 32) | u64::from(self.index)
+    }
+
+    /// The handle back from [`NodeId::to_bits`]. It may be stale: check it
+    /// with [`Tree::contains`].
+    pub fn from_bits(bits: u64) -> NodeId {
+        NodeId {
+            index: bits as u32,
+            generation: (bits >> 32) as u32,
+        }
+    }
+}
+
 /// Measures a leaf control (text, image, ...). In V1 backends provide these.
 pub trait Measure {
     /// Must return a size that satisfies `constraints`.
@@ -47,6 +63,7 @@ impl<F: Fn(Constraints) -> Size> Measure for F {
 pub struct StackProps {
     /// Gap between children (ignored by the `Space*` arrangements).
     pub spacing: f32,
+    /// How the children share the main axis.
     pub arrangement: Arrangement,
     /// Default alignment of children on the cross axis.
     pub cross: Align,
@@ -54,18 +71,24 @@ pub struct StackProps {
 
 /// What a node is.
 pub enum Kind {
+    /// Children one under the other.
     VStack(StackProps),
+    /// Children side by side.
     HStack(StackProps),
+    /// Children on top of each other.
     ZStack {
+        /// Where each child sits, unless it says otherwise.
         alignment: Alignment,
     },
     /// Empty, weighted child (`weight` 1 by default).
     Spacer,
+    /// A control that measures itself (text, an image, a field).
     Leaf(Box<dyn Measure>),
     /// A viewport onto one child that may be longer than it along `axis`.
     /// The child is measured with unbounded space on that axis and drawn
     /// shifted by the scroll offset, clipped to the viewport.
     Scroll {
+        /// The axis that scrolls.
         axis: Axis,
     },
     /// A stack of `count` items of which only some are built (the node's
@@ -77,6 +100,24 @@ pub enum Kind {
     Custom(std::rc::Rc<dyn LayoutPolicy>),
 }
 
+impl std::fmt::Debug for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Kind::VStack(props) => f.debug_tuple("VStack").field(props).finish(),
+            Kind::HStack(props) => f.debug_tuple("HStack").field(props).finish(),
+            Kind::ZStack { alignment } => f
+                .debug_struct("ZStack")
+                .field("alignment", alignment)
+                .finish(),
+            Kind::Spacer => f.write_str("Spacer"),
+            Kind::Leaf(_) => f.debug_tuple("Leaf").finish_non_exhaustive(),
+            Kind::Scroll { axis } => f.debug_struct("Scroll").field("axis", axis).finish(),
+            Kind::Lazy(layout) => f.debug_tuple("Lazy").field(layout).finish(),
+            Kind::Custom(_) => f.debug_tuple("Custom").finish_non_exhaustive(),
+        }
+    }
+}
+
 /// Layout data of a [`Kind::Lazy`] node.
 ///
 /// Item sizes are kept in two Fenwick trees (sum and count of the measured
@@ -84,7 +125,9 @@ pub enum Kind {
 /// a frame's work does not grow with the number of items.
 #[derive(Debug)]
 pub struct LazyLayout {
+    /// The stacking axis.
     pub axis: Axis,
+    /// The gap between items.
     pub spacing: f32,
     /// Main-axis size of each item, once measured (by item index).
     sizes: Vec<Option<f32>>,
@@ -99,6 +142,7 @@ pub struct LazyLayout {
 }
 
 impl LazyLayout {
+    /// An empty layout along `axis`.
     pub fn new(axis: Axis) -> Self {
         Self {
             axis,
@@ -118,6 +162,7 @@ impl LazyLayout {
         self.sizes.len()
     }
 
+    /// Whether there are no items.
     pub fn is_empty(&self) -> bool {
         self.sizes.is_empty()
     }
@@ -231,6 +276,12 @@ struct Fenwick {
     tree: Vec<f64>,
 }
 
+/// The lowest set bit of `k` (`usize::isolate_lowest_one`, written out so
+/// Morpho builds on Rust versions before that method).
+const fn lowest_bit(k: usize) -> usize {
+    k & k.wrapping_neg()
+}
+
 impl Fenwick {
     fn new(n: usize) -> Self {
         Self {
@@ -242,7 +293,7 @@ impl Fenwick {
         let mut k = i + 1;
         while k < self.tree.len() {
             self.tree[k] += delta;
-            k += k.isolate_lowest_one();
+            k += lowest_bit(k);
         }
     }
 
@@ -252,7 +303,7 @@ impl Fenwick {
         let mut sum = 0.0;
         while k > 0 {
             sum += self.tree[k];
-            k -= k.isolate_lowest_one();
+            k -= lowest_bit(k);
         }
         sum
     }
@@ -262,8 +313,11 @@ impl Fenwick {
 /// before its children.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Content {
+    /// Text, laid out to the content box's width.
     Text {
+        /// The text.
         text: String,
+        /// Its font, size, colour and alignment.
         style: TextStyle,
     },
     /// Drawn as large as fits in the content box, keeping its aspect ratio,
@@ -273,6 +327,16 @@ pub enum Content {
     Field(crate::view::FieldPaint),
     /// A line icon, as large as fits in the content box, centred.
     Icon(crate::view::Glyph),
+    /// A filled SVG path in its view box (x, y, width, height), as large as
+    /// fits in the content box, centred.
+    Svg {
+        /// The SVG path data.
+        svg: std::rc::Rc<str>,
+        /// The path's view box: x, y, width, height.
+        view: [f32; 4],
+        /// The fill colour.
+        color: crate::Color,
+    },
     /// A refresh indicator, drawn in the content box.
     Spinner(crate::view::Spinner),
 }
@@ -317,6 +381,16 @@ struct Node {
     /// can be (content length minus viewport length, from the last layout).
     scroll: f32,
     max_scroll: f32,
+    /// `Kind::Scroll` only: how far the content is pulled past an edge
+    /// (polish.md §15), logical pixels along the axis, below zero past the
+    /// start. In the Cupertino look it moves the content (the bounce); in
+    /// Material's it stretches the content from that edge, so that the far
+    /// side of the viewport moves by it. Painting and hit testing only; the
+    /// offset stays in its range.
+    overscroll: f32,
+    /// When it overscrolls, and the look it was built in.
+    overscroll_mode: crate::view::Overscroll,
+    overscroll_look: crate::env::Look,
     /// Moves the node and its subtree from where layout placed it, for
     /// painting and hit testing; layout ignores it. Presented layers slide
     /// with it.
@@ -329,6 +403,22 @@ struct Node {
     inert: bool,
     /// Painted at this opacity, with its subtree, as one group.
     opacity: f32,
+    /// Painted at this scale around its centre, with its subtree (drawing
+    /// only: layout and input keep the node's own size).
+    scale: f32,
+    /// A view coming in, or (with `ghost`) the picture of one going out.
+    transition: Option<Box<crate::animation::TransitionRun>>,
+    /// What it says to screen readers (`.accessibility_*`).
+    semantics: Option<Box<crate::accessibility::Semantics>>,
+    /// `.scroll_effect(..)`: how it is drawn for where it sits in the
+    /// scroll it is in.
+    scroll_effect: Option<ScrollEffectFn>,
+    /// `scroll(..).scroll_offset(state)`: the state that mirrors this
+    /// scroll node's offset.
+    scroll_binding: Option<Box<ScrollBinding>>,
+    /// What a view that went out looked like, drawn in its old place while
+    /// it leaves. Only on the empty node that took its place.
+    ghost: Option<Box<Ghost>>,
     /// This node's own size could change.
     dirty: bool,
     /// A descendant is dirty, so the measure body must run again.
@@ -375,13 +465,49 @@ pub struct Tree {
     stats: Stats,
     /// Ripples to draw this frame, set by the app before painting.
     pub(crate) ink: Vec<paint::Ink>,
+    /// Nodes with a transition running.
+    transitions: Vec<NodeId>,
+    /// Scroll nodes whose offset a state mirrors.
+    bound_scrolls: Vec<NodeId>,
+    /// Scrolls whose overscroll went when the app set their offset; the
+    /// app forgets their pull or spring.
+    dropped_overscrolls: Vec<NodeId>,
+}
+
+impl std::fmt::Debug for Tree {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tree")
+            .field("errors", &self.errors)
+            .field("stats", &self.stats)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What `.scroll_effect(..)` computes from a view's place in its scroll.
+pub(crate) type ScrollEffectFn =
+    std::rc::Rc<dyn Fn(crate::view::ScrollPhase) -> crate::view::VisualEffect>;
+
+/// A state mirroring a scroll node's offset, and the offset it last held.
+pub(crate) struct ScrollBinding {
+    state: crate::runtime::State<f32>,
+    last: f32,
+}
+
+/// A view that went out: its drawing when it left, where it was then.
+pub(crate) struct Ghost {
+    pub(crate) list: crate::DisplayList,
+    pub(crate) frame: Rect,
+    /// Its parent's frame then: the picture follows the parent if it moves.
+    pub(crate) parent: Rect,
 }
 
 impl Tree {
+    /// An empty tree.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// How much work layout did, for tests and budgets.
     pub fn stats(&self) -> Stats {
         self.stats
     }
@@ -405,10 +531,19 @@ impl Tree {
             content: None,
             scroll: 0.0,
             max_scroll: 0.0,
+            overscroll: 0.0,
+            overscroll_mode: crate::view::Overscroll::Automatic,
+            overscroll_look: crate::env::Look::Material,
             translation: (0.0, 0.0),
             hidden: false,
             inert: false,
             opacity: 1.0,
+            scale: 1.0,
+            transition: None,
+            semantics: None,
+            scroll_effect: None,
+            scroll_binding: None,
+            ghost: None,
             dirty: true,
             child_dirty: false,
             measured_pass: 0,
@@ -443,16 +578,19 @@ impl Tree {
         })))
     }
 
+    /// Whether node `id` is in the tree.
     pub fn contains(&self, id: NodeId) -> bool {
         self.slots
             .get(id.index as usize)
             .is_some_and(|s| s.generation == id.generation && s.node.is_some())
     }
 
+    /// Node `id`'s children, in order.
     pub fn children(&self, id: NodeId) -> &[NodeId] {
         &self.node(id).children
     }
 
+    /// Node `id`'s parent, if it has one.
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {
         self.node(id).parent
     }
@@ -498,17 +636,22 @@ impl Tree {
     }
 
     /// Where a node's children are placed from, relative to its outer origin:
-    /// its content origin, moved back by the scroll offset in a scroll node.
+    /// its content origin, moved back by the scroll offset in a scroll node
+    /// (and by a bounce past its edge; a stretch moves nothing).
     pub(crate) fn child_origin(&self, id: NodeId) -> (f32, f32) {
         let n = self.node(id);
         let (x, y) = n.layout.content_offset;
+        let back = match n.overscroll_look {
+            crate::env::Look::Cupertino => n.scroll + n.overscroll,
+            crate::env::Look::Material => n.scroll,
+        };
         match n.kind {
             Kind::Scroll {
                 axis: Axis::Vertical,
-            } => (x, y - n.scroll),
+            } => (x, y - back),
             Kind::Scroll {
                 axis: Axis::Horizontal,
-            } => (x - n.scroll, y),
+            } => (x - back, y),
             _ => (x, y),
         }
     }
@@ -560,6 +703,7 @@ impl Tree {
     pub fn scroll_axis(&self, id: NodeId) -> Option<Axis> {
         match self.node(id).kind {
             Kind::Scroll { axis } => Some(axis),
+            _ if self.scrolls_itself(id) => Some(Axis::Vertical),
             _ => None,
         }
     }
@@ -581,7 +725,72 @@ impl Tree {
         let n = self.node_mut(id);
         let old = n.scroll;
         n.scroll = (old + delta).clamp(0.0, n.max_scroll);
-        n.scroll - old
+        let moved = n.scroll - old;
+        self.mirror_field_scroll(id);
+        moved
+    }
+
+    /// How far a scroll's content is pulled past an edge: logical pixels
+    /// along its axis, below zero past the start, 0 when it is not.
+    pub fn overscroll(&self, id: NodeId) -> f32 {
+        self.node(id).overscroll
+    }
+
+    /// Shows a scroll's content `amount` past an edge (below zero: past
+    /// the start), moved or stretched by its look. Only painting changes.
+    pub(crate) fn set_overscroll(&mut self, id: NodeId, amount: f32) {
+        self.node_mut(id).overscroll = amount;
+    }
+
+    /// Scrolls whose overscroll the app dropped by setting their offset.
+    pub(crate) fn take_dropped_overscrolls(&mut self) -> Vec<NodeId> {
+        std::mem::take(&mut self.dropped_overscrolls)
+    }
+
+    /// When a scroll node overscrolls, and the look its view was built in.
+    /// `None` for other nodes, text areas included.
+    pub(crate) fn overscroll_style(
+        &self,
+        id: NodeId,
+    ) -> Option<(crate::view::Overscroll, crate::env::Look)> {
+        let n = self.node(id);
+        matches!(n.kind, Kind::Scroll { .. }).then_some((n.overscroll_mode, n.overscroll_look))
+    }
+
+    pub(crate) fn set_overscroll_style(
+        &mut self,
+        id: NodeId,
+        mode: crate::view::Overscroll,
+        look: crate::env::Look,
+    ) {
+        let n = self.node_mut(id);
+        n.overscroll_mode = mode;
+        n.overscroll_look = look;
+    }
+
+    /// The length of a scroll's viewport along its axis, from the last
+    /// layout.
+    pub(crate) fn viewport_length(&self, id: NodeId) -> f32 {
+        let viewport = self.content_box(id);
+        match self.scroll_axis(id) {
+            Some(Axis::Horizontal) => viewport.width,
+            _ => viewport.height,
+        }
+    }
+
+    /// A text area scrolls its own text: it reads the offset from a copy.
+    pub(crate) fn mirror_field_scroll(&self, id: NodeId) {
+        let n = self.node(id);
+        if let Some(Content::Field(f)) = &n.content {
+            f.0.scroll_y.set(n.scroll);
+        }
+    }
+
+    /// A text area whose text is taller than it shows: it scrolls itself
+    /// vertically, like a scroll node.
+    fn scrolls_itself(&self, id: NodeId) -> bool {
+        let n = self.node(id);
+        n.max_scroll > 0.0 && matches!(n.content, Some(Content::Field(_)))
     }
 
     /// Adds one of the node's own modifiers, in DSL order: it wraps its
@@ -649,6 +858,7 @@ impl Tree {
         self.node_mut(id).content = content;
     }
 
+    /// What node `id` draws, if anything.
     pub fn content(&self, id: NodeId) -> Option<&Content> {
         self.node(id).content.as_ref()
     }
@@ -781,9 +991,205 @@ impl Tree {
         self.node_mut(id).hidden = hidden;
     }
 
+    /// What node `id` says to screen readers.
+    pub fn set_semantics(
+        &mut self,
+        id: NodeId,
+        semantics: Option<crate::accessibility::Semantics>,
+    ) {
+        self.node_mut(id).semantics = semantics.map(Box::new);
+    }
+
+    /// What node `id` says to screen readers, if it set anything.
+    pub fn semantics(&self, id: NodeId) -> Option<&crate::accessibility::Semantics> {
+        self.node(id).semantics.as_deref()
+    }
+
+    /// Hidden itself (not through an ancestor), or not taking input.
+    pub(crate) fn hidden_or_inert(&self, id: NodeId) -> (bool, bool) {
+        let n = self.node(id);
+        (n.hidden, n.inert)
+    }
+
     /// Stops a node and its subtree from taking input; it is still painted.
     pub fn set_inert(&mut self, id: NodeId, inert: bool) {
         self.node_mut(id).inert = inert;
+    }
+
+    /// Starts `transition` on a view that just came in.
+    /// The part of tappable node `id` marked with `.press_target()`, where
+    /// its press shows: searched depth first, not inside other tappable
+    /// views.
+    pub(crate) fn press_target(&self, id: NodeId) -> Option<NodeId> {
+        for &child in &self.node(id).children {
+            let mods = &self.node(child).modifiers;
+            if mods.iter().any(|m| matches!(m, Modifier::PressTarget)) {
+                return Some(child);
+            }
+            if mods.iter().any(|m| matches!(m, Modifier::Ripple(_))) {
+                continue;
+            }
+            if let Some(found) = self.press_target(child) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    /// Draws `id` with `effect`, given its place in the scroll it is in
+    /// (`None` removes it).
+    pub(crate) fn set_scroll_effect(&mut self, id: NodeId, effect: Option<ScrollEffectFn>) {
+        self.node_mut(id).scroll_effect = effect;
+    }
+
+    /// Mirrors the offset of scroll node `id` in `state` (`None` stops).
+    pub(crate) fn bind_scroll(&mut self, id: NodeId, state: Option<crate::runtime::State<f32>>) {
+        let node = self.node_mut(id);
+        let last = node.scroll;
+        node.scroll_binding = state.map(|state| Box::new(ScrollBinding { state, last }));
+        if state.is_some() && !self.bound_scrolls.contains(&id) {
+            self.bound_scrolls.push(id);
+        }
+    }
+
+    /// After layout: a scroll offset that moved is written to its state;
+    /// a state the app changed scrolls its node there. True if anything
+    /// changed (the app then needs another frame).
+    pub(crate) fn sync_scroll_states(&mut self) -> bool {
+        let mut changed = false;
+        let mut ids = std::mem::take(&mut self.bound_scrolls);
+        ids.retain(|&id| {
+            if !self.contains(id) {
+                return false;
+            }
+            let Some(mut b) = self.node_mut(id).scroll_binding.take() else {
+                return false;
+            };
+            let Some(wanted) = b.state.try_get() else {
+                return false;
+            };
+            if wanted != b.last {
+                // The app set it: scroll there (clamped to the content),
+                // dropping any overscroll.
+                if self.node(id).overscroll != 0.0 {
+                    self.set_overscroll(id, 0.0);
+                    self.dropped_overscrolls.push(id);
+                }
+                let offset = self.scroll_offset(id);
+                self.scroll_by(id, wanted - offset);
+                b.last = self.scroll_offset(id);
+                if b.last != wanted {
+                    b.state.set(b.last);
+                }
+                changed = true;
+            } else {
+                let offset = self.scroll_offset(id);
+                if offset != b.last {
+                    b.last = offset;
+                    b.state.set(offset);
+                    changed = true;
+                }
+            }
+            self.node_mut(id).scroll_binding = Some(b);
+            true
+        });
+        self.bound_scrolls = ids;
+        changed
+    }
+
+    /// Where `id`, painted at (`x`, `y`), sits in the nearest scroll above
+    /// it, if there is one.
+    fn scroll_phase(&self, id: NodeId, x: f32, y: f32) -> Option<crate::view::ScrollPhase> {
+        let mut cur = self.node(id).parent;
+        while let Some(p) = cur {
+            if let Kind::Scroll { axis } = self.node(p).kind {
+                let viewport = self.content_box(p);
+                let size = self.node(id).layout.size;
+                let (position, length, extent) = match axis {
+                    Axis::Vertical => (y - viewport.y, size.height, viewport.height),
+                    Axis::Horizontal => (x - viewport.x, size.width, viewport.width),
+                };
+                return Some(crate::view::ScrollPhase {
+                    axis,
+                    scroll: self.node(p).scroll,
+                    overscroll: self.node(p).overscroll,
+                    position,
+                    size: length,
+                    viewport: extent,
+                });
+            }
+            cur = self.node(p).parent;
+        }
+        None
+    }
+
+    pub(crate) fn transition_in(&mut self, id: NodeId, transition: crate::animation::Transition) {
+        let run =
+            crate::animation::TransitionRun::new(transition, false, crate::animation::frame_time());
+        self.node_mut(id).transition = Some(Box::new(run));
+        self.transitions.push(id);
+    }
+
+    /// Takes a picture of `old`, a view about to go, for
+    /// [`transition_out`](Self::transition_out).
+    pub(crate) fn picture(&self, old: NodeId) -> Ghost {
+        let mut list = crate::DisplayList::new();
+        self.paint(old, &mut list);
+        let parent = self
+            .node(old)
+            .parent
+            .map_or(Rect::new(0.0, 0.0, 0.0, 0.0), |p| self.frame(p));
+        Ghost {
+            list,
+            frame: self.frame(old),
+            parent,
+        }
+    }
+
+    /// Draws `ghost`, a view that went, on `place` (the empty node that took
+    /// its place) while `transition` takes it out.
+    pub(crate) fn transition_out(
+        &mut self,
+        place: NodeId,
+        ghost: Ghost,
+        transition: crate::animation::Transition,
+    ) {
+        let run =
+            crate::animation::TransitionRun::new(transition, true, crate::animation::frame_time());
+        let node = self.node_mut(place);
+        node.transition = Some(Box::new(run));
+        node.ghost = Some(Box::new(ghost));
+        self.transitions.push(place);
+    }
+
+    /// Moves running transitions to `now`; ended ones stop (a ghost goes).
+    /// True while any runs.
+    pub(crate) fn step_transitions(&mut self, now: f64) -> bool {
+        let mut ids = std::mem::take(&mut self.transitions);
+        ids.retain(|&id| {
+            if !self.contains(id) {
+                return false;
+            }
+            let node = self.node_mut(id);
+            let Some(run) = node.transition.as_mut() else {
+                return false;
+            };
+            if run.step(now) {
+                return true;
+            }
+            node.transition = None;
+            node.ghost = None;
+            false
+        });
+        ids.append(&mut self.transitions);
+        self.transitions = ids;
+        !self.transitions.is_empty()
+    }
+
+    /// Paints a node and its subtree `scale` times larger around its
+    /// centre (drawing only).
+    pub fn set_scale(&mut self, id: NodeId, scale: f32) {
+        self.node_mut(id).scale = scale.max(0.0);
     }
 
     /// Paints a node and its subtree at `opacity` (0 to 1), as one group.

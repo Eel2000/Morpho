@@ -33,9 +33,10 @@ use std::rc::{Rc, Weak};
 use super::component::{queue, Pending};
 use super::ctx::{self, Ctx};
 use super::{
-    component, hstack, icon, spacer, text, vstack, zstack, AnyView, AnyViewState, Button, Cx,
+    component, glyph_icon, hstack, spacer, text, vstack, zstack, AnyView, AnyViewState, Button, Cx,
     Glyph, Role, TapHandler, Text, View, ViewExt,
 };
+use crate::accessibility::AccessibilityRole;
 use crate::env::{look, safe_area, Look};
 use crate::layer::{Curve, Timing, Transition};
 use crate::layout::{Align, Alignment, Insets, Modifier};
@@ -45,11 +46,20 @@ use crate::tree::{Kind, NodeId, StackProps};
 use crate::Color;
 
 mod material {
+    use crate::theme::colors;
     use crate::Color;
-    pub const SURFACE: Color = Color::WHITE;
-    pub const ON_SURFACE: Color = Color::rgb(0x1D, 0x1B, 0x20);
-    pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);
-    pub const ERROR: Color = Color::rgb(0xB3, 0x26, 0x1E);
+    pub fn surface() -> Color {
+        colors().surface
+    }
+    pub fn on_surface() -> Color {
+        colors().on_surface
+    }
+    pub fn primary() -> Color {
+        colors().primary
+    }
+    pub fn error() -> Color {
+        colors().error
+    }
     /// Small top app bar.
     pub const BAR_HEIGHT: f32 = 64.0;
     /// The shared-axis slide.
@@ -60,13 +70,26 @@ mod material {
 }
 
 mod cupertino {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const BAR: Color = Color::rgb(0xF9, 0xF9, 0xF9);
-    pub const PAGE: Color = Color::WHITE;
-    pub const SEPARATOR: Color = Color::rgb(0xC6, 0xC6, 0xC8);
-    pub const LABEL: Color = Color::BLACK;
-    pub const BLUE: Color = Color::rgb(0x00, 0x7A, 0xFF);
-    pub const RED: Color = Color::rgb(0xFF, 0x3B, 0x30);
+    pub fn bar() -> Color {
+        light_dark(Color::rgb(0xF9, 0xF9, 0xF9), Color::rgb(0x16, 0x16, 0x16))
+    }
+    pub fn page() -> Color {
+        colors().surface
+    }
+    pub fn separator() -> Color {
+        colors().outline
+    }
+    pub fn label() -> Color {
+        colors().on_surface
+    }
+    pub fn blue() -> Color {
+        colors().primary
+    }
+    pub fn red() -> Color {
+        colors().error
+    }
     pub const BAR_HEIGHT: f32 = 44.0;
     /// The screen below moves this part of the width while one is pushed.
     pub const PARALLAX: f32 = 1.0 / 3.0;
@@ -89,6 +112,7 @@ fn timing(look: Look) -> Timing {
 
 /// A handle to the nearest `navigation_stack` whose routes are `R`, from
 /// [`use_navigator`]. It is `Copy`: capture it in tap handlers and tasks.
+#[derive(Debug)]
 pub struct Navigator<R: 'static> {
     path: State<Vec<R>>,
 }
@@ -250,6 +274,14 @@ pub struct BarPref<V> {
     edit: BarEdit,
 }
 
+impl<V: std::fmt::Debug> std::fmt::Debug for BarPref<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BarPref")
+            .field("view", &self.view)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<V> BarPref<V> {
     pub(super) fn new(view: V, edit: BarEdit) -> Self {
         BarPref { view, edit }
@@ -316,10 +348,12 @@ fn material_bar(bar: BarInfo, back: Option<Rc<dyn Fn()>>, top: f32) -> AnyView {
     let has_back = back.is_some();
     let back = back.map(|b| {
         // Material's `arrow_back`: a 24 dp icon in a 48 dp touch target.
-        icon(Glyph::ARROW_BACK.color(material::ON_SURFACE), 24.0)
+        glyph_icon(Glyph::ARROW_BACK.color(material::on_surface()), 24.0)
             .padding(12.0)
             .corner_radius(24.0)
             .clickable(move || b())
+            // An icon alone: screen readers need its name.
+            .accessibility_label("Back")
             .padding_insets(Insets::new(4.0, 0.0, 0.0, 0.0))
     });
     let actions: Vec<AnyView> = bar
@@ -327,8 +361,8 @@ fn material_bar(bar: BarInfo, back: Option<Rc<dyn Fn()>>, top: f32) -> AnyView {
         .iter()
         .map(|a| {
             let color = match a.role {
-                Role::Destructive => material::ERROR,
-                _ => material::PRIMARY,
+                Role::Destructive => material::error(),
+                _ => material::primary(),
             };
             text(a.label.clone())
                 .font_size(14.0)
@@ -345,17 +379,18 @@ fn material_bar(bar: BarInfo, back: Option<Rc<dyn Fn()>>, top: f32) -> AnyView {
         back,
         text(bar.title)
             .font_size(22.0)
-            .color(material::ON_SURFACE)
+            .color(material::on_surface())
             .line_limit(1)
             .padding_insets(Insets::new(lead, 0.0, 8.0, 0.0))
-            .weight(1.0),
+            .weight(1.0)
+            .accessibility_role(AccessibilityRole::Header),
         hstack(actions).alignment(Align::Center),
     ))
     .alignment(Align::Center)
     .padding_insets(Insets::new(0.0, 0.0, 4.0, 0.0))
     .height(material::BAR_HEIGHT)
     .fill_max_width();
-    behind_status_bar(row, material::SURFACE, top)
+    behind_status_bar(row, material::surface(), top)
 }
 
 /// iOS navigation bar: back chevron with the previous title, centred
@@ -373,8 +408,8 @@ fn cupertino_bar(
         };
         // UIKit's back button: the chevron, then the previous title.
         hstack((
-            icon(Glyph::CHEVRON_BACK.color(cupertino::BLUE), 12.0),
-            text(label).font_size(17.0).color(cupertino::BLUE),
+            glyph_icon(Glyph::CHEVRON_BACK.color(cupertino::blue()), 12.0),
+            text(label).font_size(17.0).color(cupertino::blue()),
         ))
         .spacing(6.0)
         .alignment(Align::Center)
@@ -386,8 +421,8 @@ fn cupertino_bar(
         .iter()
         .map(|a| {
             let color = match a.role {
-                Role::Destructive => cupertino::RED,
-                _ => cupertino::BLUE,
+                Role::Destructive => cupertino::red(),
+                _ => cupertino::blue(),
             };
             let label = text(a.label.clone()).font_size(17.0).color(color);
             let label = if a.role == Role::Cancel {
@@ -405,11 +440,12 @@ fn cupertino_bar(
         text(bar.title)
             .font_size(17.0)
             .bold()
-            .color(cupertino::LABEL)
+            .color(cupertino::label())
             .text_align(TextAlign::Center)
             .line_limit(1)
             .fill_max_width()
-            .padding_insets(Insets::symmetric(88.0, 0.0)),
+            .padding_insets(Insets::symmetric(88.0, 0.0))
+            .accessibility_role(AccessibilityRole::Header),
         hstack((back, spacer(), hstack(actions).alignment(Align::Center)))
             .alignment(Align::Center)
             .fill_max_width(),
@@ -419,9 +455,9 @@ fn cupertino_bar(
     .fill_max_width();
     let column = vstack((
         row,
-        block(cupertino::SEPARATOR).height(0.5).fill_max_width(),
+        block(cupertino::separator()).height(0.5).fill_max_width(),
     ));
-    behind_status_bar(column, cupertino::BAR, top)
+    behind_status_bar(column, cupertino::bar(), top)
 }
 
 /// The bar on its colour, which also fills the status bar area above it.
@@ -440,6 +476,7 @@ fn behind_status_bar(bar: impl View, color: Color, top: f32) -> AnyView {
 
 /// A stack of screens from [`navigation_stack`]; give it its screens with
 /// [`NavigationRoot::destination`].
+#[derive(Debug)]
 pub struct NavigationRoot<Root> {
     root: Root,
 }
@@ -475,6 +512,14 @@ pub struct NavigationStack<Root, R: 'static, V> {
     path: Option<State<Vec<R>>>,
 }
 
+impl<Root: std::fmt::Debug, R: 'static, V> std::fmt::Debug for NavigationStack<Root, R, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NavigationStack")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<Root, R: Clone + 'static, V> NavigationStack<Root, R, V> {
     /// Uses `path` as the pushed routes, so the app can read and set them
     /// (a deep link). Without it the stack keeps its own.
@@ -493,18 +538,26 @@ struct Page {
     bar_state: Option<AnyViewState>,
 }
 
+/// Gives a page its background in the current look and light or dark. Run
+/// again when the stack is rebuilt: a theme or appearance change reruns
+/// every component, and pages made before the host reported dark mode would
+/// otherwise stay light.
+fn paint_page(cx: &mut Cx, node: NodeId) {
+    let background = match look() {
+        Look::Material => material::surface(),
+        Look::Cupertino => cupertino::page(),
+    };
+    cx.tree.set_modifiers(
+        node,
+        vec![Modifier::Background(background), Modifier::MatchParentSize],
+    );
+}
+
 impl Page {
     fn new(cx: &mut Cx, prev: Option<State<BarInfo>>, back: Option<Rc<dyn Fn()>>) -> Page {
         let info = State::new_unowned(BarInfo::default());
         let node = cx.tree.insert(Kind::VStack(StackProps::default()));
-        let background = match look() {
-            Look::Material => material::SURFACE,
-            Look::Cupertino => cupertino::PAGE,
-        };
-        cx.tree.set_modifiers(
-            node,
-            vec![Modifier::Background(background), Modifier::MatchParentSize],
-        );
+        paint_page(cx, node);
         let holder = cx.tree.insert(Kind::ZStack {
             alignment: Alignment::TOP_START,
         });
@@ -930,9 +983,20 @@ impl<R: Clone + PartialEq + 'static, V: View> NavHost for Host<R, V> {
     }
 }
 
+/// What a [`NavigationStack`] keeps between builds.
 pub struct NavigationStackState<RootState, R: 'static, V: View> {
     host: Rc<Host<R, V>>,
     root: RootState,
+}
+
+impl<RootState: std::fmt::Debug, R: 'static, V: View> std::fmt::Debug
+    for NavigationStackState<RootState, R, V>
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NavigationStackState")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<Root: View, R: Clone + PartialEq + 'static, V: View> View for NavigationStack<Root, R, V> {
@@ -994,6 +1058,9 @@ impl<Root: View, R: Clone + PartialEq + 'static, V: View> View for NavigationSta
         self.root.rebuild(&prev.root, &mut state.root, cx);
         cx.ctx = outer;
         host.rebuild_screens(cx);
+        for page in host.pages() {
+            paint_page(cx, page);
+        }
         host.sync(cx);
     }
 

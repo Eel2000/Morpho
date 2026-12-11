@@ -9,8 +9,11 @@ use std::sync::OnceLock;
 /// The three folders, as a host sets them.
 #[derive(Clone, Debug)]
 pub struct Dirs {
+    /// Files the app keeps: databases, settings. Backed up.
     pub data: PathBuf,
+    /// Files the app can download again. The system may delete them.
     pub cache: PathBuf,
+    /// Scratch files, gone after a while.
     pub temp: PathBuf,
 }
 

@@ -11,7 +11,7 @@
   <a href="https://crates.io/crates/morpho-ui"><img src="https://img.shields.io/crates/v/morpho-ui.svg?include_prereleases&label=crates.io" alt="morpho-ui on crates.io"></a>
   <a href="https://docs.rs/morpho-ui"><img src="https://img.shields.io/docsrs/morpho-ui?label=docs.rs" alt="docs.rs"></a>
   <a href="https://github.com/Eel2000/Morpho/actions/workflows/ci.yml"><img src="https://github.com/Eel2000/Morpho/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="MIT or Apache-2.0 license"></a>
   <img src="https://img.shields.io/badge/platforms-Android%20%7C%20iOS-green.svg" alt="Android and iOS">
   <img src="https://img.shields.io/badge/status-alpha-orange.svg" alt="Alpha">
 </p>
@@ -102,6 +102,10 @@ cargo xtask android run --app gallery     # a plugged-in phone or an emulator
 cargo xtask ios run --app gallery         # the iOS simulator (macOS)
 ```
 
+Add `--watch` to rebuild and restart the app each time you save (a hot restart: the app starts again from its first screen).
+
+In VS Code, the [Morpho extension](editors/vscode) docks a live preview of each component beside the code: put `#[preview]` above a function that returns a view.
+
 **Next:** [create your own app](docs/getting-started.md#5-create-your-own-app), then follow the [guide](docs/guide.md) from a first view to lists, async work and text fields.
 
 ## Why Morpho
@@ -162,7 +166,7 @@ What each iOS screen was checked for: [docs/demo/ios-m3.md](docs/demo/ios-m3.md)
 | Async and data | `spawn`, `.task`, `.task_id`, `compute`, `sleep`, `StateSender`; `background` and `background_stream` (`morpho-io`); HTTP with platform-checked certificates (`morpho-http`); SQLite with migrations and `db.watch` (`morpho-sqlite`); `paths::data_dir()` and friends; services with `provide` / `use_ctx` |
 | Navigation | `navigation_stack`, `use_navigator` (push, pop, pop to root), titles, toolbars, platform bars and transitions |
 | Presentation | `.sheet` with detents and drag to close, `.sheet_item`, `.full_screen_cover`, `.alert`, `.confirmation_dialog` |
-| Input | Taps with the press ripple, drag and fling scrolling, Android back (Android 16 included), the iOS edge swipe |
+| Input | Taps with the press ripple, drag and fling scrolling with Android's stretch and iOS's bounce past the edges, Android back (Android 16 included), the iOS edge swipe |
 | Text | The platform keyboard, IME composition, caret, selection handles, magnifier, cut / copy / paste, hardware-keyboard shortcuts, keyboard avoidance |
 | Platforms | Android (checked on Samsung Galaxy A15 and Note20); iOS simulator (iPhone 16 Pro, iOS 18.2; iPhone 12 Pro, iOS 26.2). The desktop window is a development preview |
 
@@ -198,7 +202,7 @@ The stack up to #87 has been **checked on the iPhone 16 Pro simulator (iOS 18.2)
 | **M1i** iOS | The Rust iOS host | 🟡 Simulator done; a physical iPhone next |
 | **M2** Text | Text fields, selection, IME, keyboard avoidance | ✅ Done |
 | **M3** App basics | Navigation, sheets, back, services, files, HTTP, SQLite, lists, tabs, controls | ✅ Done, released in `0.1.0-alpha.2` |
-| **M4** Polish | Theming, fonts, icons, animation, Material and Cupertino styles, pickers, CLI | 🟡 In review (#76 to #91); up to #87 checked on the iOS simulator |
+| **M4** Polish | Theming, fonts, icons, animation, Material and Cupertino styles, pickers, CLI | ✅ Merged into `staging` (#104), for the next pre-release; up to #87 checked on the iOS simulator |
 
 Every pull request is tracked in [docs/progress.md](docs/progress.md); the full plan is in [docs/architecture.md](docs/architecture.md#17-milestones).
 
@@ -208,7 +212,7 @@ The crates are listed under [Releases](#releases). The repository also holds:
 
 | Folder | What it is |
 |---|---|
-| [`crates/`](crates) | The ten published crates |
+| [`crates/`](crates) | The crates: the ten published ones, and `morpho-permissions`, `morpho-notifications` and `morpho-cli` (the `morpho` command), which come with M4 |
 | [`xtask`](xtask) | `cargo xtask android\|ios build\|run\|release`: builds, installs and runs an app on a phone, an emulator or the simulator |
 | [`examples/`](examples) | `counter`, `clickable`, `todo` (a SQLite-backed todo list), and `gallery` (every control, and the reference layout for an app) |
 | [`docs/`](docs) | The guide, the design documents and the progress log |
@@ -239,4 +243,11 @@ Contributions are welcome, and feedback on the API is the most useful one right 
 
 ## License
 
-Morpho is released under the [MIT License](LICENSE).
+Morpho is dual-licensed under either of
+
+- the [MIT License](LICENSE-MIT), or
+- the [Apache License, Version 2.0](LICENSE-APACHE),
+
+at your option, like Rust itself and most of its ecosystem. The Apache License adds an explicit patent grant, which some companies require.
+
+The Material Symbols in `crates/morpho-core/icons` are Google's, under the Apache License 2.0 ([their licence](crates/morpho-core/icons/LICENSE-material-symbols)).

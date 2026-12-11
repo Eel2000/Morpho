@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{block, screen};
 use crate::routes::Page;
-use crate::theme::{ACCENT, ACCENT_LIGHT, DANGER, TILES};
+use crate::theme::{accent, accent_light, danger, TILES};
 
 /// Stacks: weights sharing a row, a spaced-out row, and a `zstack` with
 /// views pinned to its centre and corners.
@@ -28,10 +28,10 @@ pub fn stacks() -> impl View {
             .arrangement(Arrangement::SpaceBetween)
             .fill_max_width(),
             zstack((
-                block(ACCENT_LIGHT).height(96.0).fill_max_width(),
-                text("Centre").bold().color(ACCENT),
-                tag("Top start", ACCENT).align(Alignment::TOP_START),
-                tag("Bottom end", DANGER).align(Alignment::BOTTOM_END),
+                block(accent_light()).height(96.0).fill_max_width(),
+                text("Centre").bold().color(accent()),
+                tag("Top start", accent()).align(Alignment::TOP_START),
+                tag("Bottom end", danger()).align(Alignment::BOTTOM_END),
             ))
             .alignment(Alignment::CENTER)
             .corner_radius(12.0)

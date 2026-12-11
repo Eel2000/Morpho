@@ -7,6 +7,14 @@
 //!     morpho_desktop::run(my_app);   // fn my_app() -> impl View
 //! }
 //! ```
+//!
+//! It also serves the app's `#[preview]`s to the VS Code extension
+//! ([`serve`], docs/preview.md).
+
+mod qoi;
+mod serve;
+
+pub use serve::serve;
 
 use std::{
     num::NonZeroU32,
@@ -123,6 +131,10 @@ impl ApplicationHandler<Wake> for Host {
                 )
                 .expect("create window"),
         );
+        // Light or dark as the desktop is (unknown on some Linux desktops).
+        if let Some(theme) = window.theme() {
+            self.ui.set_appearance(appearance(theme));
+        }
         let context = softbuffer::Context::new(window.clone()).expect("context");
         self.surface = Some(softbuffer::Surface::new(&context, window.clone()).expect("surface"));
         window.request_redraw();
@@ -132,6 +144,10 @@ impl ApplicationHandler<Wake> for Host {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::ThemeChanged(theme) => {
+                self.ui.set_appearance(appearance(theme));
+                self.request_redraw_if_needed();
+            }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 if let Some(w) = &self.window {
                     w.request_redraw();
@@ -189,7 +205,14 @@ impl ApplicationHandler<Wake> for Host {
 
 /// Opens a window and runs the app until it is closed. `app` is a function
 /// returning the root view, or `app(root).provide(..)`.
+///
+/// With `MORPHO_PREVIEW=serve` (set by `morpho preview --serve`, which the
+/// VS Code extension runs) it serves the app's `#[preview]`s instead.
 pub fn run(app: impl IntoRoot) {
+    if std::env::var_os("MORPHO_PREVIEW").is_some_and(|v| v == "serve") {
+        serve();
+        return;
+    }
     let renderer = Renderer::new();
     let ui = App::new(app.into_root(), renderer.text());
     let mut host = Host {
@@ -208,4 +231,11 @@ pub fn run(app: impl IntoRoot) {
     });
     event_loop.set_control_flow(ControlFlow::Wait); // idle app draws nothing
     event_loop.run_app(&mut host).expect("run");
+}
+
+fn appearance(theme: winit::window::Theme) -> morpho_core::theme::Appearance {
+    match theme {
+        winit::window::Theme::Dark => morpho_core::theme::Appearance::Dark,
+        winit::window::Theme::Light => morpho_core::theme::Appearance::Light,
+    }
 }

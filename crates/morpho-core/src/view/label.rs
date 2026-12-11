@@ -2,21 +2,17 @@
 //! buttons (docs/controls.md §2).
 
 use super::any::{AnyView, AnyViewState};
-use super::{component, hstack, icon, text, Cx, Glyph, View, ViewExt};
+use super::{component, hstack, text, tinted, Cx, Icon, View, ViewExt};
 use crate::env::{look, Look};
 use crate::layout::Align;
 use crate::tree::NodeId;
 use crate::Color;
 
-/// The text colour of each look, which the icon shares.
-const MATERIAL_ON_SURFACE: Color = Color::rgb(0x1D, 0x1B, 0x20);
-const CUPERTINO_LABEL: Color = Color::BLACK;
-
 /// An icon and a title side by side: see [`label`].
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Label {
     pub(crate) title: String,
-    pub(crate) icon: Glyph,
+    pub(crate) icon: Icon,
     color: Option<Color>,
 }
 
@@ -27,10 +23,10 @@ pub struct Label {
 /// label("Settings", Glyph::SETTINGS)
 /// label("Delete", Glyph::TRASH).color(Color::rgb(0xB3, 0x26, 0x1E))
 /// ```
-pub fn label(title: impl Into<String>, icon: Glyph) -> Label {
+pub fn label(title: impl Into<String>, icon: impl Into<Icon>) -> Label {
     Label {
         title: title.into(),
-        icon,
+        icon: icon.into(),
         color: None,
     }
 }
@@ -47,12 +43,12 @@ impl Label {
         let this = self.clone();
         component(move || {
             let (default, icon_size, text_size) = match look() {
-                Look::Material => (MATERIAL_ON_SURFACE, 24.0, 16.0),
-                Look::Cupertino => (CUPERTINO_LABEL, 22.0, 17.0),
+                Look::Material => (crate::theme::colors().on_surface, 24.0, 16.0),
+                Look::Cupertino => (crate::theme::colors().on_surface, 22.0, 17.0),
             };
             let color = this.color.unwrap_or(default);
             hstack((
-                icon(this.icon.clone().color(color), icon_size),
+                tinted(&this.icon, color, icon_size),
                 text(this.title.clone()).font_size(text_size).color(color),
             ))
             .spacing(8.0)

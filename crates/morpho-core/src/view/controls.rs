@@ -12,8 +12,9 @@ use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
 use super::{
-    component, hstack, icon, layout, spacer, text, vstack, zstack, Cx, Glyph, View, ViewExt,
+    component, glyph_icon, hstack, layout, spacer, text, vstack, zstack, Cx, Glyph, View, ViewExt,
 };
+use crate::animation::{animate, Animation, MotionSpeed};
 use crate::env::{look, Look};
 use crate::layout::{Align, Constraints, Insets, Modifier};
 use crate::runtime::{Derived, State};
@@ -22,24 +23,52 @@ use crate::view::{spinner_size, Spinner};
 use crate::{Color, Size};
 
 mod material {
+    use crate::theme::colors;
     use crate::Color;
-    pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);
-    pub const ON_SURFACE: Color = Color::rgb(0x1D, 0x1B, 0x20);
-    pub const ON_SURFACE_VARIANT: Color = Color::rgb(0x49, 0x45, 0x4F);
-    pub const OUTLINE: Color = Color::rgb(0x79, 0x74, 0x7E);
-    pub const SURFACE_CONTAINER_HIGHEST: Color = Color::rgb(0xE6, 0xE0, 0xE9);
-    pub const SECONDARY_CONTAINER: Color = Color::rgb(0xE8, 0xDE, 0xF8);
+    pub fn primary() -> Color {
+        colors().primary
+    }
+    pub fn on_surface() -> Color {
+        colors().on_surface
+    }
+    pub fn on_surface_variant() -> Color {
+        colors().on_surface_variant
+    }
+    pub fn outline() -> Color {
+        colors().outline
+    }
+    pub fn surface_container_highest() -> Color {
+        colors().surface_container_highest
+    }
+    pub fn secondary_container() -> Color {
+        colors().secondary_container
+    }
 }
 
 mod cupertino {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const BLUE: Color = Color::rgb(0x00, 0x7A, 0xFF);
-    pub const GREEN: Color = Color::rgb(0x34, 0xC7, 0x59);
-    pub const SWITCH_OFF: Color = Color::rgb(0xE9, 0xE9, 0xEA);
-    pub const GRAY: Color = Color::rgb(0xC7, 0xC7, 0xCC);
-    pub const TRACK: Color = Color::rgb(0xE5, 0xE5, 0xEA);
-    pub const SEPARATOR: Color = Color::rgb(0xC6, 0xC6, 0xC8);
-    pub const LABEL: Color = Color::BLACK;
+    pub fn blue() -> Color {
+        colors().primary
+    }
+    pub fn green() -> Color {
+        light_dark(Color::rgb(0x34, 0xC7, 0x59), Color::rgb(0x30, 0xD1, 0x58))
+    }
+    pub fn switch_off() -> Color {
+        light_dark(Color::rgb(0xE9, 0xE9, 0xEA), Color::rgb(0x39, 0x39, 0x3D))
+    }
+    pub fn gray() -> Color {
+        light_dark(Color::rgb(0xC7, 0xC7, 0xCC), Color::rgb(0x48, 0x48, 0x4A))
+    }
+    pub fn track() -> Color {
+        colors().secondary_container
+    }
+    pub fn separator() -> Color {
+        colors().outline
+    }
+    pub fn label() -> Color {
+        colors().on_surface
+    }
     /// The thin edge that shows a white thumb on a light track.
     pub const THUMB_EDGE: Color = Color::rgba(0, 0, 0, 24);
 }
@@ -82,7 +111,11 @@ fn cupertino_thumb(size: f32) -> impl View {
             .size(size, size)
             .background(Color::WHITE)
             .border(0.5, cupertino::THUMB_EDGE)
-            .shadow(4.0, 2.5, Color::rgba(0, 0, 0, 40))
+            .shadow(
+                crate::view::Shadow::new(Color::rgba(0, 0, 0, 40))
+                    .offset(0.0, 2.5)
+                    .blur(4.0),
+            )
             .corner_radius(size / 2.0),
     )
 }
@@ -111,6 +144,7 @@ pub enum ToggleStyle {
 }
 
 /// A labelled on / off control: see [`toggle`].
+#[derive(Debug)]
 pub struct Toggle {
     label: String,
     on: State<bool>,
@@ -133,6 +167,7 @@ pub fn toggle(label: impl Into<String>, on: State<bool>) -> Toggle {
 }
 
 impl Toggle {
+    /// A switch or a checkbox.
     pub fn toggle_style(mut self, style: ToggleStyle) -> Self {
         self.style = style;
         self
@@ -143,13 +178,19 @@ impl Toggle {
         component(move || {
             let look = look();
             let value = on.get();
+            // The thumb and mark move on a fast spatial spring (a little
+            // bounce on Material 3 Expressive), the colours on an effects
+            // spring.
+            let goal = if value { 1.0 } else { 0.0 };
+            let travel = animate(goal, Animation::spatial(MotionSpeed::Fast));
+            let tint = animate(goal, Animation::effects(MotionSpeed::Fast)).clamp(0.0, 1.0);
             let control = match style {
-                ToggleStyle::Switch => switch(value, look),
-                ToggleStyle::Checkbox => checkbox(value, look),
+                ToggleStyle::Switch => switch(travel, tint, look),
+                ToggleStyle::Checkbox => checkbox(travel, tint, look),
             };
             let label_color = match look {
-                Look::Material => material::ON_SURFACE,
-                Look::Cupertino => cupertino::LABEL,
+                Look::Material => material::on_surface(),
+                Look::Cupertino => cupertino::label(),
             };
             hstack((text(label.clone()).color(label_color).weight(1.0), control))
                 .spacing(16.0)
@@ -157,64 +198,98 @@ impl Toggle {
                 .padding_insets(Insets::symmetric(0.0, 8.0))
                 .fill_max_width()
                 .clickable(move || on.update(|v| *v = !*v))
+                // Screen readers: "Dark mode, switch, on".
+                .accessibility_role(match style {
+                    ToggleStyle::Switch => crate::accessibility::AccessibilityRole::Switch,
+                    ToggleStyle::Checkbox => crate::accessibility::AccessibilityRole::Checkbox,
+                })
+                .accessibility_checked(value)
         })
         .any()
     }
 }
 
-/// The switch alone, on or off.
-fn switch(on: bool, look: Look) -> AnyView {
+/// `from` blended towards `to` by `t` (0 to 1), channel by channel.
+fn mix(from: Color, to: Color, t: f32) -> Color {
+    let t = t.clamp(0.0, 1.0);
+    let ch = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+    Color::rgba(
+        ch(from.r, to.r),
+        ch(from.g, to.g),
+        ch(from.b, to.b),
+        ch(from.a, to.a),
+    )
+}
+
+/// The switch alone, `travel` of the way from off (0) to on (1) for the
+/// thumb, `tint` for the colours.
+fn switch(travel: f32, tint: f32, look: Look) -> AnyView {
     match look {
-        // Material 3: a 52 × 32 track; the thumb is 24 on, 16 off.
-        Look::Material if on => zstack((
-            shape(52.0, 32.0, material::PRIMARY, 16.0),
-            shape(24.0, 24.0, Color::WHITE, 12.0).offset(24.0, 4.0),
-        ))
-        .any(),
-        Look::Material => zstack((
-            edged_shape(
-                52.0,
-                32.0,
-                material::SURFACE_CONTAINER_HIGHEST,
-                16.0,
-                2.0,
-                material::OUTLINE,
-            ),
-            shape(16.0, 16.0, material::OUTLINE, 8.0).offset(8.0, 8.0),
-        ))
-        .any(),
-        // iOS: a 51 × 31 track, green when on, and a 27 point thumb.
+        // Material 3: a 52 × 32 track; the thumb grows from 16 (off) to 24
+        // (on) as it slides, and the outline fades as the track fills.
+        Look::Material => {
+            let track = mix(
+                material::surface_container_highest(),
+                material::primary(),
+                tint,
+            );
+            let edge = material::outline();
+            let edge = edge.with_alpha((f32::from(edge.a) * (1.0 - tint)).round() as u8);
+            let thumb = mix(material::outline(), crate::theme::colors().on_primary, tint);
+            let size = (16.0 + 8.0 * travel).max(0.0);
+            let centre = 16.0 + 20.0 * travel;
+            zstack((
+                edged_shape(52.0, 32.0, track, 16.0, 2.0, edge),
+                shape(size, size, thumb, size / 2.0).offset(centre - size / 2.0, 16.0 - size / 2.0),
+            ))
+            .any()
+        }
+        // iOS: a 51 × 31 track that turns green, and a 27 point thumb that
+        // slides on a spring.
         Look::Cupertino => {
-            let track = if on {
-                cupertino::GREEN
-            } else {
-                cupertino::SWITCH_OFF
-            };
-            let x = if on { 22.0 } else { 2.0 };
+            let track = mix(cupertino::switch_off(), cupertino::green(), tint);
             zstack((
                 shape(51.0, 31.0, track, 15.5),
-                cupertino_thumb(27.0).offset(x, 2.0),
+                cupertino_thumb(27.0).offset(2.0 + 20.0 * travel, 2.0),
             ))
             .any()
         }
     }
 }
 
-/// The checkbox alone, ticked or not.
-fn checkbox(on: bool, look: Look) -> AnyView {
+/// The checkbox alone: the box fills with `tint` and the mark grows in
+/// with `travel`.
+fn checkbox(travel: f32, tint: f32, look: Look) -> AnyView {
+    let mark = travel.max(0.0);
     match look {
-        Look::Material if on => zstack((
-            shape(18.0, 18.0, material::PRIMARY, 2.0),
-            icon(Glyph::CHECK.color(Color::WHITE), 14.0).offset(2.0, 2.0),
-        ))
-        .any(),
-        Look::Material => ring(18.0, 18.0, 2.0, material::ON_SURFACE_VARIANT, 2.0).any(),
-        Look::Cupertino if on => zstack((
-            shape(22.0, 22.0, cupertino::BLUE, 11.0),
-            icon(Glyph::CHECK.color(Color::WHITE), 14.0).offset(4.0, 4.0),
-        ))
-        .any(),
-        Look::Cupertino => ring(22.0, 22.0, 1.5, cupertino::GRAY, 11.0).any(),
+        Look::Material => {
+            let fill = material::primary();
+            let fill = fill.with_alpha((f32::from(fill.a) * tint).round() as u8);
+            let edge = mix(material::on_surface_variant(), material::primary(), tint);
+            zstack((
+                edged_shape(18.0, 18.0, fill, 2.0, 2.0, edge),
+                (mark > 0.01).then(|| {
+                    glyph_icon(Glyph::CHECK.color(crate::theme::colors().on_primary), 14.0)
+                        .offset(2.0, 2.0)
+                        .scale(mark)
+                }),
+            ))
+            .any()
+        }
+        Look::Cupertino => {
+            let fill = cupertino::blue();
+            let fill = fill.with_alpha((f32::from(fill.a) * tint).round() as u8);
+            let edge = mix(cupertino::gray(), cupertino::blue(), tint);
+            zstack((
+                edged_shape(22.0, 22.0, fill, 11.0, 1.5, edge),
+                (mark > 0.01).then(|| {
+                    glyph_icon(Glyph::CHECK.color(Color::WHITE), 14.0)
+                        .offset(4.0, 4.0)
+                        .scale(mark)
+                }),
+            ))
+            .any()
+        }
     }
 }
 
@@ -245,6 +320,7 @@ impl View for Toggle {
 // --- radio_group --------------------------------------------------------
 
 /// One choice among several: see [`radio_group`].
+#[derive(Debug)]
 pub struct RadioGroup<T: 'static> {
     selection: State<T>,
     options: Rc<Vec<(String, T)>>,
@@ -293,7 +369,10 @@ impl<T: Clone + PartialEq + 'static> RadioGroup<T> {
                         Look::Material => material_radio_row(label, picked),
                         Look::Cupertino => cupertino_radio_row(label, picked, i + 1 == count),
                     };
-                    row.clickable(move || selection.set(value.clone())).any()
+                    row.clickable(move || selection.set(value.clone()))
+                        .accessibility_role(crate::accessibility::AccessibilityRole::RadioButton)
+                        .accessibility_checked(picked)
+                        .any()
                 })
                 .collect();
             vstack(rows).fill_max_width()
@@ -304,15 +383,15 @@ impl<T: Clone + PartialEq + 'static> RadioGroup<T> {
 
 fn material_radio_row(label: &str, picked: bool) -> AnyView {
     let ring_color = if picked {
-        material::PRIMARY
+        material::primary()
     } else {
-        material::ON_SURFACE_VARIANT
+        material::on_surface_variant()
     };
-    let dot = picked.then(|| shape(10.0, 10.0, material::PRIMARY, 5.0).offset(5.0, 5.0));
+    let dot = picked.then(|| shape(10.0, 10.0, material::primary(), 5.0).offset(5.0, 5.0));
     hstack((
         zstack((ring(20.0, 20.0, 2.0, ring_color, 10.0), dot)),
         text(label.to_owned())
-            .color(material::ON_SURFACE)
+            .color(material::on_surface())
             .weight(1.0),
     ))
     .spacing(16.0)
@@ -323,9 +402,9 @@ fn material_radio_row(label: &str, picked: bool) -> AnyView {
 }
 
 fn cupertino_radio_row(label: &str, picked: bool, last: bool) -> AnyView {
-    let check = picked.then(|| icon(Glyph::CHECK.color(cupertino::BLUE), 18.0));
+    let check = picked.then(|| glyph_icon(Glyph::CHECK.color(cupertino::blue()), 18.0));
     let row = hstack((
-        text(label.to_owned()).color(cupertino::LABEL).weight(1.0),
+        text(label.to_owned()).color(cupertino::label()).weight(1.0),
         check,
     ))
     .spacing(12.0)
@@ -338,7 +417,7 @@ fn cupertino_radio_row(label: &str, picked: bool, last: bool) -> AnyView {
             spacer()
                 .height(0.5)
                 .fill_max_width()
-                .background(cupertino::SEPARATOR),
+                .background(cupertino::separator()),
         )
         .fill_max_width()
     });
@@ -372,6 +451,7 @@ impl<T: Clone + PartialEq + 'static> View for RadioGroup<T> {
 // --- progress -----------------------------------------------------------
 
 /// A spinning indicator for work of unknown length: see [`progress`].
+#[derive(Debug)]
 pub struct Progress;
 
 /// A spinner: Material's circular indicator, or the iOS activity
@@ -383,6 +463,7 @@ pub fn progress() -> Progress {
 /// What the app turns each frame: a spinner's node, and when it started.
 /// Public only as [`Progress`]'s state; nothing outside the crate can name it.
 #[doc(hidden)]
+#[derive(Debug)]
 pub struct SpinnerCtl {
     pub(crate) node: NodeId,
     pub(crate) look: Look,
@@ -427,6 +508,7 @@ impl View for Progress {
 /// A value from 0 to 1 for [`progress_value`]: a number, a state or
 /// derived value, or a closure.
 pub trait IntoFraction {
+    /// A function returning the current fraction.
     fn read(self) -> Rc<dyn Fn() -> f32>;
 }
 
@@ -459,6 +541,12 @@ pub struct ProgressValue {
     value: Rc<dyn Fn() -> f32>,
 }
 
+impl std::fmt::Debug for ProgressValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProgressValue").finish_non_exhaustive()
+    }
+}
+
 /// A linear bar filled to `value`, from 0 to 1 (outside that is clamped).
 /// It takes the width it is given.
 ///
@@ -478,8 +566,8 @@ impl ProgressValue {
         component(move || {
             let fraction = value().clamp(0.0, 1.0);
             let (track, fill) = match look() {
-                Look::Material => (material::SECONDARY_CONTAINER, material::PRIMARY),
-                Look::Cupertino => (cupertino::TRACK, cupertino::BLUE),
+                Look::Material => (material::secondary_container(), material::primary()),
+                Look::Cupertino => (cupertino::track(), cupertino::blue()),
             };
             zstack((
                 spacer()
@@ -497,6 +585,8 @@ impl ProgressValue {
                     .corner_radius(2.0),
             ))
             .fill_max_width()
+            .accessibility_role(crate::accessibility::AccessibilityRole::ProgressBar)
+            .accessibility_value(format!("{}%", (fraction * 100.0).round()))
         })
         .any()
     }
@@ -534,6 +624,16 @@ pub struct Slider {
     range: (f32, f32),
     step: f32,
     on_editing: Option<Editing>,
+}
+
+impl std::fmt::Debug for Slider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Slider")
+            .field("value", &self.value)
+            .field("range", &self.range)
+            .field("step", &self.step)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Told `true` when a finger starts moving a slider and `false` when it
@@ -586,12 +686,12 @@ impl Slider {
             let look = look();
             let fraction = fraction_of(value.get(), lo, hi);
             let (track, fill, height) = match look {
-                Look::Material => (material::SECONDARY_CONTAINER, material::PRIMARY, 48.0),
-                Look::Cupertino => (cupertino::TRACK, cupertino::BLUE, 44.0),
+                Look::Material => (material::secondary_container(), material::primary(), 48.0),
+                Look::Cupertino => (cupertino::track(), cupertino::blue(), 44.0),
             };
             let thumb = slider_thumb(look);
             let thumb_view = match look {
-                Look::Material => shape(thumb, thumb, material::PRIMARY, thumb / 2.0).any(),
+                Look::Material => shape(thumb, thumb, material::primary(), thumb / 2.0).any(),
                 Look::Cupertino => cupertino_thumb(thumb).any(),
             };
             layout(
@@ -607,6 +707,9 @@ impl Slider {
                     height,
                 },
             )
+            // Screen readers: "Volume, slider, 40 percent".
+            .accessibility_role(crate::accessibility::AccessibilityRole::Slider)
+            .accessibility_value(format!("{}%", (fraction * 100.0).round()))
         })
         .any()
     }
@@ -672,6 +775,14 @@ pub struct SliderCtl {
     pub(crate) range: Cell<(f32, f32)>,
     pub(crate) step: Cell<f32>,
     pub(crate) on_editing: RefCell<Option<Editing>>,
+}
+
+impl std::fmt::Debug for SliderCtl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SliderCtl")
+            .field("node", &self.node.get())
+            .finish_non_exhaustive()
+    }
 }
 
 impl SliderCtl {

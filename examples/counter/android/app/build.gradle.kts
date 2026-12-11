@@ -38,10 +38,15 @@ dependencies {
  */
 abstract class CargoNdkBuild : DefaultTask() {
     @get:Input abstract val cargo: Property<String>
+
     @get:Input abstract val abis: ListProperty<String>
+
     @get:Input abstract val ndkDir: Property<String>
+
     @get:Internal abstract val crateDir: DirectoryProperty
+
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
     @get:Inject abstract val execOps: ExecOperations
 
     @TaskAction
@@ -64,25 +69,28 @@ abstract class CargoNdkBuild : DefaultTask() {
 
 // ABIs to build: `-Pmorpho.abis=arm64-v8a,x86_64`, else the device Android
 // Studio is deploying to, else the two that cover phones and emulators.
-val rustAbis: List<String> = (
-    providers.gradleProperty("morpho.abis").orNull
-        ?: providers.gradleProperty("android.injected.build.abi").orNull
-        ?: "arm64-v8a,x86_64"
+val rustAbis: List<String> =
+    (
+        providers.gradleProperty("morpho.abis").orNull
+            ?: providers.gradleProperty("android.injected.build.abi").orNull
+            ?: "arm64-v8a,x86_64"
     ).split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
-val cargoBuild = tasks.register<CargoNdkBuild>("cargoBuild") {
-    cargo.set(
-        System.getenv("CARGO")
-            ?: File(System.getProperty("user.home"), ".cargo/bin/cargo" + if (File.separatorChar == '\\') ".exe" else "")
-                .takeIf { it.exists() }?.path
-            ?: "cargo",
-    )
-    abis.set(rustAbis)
-    ndkDir.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.path })
-    crateDir.set(rootProject.layout.projectDirectory.dir("..")) // the counter crate
-    outputDir.set(layout.buildDirectory.dir("rustJniLibs"))
-    outputs.upToDateWhen { false }
-}
+val cargoBuild =
+    tasks.register<CargoNdkBuild>("cargoBuild") {
+        cargo.set(
+            System.getenv("CARGO")
+                ?: File(System.getProperty("user.home"), ".cargo/bin/cargo" + if (File.separatorChar == '\\') ".exe" else "")
+                    .takeIf { it.exists() }
+                    ?.path
+                ?: "cargo",
+        )
+        abis.set(rustAbis)
+        ndkDir.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.path })
+        crateDir.set(rootProject.layout.projectDirectory.dir("..")) // the counter crate
+        outputDir.set(layout.buildDirectory.dir("rustJniLibs"))
+        outputs.upToDateWhen { false }
+    }
 
 androidComponents {
     onVariants { variant ->

@@ -9,17 +9,18 @@ use objc2::{
 };
 use objc2_core_foundation::CGRect;
 use objc2_foundation::{
-    NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSSet,
+    NSArray, NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSSet,
 };
 use objc2_quartz_core::{CADisplayLink, CAFrameRateRange, CAMetalLayer};
 use objc2_ui_kit::{
     UIColor, UIEvent, UISceneDidActivateNotification, UISceneDidEnterBackgroundNotification,
     UISceneWillDeactivateNotification, UISceneWillEnterForegroundNotification, UIStatusBarStyle,
-    UITouch, UITouchPhase, UIView, UIViewController,
+    UITouch, UITouchPhase, UITraitCollection, UITraitEnvironment, UIUserInterfaceStyle, UIView,
+    UIViewController,
 };
 use std::cell::{OnceCell, RefCell};
 
-/// Touch phases passed to [`host::touch`].
+/// Touch phases passed to [`host::touch::update`].
 pub mod phase {
     pub const DOWN: i32 = 0;
     pub const MOVE: i32 = 1;
@@ -50,32 +51,51 @@ define_class!(
 
         #[unsafe(method(layoutSubviews))]
         fn layout_subviews(&self) {
+            // SAFETY: UIView's own layoutSubviews, which takes and returns nothing.
             let _: () = unsafe { msg_send![super(self), layoutSubviews] };
             self.update_size();
         }
 
         #[unsafe(method(didMoveToWindow))]
         fn did_move_to_window(&self) {
+            // SAFETY: UIView's own didMoveToWindow, which takes and returns nothing.
             let _: () = unsafe { msg_send![super(self), didMoveToWindow] };
             self.update_size();
         }
 
         #[unsafe(method(safeAreaInsetsDidChange))]
         fn safe_area_insets_did_change(&self) {
+            // SAFETY: UIView's own safeAreaInsetsDidChange, which takes and
+            // returns nothing.
             let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
             let i = self.safeAreaInsets();
-            host::safe_area(i.left as f32, i.top as f32, i.right as f32, i.bottom as f32);
+            host::system::safe_area(i.left as f32, i.top as f32, i.right as f32, i.bottom as f32);
         }
 
         #[unsafe(method(tick:))]
         fn tick(&self, link: &CADisplayLink) {
-            if !host::needs_frame() {
+            if !host::frame::needs_frame() {
                 link.setPaused(true);
-                host::sleep();
+                host::frame::sleep();
                 return;
             }
-            host::render(&self.metal_layer());
-            host::flush_ime();
+            host::frame::render(&self.metal_layer());
+            host::text_input::flush();
+            crate::a11y::flush();
+        }
+
+        /// A container, not an element: VoiceOver reads its elements.
+        #[unsafe(method(isAccessibilityElement))]
+        fn is_accessibility_element(&self) -> bool {
+            false
+        }
+
+        /// What the app reports, one element per node, in reading order.
+        #[unsafe(method(accessibilityElements))]
+        /// Returned autoreleased (the getter's convention): `Retained` is not
+        /// a return type `define_class!` accepts here.
+        fn accessibility_elements(&self) -> *mut NSArray<crate::a11y::MorphoElement> {
+            Retained::autorelease_return(crate::a11y::elements(self))
         }
 
         #[unsafe(method(touchesBegan:withEvent:))]
@@ -126,7 +146,7 @@ impl MorphoView {
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
         view.setMultipleTouchEnabled(false);
         view.setBackgroundColor(Some(&UIColor::whiteColor()));
-        host::configure_layer(&view.metal_layer());
+        host::frame::configure_layer(&view.metal_layer());
 
         // SAFETY: `tick:` takes the display link; the run loop keeps it, and
         // it keeps the view (which lives as long as the app).
@@ -170,12 +190,12 @@ impl MorphoView {
             (size.width * scale).round(),
             (size.height * scale).round(),
         ));
-        host::resize(size.width as f32, size.height as f32, scale as f32);
+        host::frame::resize(size.width as f32, size.height as f32, scale as f32);
     }
 
     fn send(&self, phase: i32, touch: &UITouch) {
         let p = touch.locationInView(Some(self));
-        host::touch(phase, p.x as f32, p.y as f32);
+        host::touch::update(phase, p.x as f32, p.y as f32);
     }
 
     fn end_touch(&self, touches: &NSSet<UITouch>, phase: i32) {
@@ -205,21 +225,70 @@ define_class!(
         #[unsafe(method(loadView))]
         fn load_view(&self) {
             let mtm = self.mtm();
-            let view = MorphoView::new(mtm, host::screen_bounds(mtm));
+            let view = MorphoView::new(mtm, host::system::screen_bounds(mtm));
             self.setView(Some(&view));
             host::set_view(view);
+            self.report_appearance();
         }
 
-        /// Dark status bar text: app content is light until theming lands
-        /// (as on Android).
+        /// Light or dark changed in Settings or Control Centre.
+        #[unsafe(method(traitCollectionDidChange:))]
+        fn trait_collection_did_change(&self, previous: Option<&UITraitCollection>) {
+            // SAFETY: UIViewController's own traitCollectionDidChange:, given the
+            // optional trait collection UIKit passed us.
+            let _: () = unsafe { msg_send![super(self), traitCollectionDidChange: previous] };
+            self.report_appearance();
+        }
+
+        /// Status bar text that reads on the app: dark on a light app,
+        /// light on a dark one.
         #[unsafe(method(preferredStatusBarStyle))]
         fn preferred_status_bar_style(&self) -> UIStatusBarStyle {
-            UIStatusBarStyle::DarkContent
+            if host::system::dark() {
+                UIStatusBarStyle::LightContent
+            } else {
+                UIStatusBarStyle::DarkContent
+            }
         }
     }
 );
 
+/// Dynamic Type's text size as a factor of the default (Large): body text is
+/// 17 pt at Large, 14 at Extra Small, 23 at XXX Large, up to 53 for the
+/// largest accessibility size (Morpho caps the factor at 2).
+fn content_size_scale(category: &str) -> f32 {
+    match category.trim_start_matches("UICTContentSizeCategory") {
+        "XS" => 14.0 / 17.0,
+        "S" => 15.0 / 17.0,
+        "M" => 16.0 / 17.0,
+        "XL" => 19.0 / 17.0,
+        "XXL" => 21.0 / 17.0,
+        "XXXL" => 23.0 / 17.0,
+        "AccessibilityM" => 28.0 / 17.0,
+        "AccessibilityL" => 33.0 / 17.0,
+        "AccessibilityXL" => 40.0 / 17.0,
+        "AccessibilityXXL" => 47.0 / 17.0,
+        "AccessibilityXXXL" => 53.0 / 17.0,
+        _ => 1.0,
+    }
+}
+
 impl MorphoViewController {
+    /// Tells the app whether the system is light or dark, and the status
+    /// bar to match.
+    fn report_appearance(&self) {
+        // SAFETY: reading a property of the view controller's own trait
+        // collection, on the main thread.
+        let style = unsafe { self.traitCollection().userInterfaceStyle() };
+        let dark = style == UIUserInterfaceStyle::Dark;
+        host::system::appearance(dark);
+        // SAFETY: as above.
+        let category = unsafe { self.traitCollection().preferredContentSizeCategory() };
+        host::system::font_scale(content_size_scale(&category.to_string()));
+        host::system::report_reduce_motion();
+        self.setNeedsStatusBarAppearanceUpdate();
+    }
+
     pub fn new(mtm: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(());
         // SAFETY: `init` calls the designated `initWithNibName:bundle:` with nil.
@@ -236,23 +305,24 @@ define_class!(
     impl MorphoSceneObserver {
         #[unsafe(method(didActivate:))]
         fn did_activate(&self, _n: &NSNotification) {
-            host::lifecycle(host::lifecycle::ACTIVE);
+            host::system::report_reduce_motion();
+            host::lifecycle::changed(host::lifecycle::ACTIVE);
         }
 
         #[unsafe(method(willDeactivate:))]
         fn will_deactivate(&self, _n: &NSNotification) {
-            host::cancel_touch();
-            host::lifecycle(host::lifecycle::INACTIVE);
+            host::touch::cancel();
+            host::lifecycle::changed(host::lifecycle::INACTIVE);
         }
 
         #[unsafe(method(didEnterBackground:))]
         fn did_enter_background(&self, _n: &NSNotification) {
-            host::lifecycle(host::lifecycle::BACKGROUND);
+            host::lifecycle::changed(host::lifecycle::BACKGROUND);
         }
 
         #[unsafe(method(willEnterForeground:))]
         fn will_enter_foreground(&self, _n: &NSNotification) {
-            host::lifecycle(host::lifecycle::INACTIVE);
+            host::lifecycle::changed(host::lifecycle::INACTIVE);
         }
 
         /// The keyboard moved: tell the app how much of the screen's bottom
@@ -266,9 +336,9 @@ define_class!(
             // SAFETY: the value under this key is an NSValue holding a CGRect.
             let frame: CGRect = unsafe { msg_send![&*value, CGRectValue] };
             let mtm = self.mtm();
-            let screen = host::screen_bounds(mtm);
+            let screen = host::system::screen_bounds(mtm);
             let covered = (screen.size.height - frame.origin.y).max(0.0);
-            host::keyboard_inset(covered as f32);
+            host::system::keyboard_inset(covered as f32);
         }
     }
 );

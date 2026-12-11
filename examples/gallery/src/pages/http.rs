@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::components::{heading, primary_button, screen, tonal_button};
 use crate::routes::Page;
-use crate::theme::{ACCENT, CARD, DANGER, MUTED};
+use crate::theme::{self, accent, danger, muted};
 
 /// The part of GitHub's repository JSON this screen shows.
 #[derive(Deserialize)]
@@ -123,25 +123,25 @@ pub fn http() -> impl View {
 }
 
 fn note(label: &str) -> impl View {
-    text(label).font_size(14.0).color(MUTED)
+    text(label).font_size(14.0).color(muted())
 }
 
 /// The last result, in a card.
 fn card(shown: Shown) -> impl View {
     let lines: Vec<(String, f32, Color)> = match shown {
-        Shown::Idle => vec![("Nothing fetched yet".into(), 14.0, MUTED)],
-        Shown::Loading(url) => vec![("Loading…".into(), 15.0, ACCENT), (url, 12.0, MUTED)],
+        Shown::Idle => vec![("Nothing fetched yet".into(), 14.0, muted())],
+        Shown::Loading(url) => vec![("Loading…".into(), 15.0, accent()), (url, 12.0, muted())],
         Shown::Repo {
             title,
             about,
             numbers,
         } => vec![
-            (title, 17.0, ACCENT),
-            (about, 14.0, MUTED),
-            (numbers, 13.0, MUTED),
+            (title, 17.0, accent()),
+            (about, 14.0, muted()),
+            (numbers, 13.0, muted()),
         ],
-        Shown::Text(t) => vec![(t, 14.0, ACCENT)],
-        Shown::Failed(e) => vec![("Failed".into(), 15.0, DANGER), (e, 12.0, MUTED)],
+        Shown::Text(t) => vec![(t, 14.0, accent())],
+        Shown::Failed(e) => vec![("Failed".into(), 15.0, danger()), (e, 12.0, muted())],
     };
     vstack(
         lines
@@ -153,6 +153,6 @@ fn card(shown: Shown) -> impl View {
     .spacing(4.0)
     .padding(12.0)
     .fill_max_width()
-    .background(CARD)
+    .background(theme::card())
     .corner_radius(12.0)
 }

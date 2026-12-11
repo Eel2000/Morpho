@@ -9,6 +9,7 @@ use crate::layout::Align;
 use crate::tree::{Flow, Kind, LayoutPolicy, NodeId};
 
 /// Children laid out by a policy. See [`layout`].
+#[derive(Debug)]
 pub struct CustomLayout<L, S> {
     children: S,
     policy: L,

@@ -1,0 +1,422 @@
+{
+  "name": "morpho",
+  "displayName": "Morpho",
+  "description": "Start, debug, watch, build and release Morpho apps on Android, iOS and the desktop, with live previews docked by component.",
+  "version": "0.1.0",
+  "publisher": "EliezerBwana",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Eel2000/Morpho"
+  },
+  "homepage": "https://github.com/Eel2000/Morpho/blob/main/docs/preview.md",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Visualization",
+    "Debuggers",
+    "Snippets",
+    "Other"
+  ],
+  "keywords": [
+    "rust",
+    "morpho",
+    "ui",
+    "preview",
+    "android",
+    "ios"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/Cargo.toml",
+    "onDebugResolve:morpho",
+    "onDebugDynamicConfigurations:morpho"
+  ],
+  "main": "./out/extension.js",
+  "extensionDependencies": [
+    "vadimcn.vscode-lldb"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "morpho.openPreview",
+        "title": "Open Preview",
+        "category": "Morpho",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "morpho.openComponent",
+        "title": "Open Component Preview",
+        "category": "Morpho",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "morpho.openAll",
+        "title": "Open All Components (docked)",
+        "category": "Morpho",
+        "icon": "$(layout)"
+      },
+      {
+        "command": "morpho.refresh",
+        "title": "Refresh Preview",
+        "category": "Morpho",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "morpho.restartServer",
+        "title": "Restart Preview Server",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.revealSource",
+        "title": "Go to Preview Source",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.newProject",
+        "title": "New Project…",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.newPage",
+        "title": "New Page…",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.newComponent",
+        "title": "New Component…",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.selectDevice",
+        "title": "Select Device",
+        "category": "Morpho",
+        "icon": "$(device-mobile)"
+      },
+      {
+        "command": "morpho.refreshDevices",
+        "title": "Refresh Devices",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.runOnDevice",
+        "title": "Run on Selected Device",
+        "category": "Morpho",
+        "icon": "$(play)"
+      },
+      {
+        "command": "morpho.watchOnDevice",
+        "title": "Run on Selected Device and Watch",
+        "category": "Morpho",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "morpho.start",
+        "title": "Start on Device",
+        "category": "Morpho",
+        "icon": "$(play)"
+      },
+      {
+        "command": "morpho.debug",
+        "title": "Debug on Device (breakpoints in the editor)",
+        "category": "Morpho",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "morpho.watch",
+        "title": "Start on Device and Watch",
+        "category": "Morpho",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "morpho.stop",
+        "title": "Stop",
+        "category": "Morpho",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "morpho.build",
+        "title": "Build for Device",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.release",
+        "title": "Release Build",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.startDesktop",
+        "title": "Start in a Desktop Window",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.watchDesktop",
+        "title": "Start in a Desktop Window and Watch",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.debugDesktop",
+        "title": "Debug in a Desktop Window (CodeLLDB)",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.doctor",
+        "title": "Doctor: Check the Tools",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.debugInTerminal",
+        "title": "Debug on Device in the Terminal (LLDB)",
+        "category": "Morpho"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "morpho.openPreview",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "when": "editorLangId == rust"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "morpho",
+          "title": "Morpho",
+          "icon": "media/morpho.svg"
+        }
+      ]
+    },
+    "views": {
+      "morpho": [
+        {
+          "id": "morpho.previews",
+          "name": "Previews"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "morpho.openAll",
+          "when": "view == morpho.previews",
+          "group": "navigation@1"
+        },
+        {
+          "command": "morpho.refresh",
+          "when": "view == morpho.previews",
+          "group": "navigation@2"
+        },
+        {
+          "command": "morpho.selectDevice",
+          "when": "view == morpho.previews",
+          "group": "navigation@3"
+        },
+        {
+          "command": "morpho.start",
+          "when": "view == morpho.previews",
+          "group": "navigation@4"
+        },
+        {
+          "command": "morpho.debug",
+          "when": "view == morpho.previews",
+          "group": "navigation@5"
+        },
+        {
+          "command": "morpho.watch",
+          "when": "view == morpho.previews",
+          "group": "navigation@6"
+        },
+        {
+          "command": "morpho.stop",
+          "when": "view == morpho.previews",
+          "group": "navigation@7"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "morpho.openComponent",
+          "when": "view == morpho.previews && viewItem == component",
+          "group": "inline"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "morpho.openPreview",
+          "when": "editorLangId == rust",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Morpho",
+      "properties": {
+        "morpho.command": {
+          "type": "string",
+          "default": "auto",
+          "description": "How to run Morpho's command line: `auto` (cargo xtask inside the Morpho repository, else morpho), or a command such as `morpho` or `cargo xtask`."
+        },
+        "morpho.preview.defaultDevice": {
+          "type": "string",
+          "default": "pixel-8",
+          "description": "The device previews use unless they name one (pixel-8, galaxy-a15, pixel-tablet, iphone-se, iphone-15, iphone-15-pro-max, ipad-air)."
+        },
+        "morpho.preview.refreshOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Rebuild the previews when a Rust or Cargo.toml file of the app is saved."
+        },
+        "morpho.preview.scale": {
+          "type": "number",
+          "default": 0,
+          "description": "Device pixels per logical pixel for preview frames. 0 follows the screen."
+        }
+      }
+    },
+    "taskDefinitions": [
+      {
+        "type": "morpho",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "debug",
+              "watch",
+              "build",
+              "release",
+              "desktop",
+              "desktopWatch",
+              "doctor"
+            ],
+            "description": "What to do: start, debug or watch on a device; build or release; the desktop window; doctor."
+          },
+          "app": {
+            "type": "string",
+            "description": "The app's Cargo package (default: the app of the active file)."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "ios"
+            ],
+            "description": "Android or iOS (default: the device chosen with Morpho: Select Device)."
+          },
+          "device": {
+            "type": "string",
+            "description": "An adb serial or a simulator's name or UDID (default: the CLI picks)."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "morpho-rustc",
+        "owner": "morpho",
+        "source": "rustc",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": [
+          {
+            "regexp": "^(warning|error)(?:\\[\\w+\\])?: (.*)$",
+            "severity": 1,
+            "message": 2
+          },
+          {
+            "regexp": "^\\s*-->\\s+(.*?):(\\d+):(\\d+)$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ],
+        "background": {
+          "activeBegin": true,
+          "beginsPattern": "^\\s*(Compiling|Building|Changed:)",
+          "endsPattern": "^(Running on|Hot-swapped|Showing the log|Watching|Waiting for the next change|error)"
+        }
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "morpho",
+        "label": "Morpho",
+        "languages": [
+          "rust"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "target": {
+                "type": "string",
+                "enum": [
+                  "desktop",
+                  "android",
+                  "ios"
+                ],
+                "default": "desktop",
+                "description": "desktop: the desktop window. android: the chosen Android device or emulator. ios: the iOS simulator. All run under VS Code's debugger through CodeLLDB, with breakpoints in the editor."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "morpho",
+            "request": "launch",
+            "name": "Morpho: desktop window",
+            "target": "desktop"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Morpho: desktop window",
+            "body": {
+              "type": "morpho",
+              "request": "launch",
+              "name": "Morpho: desktop window",
+              "target": "desktop"
+            }
+          },
+          {
+            "label": "Morpho: Android",
+            "body": {
+              "type": "morpho",
+              "request": "launch",
+              "name": "Morpho: Android",
+              "target": "android"
+            }
+          },
+          {
+            "label": "Morpho: iOS simulator",
+            "body": {
+              "type": "morpho",
+              "request": "launch",
+              "name": "Morpho: iOS simulator",
+              "target": "ios"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -w -p .",
+    "test": "node --test \"out/test/*.test.js\"",
+    "lint": "eslint src"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "eslint": "^10.0.0",
+    "typescript": "^5.4.0",
+    "typescript-eslint": "^8.58.0"
+  }
+}

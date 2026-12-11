@@ -27,6 +27,16 @@ pub struct LazyStack<K, T, V> {
     spacing: f32,
 }
 
+impl<K, T, V> std::fmt::Debug for LazyStack<K, T, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LazyStack")
+            .field("items", &self.items.len())
+            .field("axis", &self.axis)
+            .field("spacing", &self.spacing)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Rows one above the other, built only while they are near the visible
 /// area of the scroll they are in:
 ///
@@ -129,6 +139,12 @@ struct Built<V: View, T> {
 
 pub struct LazyState<K, T, V: View> {
     inner: Rc<Inner<K, T, V>>,
+}
+
+impl<K, T, V: View> std::fmt::Debug for LazyState<K, T, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LazyState").finish_non_exhaustive()
+    }
 }
 
 struct Inner<K, T, V: View> {

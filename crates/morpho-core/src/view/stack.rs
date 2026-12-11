@@ -8,6 +8,7 @@ use crate::tree::{Kind, NodeId, StackProps};
 macro_rules! linear_stack {
     ($name:ident, $func:ident, $kind:ident, $doc:literal) => {
         #[doc = $doc]
+        #[derive(Debug)]
         pub struct $name<S> {
             children: S,
             props: StackProps,
@@ -72,6 +73,7 @@ linear_stack!(VStack, vstack, VStack, "Children one above the other.");
 linear_stack!(HStack, hstack, HStack, "Children side by side.");
 
 /// Children on top of each other, the last one in front.
+#[derive(Debug)]
 pub struct ZStack<S> {
     children: S,
     alignment: Alignment,

@@ -8,9 +8,16 @@ use crate::prelude::*;
 use crate::text::FixedWidthText;
 use crate::{DisplayList, DrawCmd, Rect};
 
+/// An app whose clock moves half a second each time it is read, so an
+/// animation started in one frame has finished by the next.
 fn app(root: impl View) -> App {
     let mut app = App::new(root, Rc::new(FixedWidthText));
     app.resize(Size::new(400.0, 800.0));
+    let now = Cell::new(0.0);
+    app.set_clock(move || {
+        now.set(now.get() + 0.5);
+        now.get()
+    });
     app
 }
 
@@ -64,6 +71,11 @@ fn a_toggle_flips_its_state_from_anywhere_on_its_row() {
     );
     tap(&mut app, label);
     assert!(dark.get());
+    let moving = app.frame();
+    assert!(
+        filled(&moving, M3_PRIMARY).is_empty(),
+        "the track starts filling from off"
+    );
     let on = app.frame();
     let track = filled(&on, M3_PRIMARY);
     assert_eq!(track.len(), 1);
@@ -97,6 +109,7 @@ fn a_checkbox_shows_a_check_when_ticked() {
         assert_eq!(icons(&frame), 0, "{look:?}: no check when off");
         tap(&mut app, find(&frame, "Accept terms"));
         assert!(done.get());
+        app.frame(); // the mark starts growing in
         assert_eq!(icons(&app.frame()), 1, "{look:?}: a check when on");
     }
     set_look(Look::Material);
@@ -114,6 +127,7 @@ fn a_toggle_follows_its_state_without_its_screen_running_again() {
     }));
     app.frame();
     on.set(true);
+    app.frame(); // it starts moving
     assert_eq!(filled(&app.frame(), M3_PRIMARY).len(), 1);
     assert_eq!(runs.get(), 1, "only the toggle ran again");
 }

@@ -44,7 +44,9 @@ impl fmt::Debug for FieldConfig {
 /// What a [`Command::Move`] moves by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoveUnit {
+    /// One grapheme cluster: what the user sees as one character.
     Grapheme,
+    /// One word (Unicode word boundaries).
     Word,
     /// To the start or end of the line. The app resolves it against the
     /// field's layout (soft-wrapped lines); the editor alone uses the line
@@ -58,12 +60,16 @@ pub enum MoveUnit {
     /// To the start or end of the paragraph (the text between newlines); at
     /// the boundary already, on to the previous or next one.
     Paragraph,
+    /// To the start or end of the whole text.
     Document,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which way a [`Command::Move`] goes.
 pub enum Direction {
+    /// Towards the start of the text.
     Backward,
+    /// Towards the end of the text.
     Forward,
 }
 
@@ -89,13 +95,19 @@ pub enum Command {
     /// Replace the composing range (or the selection) with `text`, mark it as
     /// composing, and put the caret `cursor` chars from the start of `text`.
     SetComposing {
+        /// The composing text.
         text: String,
+        /// Where the caret goes, in chars from the start of `text` (may be negative or past its
+        /// end).
         cursor: isize,
     },
     /// Replace the composing range (or the selection) with `text`, end the
     /// composition, and put the caret `cursor` chars from the start of `text`.
     Commit {
+        /// The committed text.
         text: String,
+        /// Where the caret goes, in chars from the start of `text` (may be negative or past its
+        /// end).
         cursor: isize,
     },
     /// Mark existing text as composing; an empty range ends composition.
@@ -104,30 +116,42 @@ pub enum Command {
     FinishComposing,
     /// Replace any range (autocorrect, iOS `replaceRange`).
     Replace {
+        /// The range to replace.
         range: Range<CharIdx>,
+        /// What replaces it.
         text: String,
     },
     /// Delete `before` chars before the selection and `after` chars after it.
     DeleteSurrounding {
+        /// Chars to delete before the selection.
         before: usize,
+        /// Chars to delete after it.
         after: usize,
     },
+    /// Select this range (an empty one puts the caret).
     SetSelection(Selection),
     /// Delete the selection, or the grapheme (or word) before the caret.
     Backspace {
+        /// Delete a word instead of a grapheme.
         word: bool,
     },
     /// Delete the selection, or the grapheme (or word) after the caret.
     DeleteForward {
+        /// Delete a word instead of a grapheme.
         word: bool,
     },
     /// A newline in a multiline field; otherwise a submit request.
     InsertNewline,
+    /// Move the caret (or the selection's moving end).
     Move {
+        /// By how much.
         unit: MoveUnit,
+        /// Which way.
         direction: Direction,
+        /// Extend the selection instead of moving the caret (Shift held).
         extend: bool,
     },
+    /// Select all the text.
     SelectAll,
     /// Delete the selection and return it in [`Applied::copied`].
     Cut,
@@ -135,9 +159,13 @@ pub enum Command {
     Copy,
     /// Insert clipboard text (read by the host) over the selection.
     Paste(String),
+    /// Undo the last change (or batch of changes).
     Undo,
+    /// Redo the last undone change.
     Redo,
+    /// Start a batch: changes until [`Command::EndBatch`] undo together.
     BeginBatch,
+    /// End the batch started by [`Command::BeginBatch`].
     EndBatch,
     /// Replace all text and put the caret at the end (the app set the bound
     /// state).
@@ -246,6 +274,7 @@ impl fmt::Debug for Editor {
 }
 
 impl Editor {
+    /// An empty editor with this configuration.
     pub fn new(config: FieldConfig) -> Self {
         Self {
             text: Rope::new(),
@@ -273,6 +302,7 @@ impl Editor {
 
     // --- Reading ---
 
+    /// The whole text.
     pub fn text(&self) -> String {
         self.text.to_string()
     }
@@ -282,6 +312,7 @@ impl Editor {
         self.text.len_chars()
     }
 
+    /// The length in UTF-16 code units, as platform text APIs count.
     pub fn len_utf16(&self) -> Utf16Idx {
         Utf16Idx(self.text.len_utf16_cu())
     }
@@ -292,14 +323,17 @@ impl Editor {
         self.text.slice(start..end).to_string()
     }
 
+    /// The selection (the caret when it is empty).
     pub fn selection(&self) -> Selection {
         self.selection
     }
 
+    /// The selected text.
     pub fn selected_text(&self) -> String {
         self.slice(self.selection.range())
     }
 
+    /// The range being composed by the keyboard, if any.
     pub fn composing(&self) -> Option<Range<CharIdx>> {
         self.composing
             .as_ref()
@@ -316,24 +350,29 @@ impl Editor {
         self.revision
     }
 
+    /// The field's configuration: kind, keyboard, limits.
     pub fn config(&self) -> &FieldConfig {
         &self.config
     }
 
+    /// Changes the configuration; the text stays.
     pub fn set_config(&mut self, config: FieldConfig) {
         self.config = config;
     }
 
+    /// Whether there is a change to undo.
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
 
+    /// Whether there is an undone change to redo.
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
 
     // --- Units ---
 
+    /// A char position as a UTF-16 position.
     pub fn to_utf16(&self, pos: CharIdx) -> Utf16Idx {
         units::char_to_utf16(&self.text, pos)
     }
@@ -344,10 +383,12 @@ impl Editor {
         units::utf16_to_char(&self.text, pos)
     }
 
+    /// A char position as a byte offset in the UTF-8 text.
     pub fn to_byte(&self, pos: CharIdx) -> ByteIdx {
         units::char_to_byte(&self.text, pos)
     }
 
+    /// A byte offset as a char position.
     pub fn from_byte(&self, pos: ByteIdx) -> CharIdx {
         units::byte_to_char(&self.text, pos)
     }
@@ -362,8 +403,6 @@ impl Editor {
         CharIdx(units::next_grapheme(self.text.slice(..), pos.0))
     }
 
-    /// Whether `pos` sits between two grapheme clusters (the caret may only
-    /// rest there after a user gesture).
     /// The word segment at `pos` (Unicode word bounds), for a double tap:
     /// the segment that starts at or spans `pos`, or at a paragraph end the
     /// one before it. A run of spaces is a segment too. Empty in an empty
@@ -388,6 +427,8 @@ impl Editor {
         CharIdx(last.start)..CharIdx(last.end)
     }
 
+    /// Whether `pos` sits between two grapheme clusters (the caret may only rest there after a user
+    /// gesture).
     pub fn is_grapheme_boundary(&self, pos: CharIdx) -> bool {
         units::is_grapheme_boundary(self.text.slice(..), pos.0)
     }
@@ -401,6 +442,7 @@ impl Editor {
         self.apply(Command::SetText(text.into()), ChangeOrigin::App)
     }
 
+    /// Applies `command`, from `origin`, and says what changed.
     pub fn apply(&mut self, command: Command, origin: ChangeOrigin) -> Applied {
         self.apply_at(command, origin, Instant::now())
     }

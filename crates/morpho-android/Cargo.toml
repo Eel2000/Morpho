@@ -2,10 +2,10 @@
 name = "morpho-android"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Morpho's Android host: the Rust half of the activity, with its Kotlin half in android/"
-homepage.workspace = true
 readme = "README.md"
 keywords = ["gui", "ui", "mobile", "android"]
 categories = ["gui", "os::android-apis"]
@@ -27,3 +27,6 @@ ndk-context = "0.1"
 # `log` records go to Logcat, tagged with their target.
 log = "0.4"
 android_logger = { version = "0.15", default-features = false }
+
+[lints]
+workspace = true

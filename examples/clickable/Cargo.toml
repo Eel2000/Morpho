@@ -2,6 +2,7 @@
 name = "clickable"
 version = "0.0.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "The Morpho clickable sample: settings rows and cards with the Material press ripple"
@@ -19,3 +20,6 @@ morpho-android = { path = "../../crates/morpho-android" }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 morpho-ios = { path = "../../crates/morpho-ios" }
+
+[lints]
+workspace = true

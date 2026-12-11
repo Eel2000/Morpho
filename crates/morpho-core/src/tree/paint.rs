@@ -1,8 +1,10 @@
 //! Paint pass: turns a laid-out tree into a display list.
 
-use super::{Content, Kind, NodeId, Tree};
+use super::{Axis, Content, Kind, NodeId, Tree};
+use crate::env::Look;
 use crate::layout::Modifier;
-use crate::{Color, DisplayList, DrawCmd, Rect};
+use crate::view::{RippleKind, Shadow};
+use crate::{Color, DisplayList, DrawCmd, Rect, Size};
 
 /// Opacity of the pressed ripple (Material 3 pressed state layer).
 const PRESSED_ALPHA: f32 = 0.10;
@@ -13,7 +15,8 @@ const RIPPLE_EXTRA_RADIUS: f32 = 10.0;
 /// One ripple at one moment of its animation, for the paint pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Ink {
-    pub node: NodeId,
+    /// Where the effect draws (the node, or its `.press_target()`).
+    pub target: NodeId,
     /// Where the finger went down, from the node's top-left corner.
     pub origin: (f32, f32),
     /// Growth from the start radius to the end radius, eased, 0 to 1.
@@ -22,6 +25,11 @@ pub(crate) struct Ink {
     pub travel: f32,
     /// Fade in and out, 0 to 1.
     pub alpha: f32,
+    /// How far the press went in, on a spring (overshoots coming back).
+    pub amount: f32,
+    pub effect: crate::view::PressEffect,
+    /// The ripple's colour.
+    pub color: Color,
 }
 
 impl Tree {
@@ -37,23 +45,105 @@ impl Tree {
     fn paint_node(&self, id: NodeId, x: f32, y: f32, clip: Option<Rect>, list: &mut DisplayList) {
         let node = self.node(id);
         let size = node.layout.size;
+        if let (Some(ghost), Some(run)) = (&node.ghost, &node.transition) {
+            if !node.hidden {
+                self.paint_ghost(node.parent, ghost, run, list);
+            }
+            return;
+        }
+        // `.opacity/.scale/.rotation` multiply with what the app set.
+        let (mut opacity, mut scale, mut rotation) = (node.opacity, node.scale, 0.0);
+        let mut offset = (0.0, 0.0);
+        if let Some(run) = &node.transition {
+            let (o, s, d) = run.effect(size);
+            opacity *= o;
+            scale *= s;
+            offset = d;
+        }
+        for m in &node.modifiers {
+            match *m {
+                Modifier::Opacity(o) => opacity *= o.clamp(0.0, 1.0),
+                Modifier::Scale(s) => scale *= s.max(0.0),
+                Modifier::Rotation(r) => rotation += r,
+                _ => {}
+            }
+        }
+        // `.scroll_effect(..)` and `.parallax(..)`: from where the view sits
+        // in its scroll, read at each paint, so scrolling never recomposes.
+        if let Some(effect) = &node.scroll_effect {
+            if let Some(phase) = self.scroll_phase(id, x, y) {
+                let e = effect(phase);
+                opacity *= e.opacity.clamp(0.0, 1.0);
+                scale *= e.scale.max(0.0);
+                rotation += e.rotation;
+                offset = (offset.0 + e.offset.0, offset.1 + e.offset.1);
+            }
+        }
+        // A press dims or scales the view it shows on.
+        for ink in self.ink.iter().filter(|ink| ink.target == id) {
+            if let Some(dim) = ink.effect.dim {
+                opacity *= 1.0 - dim * ink.alpha.clamp(0.0, 1.0);
+            }
+            if let Some(s) = ink.effect.scale {
+                scale *= 1.0 + (s - 1.0) * ink.amount;
+            }
+        }
         if node.hidden
-            || node.opacity <= 0.0
-            || clip.is_some_and(|c| !c.intersects(&Rect::new(x, y, size.width, size.height)))
+            || opacity <= 0.0
+            || scale <= 0.0
+            || clip.is_some_and(|c| {
+                !c.intersects(&Rect::new(
+                    x + offset.0,
+                    y + offset.1,
+                    size.width,
+                    size.height,
+                ))
+            })
         {
             return;
         }
-        if node.opacity < 1.0 {
+        if opacity < 1.0 || scale != 1.0 || rotation != 0.0 || offset != (0.0, 0.0) {
             list.push(DrawCmd::PushLayer {
-                opacity: node.opacity,
-                scale: 1.0,
-                pivot: (x, y),
+                opacity,
+                scale: (scale, scale),
+                rotation,
+                offset,
+                pivot: (x + size.width / 2.0, y + size.height / 2.0),
             });
             self.paint_contents(id, x, y, clip, list);
             list.push(DrawCmd::PopLayer);
         } else {
             self.paint_contents(id, x, y, clip, list);
         }
+    }
+
+    /// A view that went out, drawn where it was (moved along with its
+    /// parent) with its transition's effect.
+    fn paint_ghost(
+        &self,
+        parent: Option<NodeId>,
+        ghost: &super::Ghost,
+        run: &crate::animation::TransitionRun,
+        list: &mut DisplayList,
+    ) {
+        let now = parent.map_or(ghost.parent, |p| self.frame(p));
+        let (opacity, scale, (dx, dy)) =
+            run.effect(Size::new(ghost.frame.width, ghost.frame.height));
+        if opacity <= 0.0 || scale <= 0.0 {
+            return;
+        }
+        let f = ghost.frame;
+        list.push(DrawCmd::PushLayer {
+            opacity,
+            scale: (scale, scale),
+            rotation: 0.0,
+            offset: (now.x - ghost.parent.x + dx, now.y - ghost.parent.y + dy),
+            pivot: (f.x + f.width / 2.0, f.y + f.height / 2.0),
+        });
+        for cmd in ghost.list.commands() {
+            list.push(cmd.clone());
+        }
+        list.push(DrawCmd::PopLayer);
     }
 
     fn paint_contents(
@@ -77,6 +167,33 @@ impl Tree {
                 _ => None,
             })
             .unwrap_or(0.0);
+        // A press that changes the shape (Material 3 Expressive).
+        let presses: Vec<&Ink> = self.ink.iter().filter(|ink| ink.target == id).collect();
+        let radius = presses
+            .iter()
+            .fold(radius, |r, ink| match ink.effect.corner {
+                Some(to) => (r + (to - r) * ink.amount).max(0.0),
+                None => r,
+            });
+        // The box a press covers: inside the outermost `Ripple`, or all.
+        let ripple_at = node
+            .modifiers
+            .iter()
+            .rposition(|m| matches!(m, Modifier::Ripple(_)));
+        let press_box = ripple_at.map_or(boxes[layers], |i| boxes[i]);
+
+        // A press that lifts the view: its elevation grows on the spring.
+        let lift: f32 = presses
+            .iter()
+            .filter_map(|ink| ink.effect.lift.map(|dp| dp * ink.amount.max(0.0)))
+            .sum();
+        let elevated = node
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::Elevation(_)));
+        if lift > 0.0 && !elevated {
+            push_shadows(&Shadow::material(lift), press_box, radius, list);
+        }
 
         // Outer decorations first, so inner ones draw on top of them.
         for k in (1..=layers).rev() {
@@ -92,9 +209,10 @@ impl Tree {
                 Modifier::Background(color) => {
                     list.push(DrawCmd::FillRect { rect, color });
                 }
-                Modifier::Shadow { blur, y, color } => {
-                    shadow(list, rect, radius, blur, y, color);
+                Modifier::Elevation(dp) => {
+                    push_shadows(&Shadow::material(dp + lift), rect, radius, list);
                 }
+                Modifier::Shadow(shadow) => push_shadows(&[shadow], rect, radius, list),
                 Modifier::Border { width, color } => {
                     list.push(DrawCmd::StrokeRoundRect {
                         rect,
@@ -107,13 +225,35 @@ impl Tree {
             }
         }
 
+        // A colour shown while pressed, behind the content.
+        for ink in &presses {
+            if let Some(color) = ink.effect.highlight {
+                let a = f32::from(color.a) * ink.alpha.clamp(0.0, 1.0);
+                if a >= 0.5 {
+                    list.push(DrawCmd::FillRoundRect {
+                        rect: press_box,
+                        radius,
+                        color: Color {
+                            a: a.round() as u8,
+                            ..color
+                        },
+                    });
+                }
+            }
+        }
+
         let content_box = boxes[0];
         match &node.content {
             Some(Content::Text { text, style }) => {
+                let mut style = *style;
+                // Unstyled text takes the theme's text colour, light or dark.
+                if style.color == Color::TEXT {
+                    style.color = crate::theme::app_colors().on_surface;
+                }
                 list.push(DrawCmd::Text {
                     text: text.clone(),
                     rect: content_box,
-                    style: *style,
+                    style,
                 });
             }
             Some(Content::Image(image)) => {
@@ -123,6 +263,17 @@ impl Tree {
                 });
             }
             Some(Content::Field(field)) => field.0.paint(content_box, list),
+            Some(Content::Svg { svg, view, color }) => {
+                let [vx, vy, vw, vh] = *view;
+                let s = (content_box.width / vw).min(content_box.height / vh);
+                list.push(DrawCmd::FillPath {
+                    svg: svg.clone(),
+                    x: content_box.x + (content_box.width - vw * s) / 2.0 - vx * s,
+                    y: content_box.y + (content_box.height - vh * s) / 2.0 - vy * s,
+                    scale: s,
+                    color: *color,
+                });
+            }
             Some(Content::Icon(glyph)) => {
                 let (vw, vh) = glyph.view;
                 let s = (content_box.width / vw).min(content_box.height / vh);
@@ -162,27 +313,40 @@ impl Tree {
         // Children are positioned inside the content origin.
         let (ox, oy) = self.child_origin(id);
         let (cx, cy) = (x + ox, y + oy);
+        // Material's overscroll: the content stretched along the axis from
+        // the edge it is pulled past.
+        let stretch = match node.kind {
+            Kind::Scroll { axis }
+                if node.overscroll != 0.0 && node.overscroll_look == Look::Material =>
+            {
+                Some(stretch_layer(axis, content_box, node.overscroll))
+            }
+            _ => None,
+        };
+        let stretched = stretch.is_some();
+        if let Some(layer) = stretch {
+            list.push(layer);
+        }
         for &child in &node.children {
             let (px, py) = self.placed(child);
             self.paint_node(child, cx + px, cy + py, clip, list);
+        }
+        if stretched {
+            list.push(DrawCmd::PopLayer);
         }
         if scrolls {
             list.push(DrawCmd::PopClip);
         }
 
         // Ripples draw over the content and children, like Compose's
-        // indication, on the box of everything before the outermost
-        // `Ripple` modifier.
-        let ripple = node
-            .modifiers
-            .iter()
-            .rposition(|m| matches!(m, Modifier::Ripple(_)));
-        if let Some(i) = ripple {
-            let Modifier::Ripple(color) = node.modifiers[i] else {
-                unreachable!()
-            };
-            for ink in self.ink.iter().filter(|ink| ink.node == id) {
-                paint_ink(ink, boxes[i], radius, (x, y), color, list);
+        // indication.
+        for ink in &presses {
+            match ink.effect.ripple {
+                Some(RippleKind::Bounded) => {
+                    paint_ink(ink, press_box, radius, (x, y), ink.color, list)
+                }
+                Some(RippleKind::Unbounded) => paint_round_ink(ink, press_box, list),
+                None => {}
             }
         }
     }
@@ -287,7 +451,7 @@ impl Tree {
         if node.hidden || node.inert || !frame.contains(x, y) {
             return;
         }
-        if matches!(node.kind, Kind::Scroll { .. }) {
+        if matches!(node.kind, Kind::Scroll { .. }) || self.scrolls_itself(id) {
             out.push(id);
         }
         let (ox, oy) = self.child_origin(id);
@@ -314,6 +478,50 @@ impl Tree {
 
 /// A Material ripple: starts at 30% of the box's longer side around the
 /// touch, grows to cover the box while its centre moves to the middle.
+/// Material's overscroll: the content scaled along `axis` from the edge it
+/// is pulled past (below zero: the start edge), so that the viewport's far
+/// side moves by `amount`. Android warps the content instead (polish.md
+/// §15).
+fn stretch_layer(axis: Axis, viewport: Rect, amount: f32) -> DrawCmd {
+    let length = match axis {
+        Axis::Vertical => viewport.height,
+        Axis::Horizontal => viewport.width,
+    };
+    let factor = 1.0 + amount.abs() / length.max(1.0);
+    let start = amount < 0.0;
+    let (scale, pivot) = match axis {
+        Axis::Vertical => (
+            (1.0, factor),
+            (
+                viewport.x,
+                if start {
+                    viewport.y
+                } else {
+                    viewport.y + viewport.height
+                },
+            ),
+        ),
+        Axis::Horizontal => (
+            (factor, 1.0),
+            (
+                if start {
+                    viewport.x
+                } else {
+                    viewport.x + viewport.width
+                },
+                viewport.y,
+            ),
+        ),
+    };
+    DrawCmd::PushLayer {
+        opacity: 1.0,
+        scale,
+        rotation: 0.0,
+        offset: (0.0, 0.0),
+        pivot,
+    }
+}
+
 fn paint_ink(
     ink: &Ink,
     bounds: Rect,
@@ -348,6 +556,40 @@ fn paint_ink(
     list.push(DrawCmd::PopClip);
 }
 
+/// Shadows under the rounded `rect`, skipping any that would not show.
+fn push_shadows(shadows: &[Shadow], rect: Rect, radius: f32, list: &mut DisplayList) {
+    for s in shadows.iter().filter(|s| s.color.a > 0) {
+        list.push(DrawCmd::Shadow {
+            rect,
+            radius,
+            offset: s.offset,
+            blur: s.blur,
+            spread: s.spread,
+            color: s.color,
+        });
+    }
+}
+
+/// An unbounded ripple: a disc from the centre of `bounds`, growing to
+/// just past its longer side, not clipped (icon buttons).
+fn paint_round_ink(ink: &Ink, bounds: Rect, list: &mut DisplayList) {
+    let end = bounds.width.max(bounds.height) / 2.0 + RIPPLE_EXTRA_RADIUS;
+    let radius = end * (0.3 + 0.7 * ink.grow);
+    let alpha = f32::from(ink.color.a) * PRESSED_ALPHA * ink.alpha.clamp(0.0, 1.0);
+    if alpha < 0.5 {
+        return;
+    }
+    list.push(DrawCmd::FillCircle {
+        x: bounds.x + bounds.width / 2.0,
+        y: bounds.y + bounds.height / 2.0,
+        radius,
+        color: Color {
+            a: alpha.round() as u8,
+            ..ink.color
+        },
+    });
+}
+
 /// The largest rectangle with the aspect ratio `w : h` inside `area`, centred.
 fn fit(area: Rect, w: f32, h: f32) -> Rect {
     let scale = (area.width / w).min(area.height / h);
@@ -358,25 +600,4 @@ fn fit(area: Rect, w: f32, h: f32) -> Rect {
         fw,
         fh,
     )
-}
-
-/// A soft shadow as rings of fading round rectangles: one per point of
-/// `blur`, each `color`'s alpha shared out so the stack, where they all
-/// overlap, has about `color`'s alpha. The backends have no blur yet.
-fn shadow(list: &mut DisplayList, rect: Rect, radius: f32, blur: f32, y: f32, color: Color) {
-    let steps = blur.ceil().max(1.0) as u32;
-    let alpha = (color.a as f32 / steps as f32).ceil().clamp(1.0, 255.0) as u8;
-    for i in (1..=steps).rev() {
-        let spread = blur * i as f32 / steps as f32;
-        list.push(DrawCmd::FillRoundRect {
-            rect: Rect::new(
-                rect.x - spread,
-                rect.y - spread + y,
-                rect.width + 2.0 * spread,
-                rect.height + 2.0 * spread,
-            ),
-            radius: radius + spread,
-            color: Color::rgba(color.r, color.g, color.b, alpha),
-        });
-    }
 }

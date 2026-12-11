@@ -4,7 +4,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{heading, primary_button, screen};
 use crate::routes::Page;
-use crate::theme::{DANGER, MUTED};
+use crate::theme::{danger, muted};
 
 /// An order to pick with the pickers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,7 +90,7 @@ pub fn controls() -> impl View {
                     cup.get()
                 ))
                 .font_size(13.0)
-                .color(MUTED),
+                .color(muted()),
             ))
             .spacing(8.0),
             vstack((
@@ -98,15 +98,15 @@ pub fn controls() -> impl View {
                 slider(level, 0.0..=100.0).step(1.0),
                 text(format!("Level {}", level.get()))
                     .font_size(13.0)
-                    .color(MUTED),
+                    .color(muted()),
             ))
             .spacing(8.0),
             vstack((
                 heading("Labels"),
-                label("Settings", Glyph::SETTINGS),
-                label("Edit", Glyph::PENCIL),
-                label("Delete", Glyph::TRASH).color(DANGER),
-                label("Add", Glyph::PLUS),
+                label("Settings", Icon::Settings),
+                label("Edit", Icon::Edit),
+                label("Delete", Icon::Delete).color(danger()),
+                label("Add", Icon::Add),
             ))
             .spacing(12.0),
             vstack((
@@ -114,7 +114,7 @@ pub fn controls() -> impl View {
                 hstack((
                     text("A note").weight(1.0),
                     menu(
-                        Glyph::MORE,
+                        Icon::MoreVert,
                         [
                             button("Edit", move || last.set("Edit".into())),
                             button("Share", move || last.set("Share".into())),
@@ -135,7 +135,7 @@ pub fn controls() -> impl View {
                     ),
                 ))
                 .alignment(Align::Center),
-                text(last.get()).font_size(13.0).color(MUTED),
+                text(last.get()).font_size(13.0).color(muted()),
             ))
             .spacing(8.0),
             vstack((
@@ -144,14 +144,14 @@ pub fn controls() -> impl View {
                 picker(sort, SORTS).picker_style(PickerStyle::Segmented),
                 text(format!("Sorted by {:?}", sort.get()))
                     .font_size(13.0)
-                    .color(MUTED),
+                    .color(muted()),
             ))
             .spacing(12.0),
             vstack((
                 heading("Progress"),
                 hstack((
                     running.get().then(progress),
-                    text(if running.get() { "Working…" } else { "Idle" }).color(MUTED),
+                    text(if running.get() { "Working…" } else { "Idle" }).color(muted()),
                 ))
                 .spacing(12.0)
                 .alignment(Align::Center),

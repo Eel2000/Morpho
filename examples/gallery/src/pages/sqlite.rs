@@ -4,7 +4,7 @@ use morpho_sqlite::{Connection, Db};
 use crate::components::{count, heading, primary_button, screen, tonal_button};
 use crate::data::items::{self, Item};
 use crate::routes::Page;
-use crate::theme::{ACCENT, CARD, DANGER, MUTED};
+use crate::theme::{accent, card, danger, muted};
 
 /// What the list shows after each change.
 #[derive(Clone, PartialEq)]
@@ -58,7 +58,7 @@ pub fn sqlite() -> impl View {
                 heading("A list kept in SQLite"),
                 text("Add, tick and delete: each change runs on the database's own thread. Close the app and open it again: the list stays.")
                     .font_size(14.0)
-                    .color(MUTED),
+                    .color(muted()),
                 text_field(title)
                     .placeholder("Something to do")
                     .submit_label(Submit::Done)
@@ -99,7 +99,7 @@ fn list(db: &Db, changes: State<u32>, loaded: State<Loaded>) -> impl View {
     let items = match loaded.get() {
         Loaded::Items { items, .. } => items,
         Loaded::Waiting => return note("Loading…").any(),
-        Loaded::Failed(e) => return text(e).font_size(14.0).color(DANGER).any(),
+        Loaded::Failed(e) => return text(e).font_size(14.0).color(danger()).any(),
     };
     if items.is_empty() {
         return note("Nothing yet: add something above.").any();
@@ -114,11 +114,11 @@ fn list(db: &Db, changes: State<u32>, loaded: State<Loaded>) -> impl View {
                     hstack((
                         text(if item.done { "✓" } else { "○" })
                             .font_size(18.0)
-                            .color(ACCENT)
+                            .color(accent())
                             // ✓ and ○ differ in width; the titles line up.
                             .width(20.0),
                         text(item.title).font_size(15.0).color(if item.done {
-                            MUTED
+                            muted()
                         } else {
                             Color::BLACK
                         }),
@@ -136,7 +136,7 @@ fn list(db: &Db, changes: State<u32>, loaded: State<Loaded>) -> impl View {
                 .spacing(8.0)
                 .padding(4.0)
                 .fill_max_width()
-                .background(CARD)
+                .background(card())
                 .corner_radius(12.0)
             })
             .collect::<Vec<_>>(),
@@ -156,12 +156,12 @@ fn summary(loaded: Loaded, path: String) -> impl View {
         _ => String::new(),
     };
     vstack((
-        text(line).font_size(13.0).color(MUTED),
-        text(path).font_size(12.0).color(MUTED),
+        text(line).font_size(13.0).color(muted()),
+        text(path).font_size(12.0).color(muted()),
     ))
     .spacing(2.0)
 }
 
 fn note(label: &str) -> impl View {
-    text(label).font_size(14.0).color(MUTED)
+    text(label).font_size(14.0).color(muted())
 }

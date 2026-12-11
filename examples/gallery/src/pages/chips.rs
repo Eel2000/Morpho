@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{chip, screen};
 use crate::routes::Page;
-use crate::theme::MUTED;
+use crate::theme::muted;
 
 /// Topics for the chips; each can be picked or not.
 const TOPICS: [&str; 9] = [
@@ -45,7 +45,7 @@ pub fn chips() -> impl View {
                 n => format!("{n} topics picked"),
             })
             .font_size(14.0)
-            .color(MUTED),
+            .color(muted()),
         ))
         .spacing(10.0),
     )

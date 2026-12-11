@@ -8,9 +8,10 @@ use std::rc::Rc;
 use morpho_core::image::ImageData;
 use morpho_core::text::{TextAlign, TextStyle, TextSystem};
 use morpho_core::{Color, DisplayList, DrawCmd, Rect, Size};
+use skia_safe::font_style::{Slant, Weight, Width};
 use skia_safe::textlayout::{
     FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle,
-    TextAlign as SkTextAlign, TextStyle as SkTextStyle,
+    TextAlign as SkTextAlign, TextStyle as SkTextStyle, TypefaceFontProvider,
 };
 use skia_safe::{
     surfaces, AlphaType, BlurStyle, Canvas, Color as SkColor, ColorType, CubicResampler, Data,
@@ -116,7 +117,9 @@ struct ParagraphKey {
     text: String,
     size: u32,
     color: [u8; 4],
-    bold: bool,
+    weight: u16,
+    italic: bool,
+    family: Option<u16>,
     align: u8,
     max_lines: u16,
     width: u32,
@@ -129,7 +132,12 @@ impl ParagraphKey {
             text: text.to_owned(),
             size: style.size.to_bits(),
             color: [c.r, c.g, c.b, c.a],
-            bold: style.bold,
+            weight: style.font_weight(),
+            italic: style.italic,
+            family: style
+                .family
+                .or_else(morpho_core::font::default_family)
+                .map(|f| f.0),
             align: style.align as u8,
             max_lines: style.max_lines,
             width: width.to_bits(),
@@ -143,8 +151,19 @@ impl ParagraphKey {
 /// text once, and every frame draws the same paragraph again instead of
 /// shaping it anew.
 pub struct SkiaText {
-    fonts: FontCollection,
+    fonts: RefCell<FontCollection>,
     cache: RefCell<HashMap<ParagraphKey, Rc<Paragraph>>>,
+    /// `morpho_core::font::fonts_generation()` when the bundled fonts were
+    /// last loaded.
+    loaded: Cell<u64>,
+}
+
+impl std::fmt::Debug for SkiaText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SkiaText")
+            .field("loaded", &self.loaded.get())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for SkiaText {
@@ -154,17 +173,50 @@ impl Default for SkiaText {
 }
 
 impl SkiaText {
+    /// Text measured and drawn with the system's fonts.
     pub fn new() -> Self {
         let mut fonts = FontCollection::new();
         fonts.set_default_font_manager(FontMgr::new(), None);
         Self {
-            fonts,
+            fonts: RefCell::new(fonts),
             cache: RefCell::new(HashMap::new()),
+            loaded: Cell::new(0),
         }
+    }
+
+    /// Loads the families the app bundled (`app(root).font(..)`) when they
+    /// changed: in front of the system's fonts, which still supply what a
+    /// bundled font lacks.
+    fn load_fonts(&self) {
+        let generation = morpho_core::font::fonts_generation();
+        if self.loaded.get() == generation {
+            return;
+        }
+        self.loaded.set(generation);
+        let system = FontMgr::new();
+        let mut provider = TypefaceFontProvider::new();
+        for family in morpho_core::font::families() {
+            for face in family.faces() {
+                match system.new_from_data(Data::new_copy(face.data), None) {
+                    Some(typeface) => {
+                        provider.register_typeface(typeface, Some(family.name()));
+                    }
+                    None if cfg!(debug_assertions) => {
+                        eprintln!("font: a file of {} could not be read", family.name())
+                    }
+                    None => {}
+                }
+            }
+        }
+        let mut fonts = self.fonts.borrow_mut();
+        fonts.set_asset_font_manager(Some(provider.into()));
+        fonts.clear_caches();
+        self.cache.borrow_mut().clear();
     }
 
     /// The shaped paragraph, from the cache when it was shaped before.
     fn paragraph(&self, text: &str, style: &TextStyle, width: f32) -> Rc<Paragraph> {
+        self.load_fonts();
         let key = ParagraphKey::new(text, style, width);
         if let Some(found) = self.cache.borrow().get(&key) {
             return found.clone();
@@ -182,10 +234,31 @@ impl SkiaText {
         let mut sk_style = SkTextStyle::new();
         sk_style.set_font_size(style.size);
         sk_style.set_color(sk_color(style.color));
-        sk_style.set_font_families(&FAMILIES);
-        if style.bold {
-            sk_style.set_font_style(FontStyle::bold());
+        // The bundled family first, the system's after it for what it lacks.
+        match style
+            .family
+            .or_else(morpho_core::font::default_family)
+            .and_then(morpho_core::font::family_name)
+        {
+            Some(name) => {
+                let mut families = vec![name.as_str()];
+                families.extend(FAMILIES);
+                sk_style.set_font_families(&families);
+            }
+            None => {
+                sk_style.set_font_families(&FAMILIES);
+            }
         }
+        let slant = if style.italic {
+            Slant::Italic
+        } else {
+            Slant::Upright
+        };
+        sk_style.set_font_style(FontStyle::new(
+            Weight::from(style.font_weight() as i32),
+            Width::NORMAL,
+            slant,
+        ));
         let mut paragraph_style = ParagraphStyle::new();
         paragraph_style.set_text_align(match style.align {
             TextAlign::Start => SkTextAlign::Start,
@@ -196,7 +269,7 @@ impl SkiaText {
             paragraph_style.set_max_lines(style.max_lines as usize);
             paragraph_style.set_ellipsis("\u{2026}");
         }
-        let mut builder = ParagraphBuilder::new(&paragraph_style, self.fonts.clone());
+        let mut builder = ParagraphBuilder::new(&paragraph_style, self.fonts.borrow().clone());
         builder.push_style(&sk_style);
         builder.add_text(text);
         let mut paragraph = builder.build();
@@ -319,6 +392,16 @@ pub struct Renderer {
     frame: Cell<u64>,
 }
 
+impl std::fmt::Debug for Renderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Renderer")
+            .field("frame", &self.frame.get())
+            .field("image_bytes", &self.image_bytes.get())
+            .field("image_budget", &self.image_budget)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for Renderer {
     fn default() -> Self {
         Self::new()
@@ -326,6 +409,7 @@ impl Default for Renderer {
 }
 
 impl Renderer {
+    /// A renderer with no image decoded yet.
     pub fn new() -> Self {
         Self {
             text: Rc::new(SkiaText::new()),
@@ -412,6 +496,53 @@ impl Renderer {
                     paint.set_color(sk_color(*color));
                     canvas.draw_round_rect(sk_rect(*rect), *radius, *radius, &paint);
                 }
+                DrawCmd::Shadow {
+                    rect,
+                    radius,
+                    offset,
+                    blur,
+                    spread,
+                    color,
+                } => {
+                    let mut shadow = Paint::default();
+                    shadow.set_anti_alias(true);
+                    shadow.set_color(sk_color(*color));
+                    // CSS blur radius = 2 sigma.
+                    if *blur > 0.0 {
+                        shadow.set_mask_filter(MaskFilter::blur(
+                            BlurStyle::Normal,
+                            *blur / 2.0,
+                            false,
+                        ));
+                    }
+                    let r = sk_rect(Rect::new(
+                        rect.x - spread + offset.0,
+                        rect.y - spread + offset.1,
+                        rect.width + 2.0 * spread,
+                        rect.height + 2.0 * spread,
+                    ));
+                    let corner = (radius + spread).max(0.0);
+                    canvas.draw_round_rect(r, corner, corner, &shadow);
+                }
+                DrawCmd::FillPath {
+                    svg,
+                    x,
+                    y,
+                    scale,
+                    color,
+                } => {
+                    if let Some(path) = skia_safe::Path::from_svg(svg.as_ref()) {
+                        let mut fill = Paint::default();
+                        fill.set_anti_alias(true);
+                        fill.set_style(PaintStyle::Fill);
+                        fill.set_color(sk_color(*color));
+                        canvas.save();
+                        canvas.translate((*x, *y));
+                        canvas.scale((*scale, *scale));
+                        canvas.draw_path(&path, &fill);
+                        canvas.restore();
+                    }
+                }
                 DrawCmd::StrokeRoundRect {
                     rect,
                     radius,
@@ -495,6 +626,8 @@ impl Renderer {
                 DrawCmd::PushLayer {
                     opacity,
                     scale,
+                    rotation,
+                    offset,
                     pivot,
                 } => {
                     let opacity = opacity.clamp(0.0, 1.0);
@@ -503,9 +636,17 @@ impl Renderer {
                     } else {
                         canvas.save();
                     }
-                    if *scale != 1.0 {
+                    if *offset != (0.0, 0.0) {
+                        canvas.translate(*offset);
+                    }
+                    if *scale != (1.0, 1.0) || *rotation != 0.0 {
                         canvas.translate(*pivot);
-                        canvas.scale((*scale, *scale));
+                        if *rotation != 0.0 {
+                            canvas.rotate(*rotation, None);
+                        }
+                        if *scale != (1.0, 1.0) {
+                            canvas.scale(*scale);
+                        }
                         canvas.translate((-pivot.0, -pivot.1));
                     }
                 }
@@ -617,6 +758,30 @@ mod tests {
     }
 
     #[test]
+    fn a_shadow_falls_soft_under_its_shape() {
+        // A 20 x 10 black shadow, 4 down and blurred over 4, on white.
+        let mut list = DisplayList::new();
+        list.push(DrawCmd::Clear(Color::WHITE))
+            .push(DrawCmd::Shadow {
+                rect: Rect::new(10.0, 10.0, 20.0, 10.0),
+                radius: 2.0,
+                offset: (0.0, 4.0),
+                blur: 4.0,
+                spread: 0.0,
+                color: Color::BLACK,
+            });
+        let buf = Renderer::new()
+            .render_bgra(&list, 40, 40, 1.0)
+            .expect("render");
+        let [b, ..] = pixel(&buf, 40, 20, 18);
+        assert!(b < 40, "dark under the middle: {b}");
+        let [b, ..] = pixel(&buf, 40, 20, 25);
+        assert!(b > 40 && b < 250, "fading past the edge: {b}");
+        assert_eq!(pixel(&buf, 40, 20, 36)[0], 255, "white further away");
+        assert_eq!(pixel(&buf, 40, 20, 3)[0], 255, "nothing above");
+    }
+
+    #[test]
     fn the_magnifier_draws_an_enlarged_copy_of_what_is_drawn() {
         // Logical: a red square at the left, magnified 2x into (20, 0)-(40, 20).
         let mut list = DisplayList::new();
@@ -684,7 +849,9 @@ mod tests {
         list.push(DrawCmd::Clear(Color::WHITE))
             .push(DrawCmd::PushLayer {
                 opacity: 0.5,
-                scale: 0.5,
+                scale: (0.5, 0.5),
+                rotation: 0.0,
+                offset: (0.0, 0.0),
                 pivot: (20.0, 20.0),
             })
             .push(DrawCmd::FillRect {
@@ -712,6 +879,33 @@ mod tests {
             [255, 0, 0, 255],
             "after the group, unaffected"
         );
+    }
+
+    #[test]
+    fn a_layer_group_scaled_along_one_axis_stretches_from_its_pivot() {
+        // Material's overscroll: a red band 10 high at the top of a 40x40
+        // window, scaled 2x vertically from the top edge, covers 20 rows
+        // and keeps its width.
+        let mut list = DisplayList::new();
+        list.push(DrawCmd::Clear(Color::WHITE))
+            .push(DrawCmd::PushLayer {
+                opacity: 1.0,
+                scale: (1.0, 2.0),
+                rotation: 0.0,
+                offset: (0.0, 0.0),
+                pivot: (0.0, 0.0),
+            })
+            .push(DrawCmd::FillRect {
+                rect: Rect::new(10.0, 0.0, 20.0, 10.0),
+                color: Color::rgb(255, 0, 0),
+            })
+            .push(DrawCmd::PopLayer);
+        let buf = Renderer::new()
+            .render_bgra(&list, 40, 40, 1.0)
+            .expect("render");
+        assert_eq!(pixel(&buf, 40, 20, 15), [0, 0, 255, 255], "stretched down");
+        assert_eq!(pixel(&buf, 40, 20, 25), [255, 255, 255, 255], "not past 20");
+        assert_eq!(pixel(&buf, 40, 5, 5), [255, 255, 255, 255], "not wider");
     }
 
     #[test]
@@ -750,9 +944,7 @@ mod tests {
         let style = TextStyle {
             size: 20.0,
             color: Color::BLACK,
-            bold: false,
-            align: TextAlign::Start,
-            max_lines: 0,
+            ..TextStyle::DEFAULT
         };
         let size = renderer.text().measure("Hello", &style, f32::INFINITY);
         assert!(
@@ -791,14 +983,35 @@ mod tests {
     }
 
     #[test]
+    fn weights_italics_and_unknown_families_shape_apart() {
+        let text = SkiaText::new();
+        let style = TextStyle {
+            size: 14.0,
+            ..TextStyle::DEFAULT
+        };
+        let bold = TextStyle {
+            weight: 700,
+            ..style
+        };
+        let a = text.paragraph("Hello", &style, 100.0);
+        let b = text.paragraph("Hello", &bold, 100.0);
+        assert!(!Rc::ptr_eq(&a, &b), "a weight is part of the key");
+        let missing = TextStyle {
+            family: Some(morpho_core::font::family_id("Not A Font")),
+            italic: true,
+            ..style
+        };
+        let c = text.paragraph("Hello", &missing, 100.0);
+        assert!(c.max_intrinsic_width() > 0.0, "the system's font stands in");
+    }
+
+    #[test]
     fn paragraphs_are_shaped_once() {
         let text = SkiaText::new();
         let style = TextStyle {
             size: 14.0,
             color: Color::BLACK,
-            bold: false,
-            align: TextAlign::Start,
-            max_lines: 0,
+            ..TextStyle::DEFAULT
         };
         let a = text.paragraph("Hello", &style, 100.0);
         let b = text.paragraph("Hello", &style, 100.0);

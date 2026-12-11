@@ -2,6 +2,7 @@
 name = "counter"
 version = "0.0.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "The Morpho counter sample: one source, run on Android, iOS and in a desktop window"
@@ -20,3 +21,6 @@ path = "src/main.rs"
 # The one crate a Morpho app depends on (docs/polish.md §9).
 morpho-ui = { path = "../../crates/morpho-ui", default-features = false }
 log = "0.4"
+
+[lints]
+workspace = true

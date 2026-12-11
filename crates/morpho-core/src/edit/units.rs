@@ -26,7 +26,9 @@ pub struct ByteIdx(pub usize);
 /// the start of the next.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Affinity {
+    /// With the text before it: the end of the previous line.
     Upstream,
+    /// With the text after it: the start of the next line.
     #[default]
     Downstream,
 }
@@ -35,8 +37,11 @@ pub enum Affinity {
 /// extends the selection; `focus` moves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Selection {
+    /// The end that stays put while the selection grows.
     pub anchor: CharIdx,
+    /// The end that moves (the caret).
     pub focus: CharIdx,
+    /// Which line the caret belongs to at a soft line break.
     pub affinity: Affinity,
 }
 
@@ -59,14 +64,17 @@ impl Selection {
         }
     }
 
+    /// Whether it is a caret: an empty selection.
     pub fn is_collapsed(&self) -> bool {
         self.anchor == self.focus
     }
 
+    /// The selection's first position.
     pub fn start(&self) -> CharIdx {
         self.anchor.min(self.focus)
     }
 
+    /// The selection's position past its last char.
     pub fn end(&self) -> CharIdx {
         self.anchor.max(self.focus)
     }
@@ -106,7 +114,7 @@ pub(crate) fn byte_to_char(text: &Rope, pos: ByteIdx) -> CharIdx {
 
 /// The grapheme boundary before `pos` (or 0). `pos` may sit inside a cluster;
 /// then the cluster's start is returned.
-pub(crate) fn prev_grapheme(text: RopeSlice, pos: usize) -> usize {
+pub(crate) fn prev_grapheme(text: RopeSlice<'_>, pos: usize) -> usize {
     let pos = pos.min(text.len_chars());
     if pos == 0 {
         return 0;
@@ -132,7 +140,7 @@ pub(crate) fn prev_grapheme(text: RopeSlice, pos: usize) -> usize {
 }
 
 /// The grapheme boundary after `pos` (or the end).
-pub(crate) fn next_grapheme(text: RopeSlice, pos: usize) -> usize {
+pub(crate) fn next_grapheme(text: RopeSlice<'_>, pos: usize) -> usize {
     let len = text.len_chars();
     if pos >= len {
         return len;
@@ -159,6 +167,6 @@ pub(crate) fn next_grapheme(text: RopeSlice, pos: usize) -> usize {
 }
 
 /// Whether `pos` sits on a grapheme boundary.
-pub(crate) fn is_grapheme_boundary(text: RopeSlice, pos: usize) -> bool {
+pub(crate) fn is_grapheme_boundary(text: RopeSlice<'_>, pos: usize) -> bool {
     pos == 0 || pos >= text.len_chars() || next_grapheme(text, prev_grapheme(text, pos)) == pos
 }

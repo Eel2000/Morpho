@@ -1,0 +1,103 @@
+name: Publish the VS Code extension
+
+# Same flow as the crates (publish.yml), with VS Code's channels:
+#
+# - Pushing a tag `vscode-v<version>` publishes editors/vscode at the version
+#   in its package.json. VS Code tells pre-releases from releases by the
+#   minor version: an odd minor (0.1.x, 0.3.x) is a pre-release, tagged on
+#   `staging`; an even minor (0.2.x) is a release, tagged on `main`.
+# - Started by hand (Actions > Publish the VS Code extension > Run workflow),
+#   it only builds, tests and packages the .vsix unless told otherwise.
+#
+# Secrets (Settings > Secrets and variables > Actions), set by the
+# publisher, never shared: VSCE_PAT (Azure DevOps, Marketplace > Manage),
+# and optionally OVSX_PAT (open-vsx.org, for VSCodium and Cursor). The
+# `vscode-marketplace` environment can require an approval before
+# anything is uploaded. docs/publishing.md has the steps.
+on:
+  push:
+    tags: ["vscode-v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only build, test and package the .vsix; publish nothing"
+        type: boolean
+        default: true
+
+jobs:
+  publish:
+    name: vsce publish
+    runs-on: ubuntu-latest
+    environment: vscode-marketplace
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The version, its channel and its branch
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          minor=$(echo "$version" | cut -d. -f2)
+          if [ $((minor % 2)) -eq 1 ]; then
+            channel=pre-release branch=staging
+          else
+            channel=release branch=main
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "Morpho for VS Code $version: a $channel, from $branch."
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            if [ "$GITHUB_REF_NAME" != "vscode-v$version" ]; then
+              echo "The tag $GITHUB_REF_NAME does not match editors/vscode/package.json's version $version."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
+              echo "The tag $GITHUB_REF_NAME is not on $branch: a pre-release (odd minor) is tagged on staging, a release (even minor) on main."
+              exit 1
+            fi
+          fi
+      - name: Build and test
+        run: |
+          npm install --no-audit --no-fund
+          npm run compile
+          npm test
+      - name: Package
+        run: |
+          flag=""
+          [ "${{ steps.version.outputs.channel }}" = "pre-release" ] && flag="--pre-release"
+          npx --yes @vscode/vsce package $flag --no-dependencies -o "morpho-${{ steps.version.outputs.version }}.vsix"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: morpho-vscode-${{ steps.version.outputs.version }}
+          path: editors/vscode/morpho-${{ steps.version.outputs.version }}.vsix
+      # A version already published is skipped, so a run can be repeated.
+      - name: Publish to the VS Code Marketplace
+        if: ${{ inputs.dry_run != true }}
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "The VSCE_PAT secret is not set: see docs/publishing.md."
+            exit 1
+          fi
+          # The .vsix already says whether it is a pre-release.
+          npx --yes @vscode/vsce publish --skip-duplicate \
+            --packagePath "morpho-${{ steps.version.outputs.version }}.vsix"
+      - name: Publish to Open VSX
+        if: ${{ inputs.dry_run != true }}
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "No OVSX_PAT secret: Open VSX skipped."
+            exit 0
+          fi
+          npx --yes ovsx publish "morpho-${{ steps.version.outputs.version }}.vsix" --skip-duplicate -p "$OVSX_PAT"
