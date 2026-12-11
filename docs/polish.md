@@ -19,6 +19,10 @@ M4's work goes to `phase/m4` (CONTRIBUTING.md), which reaches `staging` once tri
 9. [Shipping: `morpho-ui`, `morpho-cli`, crates.io, budgets](#9-shipping-morpho-ui-morpho-cli-cratesio-budgets)
 10. [Decisions](#10-decisions)
 11. [Testing](#11-testing)
+12. [Accessibility](#12-accessibility-added-2026-12-11)
+13. [Permissions and notifications](#13-permissions-and-notifications-added-2026-12-11)
+14. [Watch mode: a hot restart](#14-watch-mode-a-hot-restart-added-2026-12-11)
+15. [Overscroll: stretch and bounce](#15-overscroll-stretch-and-bounce-proposed-2026-12-11)
 
 ## 1. Scope and order
 
@@ -447,3 +451,99 @@ It is a hot **restart**, not Flutter's hot reload: the app starts again from its
 - keeping the navigation stack across a restart (the route is plain data, so it could be saved and restored);
 - file-system events instead of polling, if the poll proves slow on big projects;
 - measuring the Android cycle on a device (save to visible change).
+
+## 15. Overscroll: stretch and bounce (proposed 2026-12-11)
+
+**Status: proposed, nothing built.** Asked for after the `phase/m4` check on the Galaxy A15: does a scroll whose content fits still react when it is pulled?
+
+**What Morpho does today:**
+
+- A scroll stops dead at both edges. `Tree::scroll_by` clamps the offset to `0..=max_scroll` (`tree/mod.rs`), so a drag past an edge moves nothing, and a fling stops when it reaches the end (`App::step_fling`).
+- A drag only goes to a scroll that can move (`max_scroll > 0`), so a scroll whose content fits ignores it.
+- The one exception is `.refreshable(..)`. At the top, a downward drag pulls at half the finger's speed, even when the content fits (app-basics.md §6). Material slides its indicator over the content; Cupertino moves the content down.
+- controls.md promises "Android stretch overscroll, iOS bounce" for `scroll`. Neither exists.
+
+**What the platforms do:**
+
+- **Android 12 and later** replaced the edge glow with a *stretch*.
+  - Pulled past an edge, the content stretches along the axis, more slowly than the finger. Released, it relaxes back.
+  - A fling that reaches the edge stretches it in proportion to its speed (`EdgeEffect.onAbsorb`), then relaxes.
+  - The platform draws the stretch as a warp of the rendered content; the content itself does not move.
+  - Classic views overscroll only when their content scrolls (`OVER_SCROLL_IF_CONTENT_SCROLLS`, the default).
+- **iOS:** the content itself moves past the edge on a rubber band, following the finger less and less, and springs back on release. A fling runs past the edge, slows quickly and comes back.
+  - UIKit's `UIScrollView` bounces only when its content is larger than it, unless `alwaysBounceVertical` is set.
+  - SwiftUI's `ScrollView` and `List` bounce vertically even when the content fits. `.scrollBounceBehavior(.basedOnSize)` (iOS 16.4) turns that off.
+
+**Proposed:**
+
+- **API:** `.overscroll(Overscroll::..)` on `scroll`, `list` and `lazy_vgrid`:
+  - `Automatic`, the default: what the platform's own toolkit does (below);
+  - `WhenScrollable`: only when the content is longer than the scroll, on that axis;
+  - `Always`: also when the content fits;
+  - `Never`.
+- **`Automatic`:**
+  - Material: the stretch, when the content scrolls, on both axes.
+  - Cupertino: the bounce. Vertical scrolls bounce even when their content fits, as in SwiftUI; horizontal ones only when it scrolls.
+  - Text areas never overscroll: at their end they keep handing the drag to the page (§6, Text areas).
+- **Dragging:**
+  - The drag goes to the same scroll as today. If no scroll under the finger can move that way, it goes to the innermost one that can overscroll that way: today's fallback, minus the scrolls that cannot overscroll.
+  - The part of a drag that the scroll cannot take, past `0` or `max_scroll`, is added to a *pull*: the finger's distance past the edge. What shows depends on the pull:
+    - Cupertino: a rubber band, `d × (1 − 1 / (pull × 0.55 / d + 1))`, with `d` the scroll's visible length. This is the curve commonly used to match `UIScrollView`. It follows the finger at about half speed at first and never goes past `d`.
+    - Material: a stretch factor, `1 + s(pull / d)`, with `s` rising quickly and then flattening. Its constants are set side by side with Android 16 on the phones.
+  - Moving the finger back first undoes the pull, then scrolls. So returning the finger to where the drag started returns the content exactly to the edge, as the refresh pull does today.
+  - Lifting the finger while pulled starts a spring back to the edge, with no fling.
+  - A finger landing on a scroll that is springing back catches it where it is (the pull is recomputed from what shows). That touch taps nothing, as when it stops a fling.
+- **Flings:**
+  - A fling that reaches the edge no longer just stops. Its remaining speed starts the same spring from the edge (position 0, that speed).
+  - Cupertino: the content goes out past the edge and comes back. Material: the stretch jumps and relaxes.
+  - The springs are critically damped: about 0.4 s to settle on Cupertino, and the platform's relax time on Material. Both are tuned against the simulator and the phones.
+- **Drawing:**
+  - The overscroll is kept apart from the offset. Each scroll node gets an `overscroll` (signed, logical pixels along its axis, below zero past the start) next to `scroll` and `max_scroll`.
+    - `scroll_by` stays clamped, so everything that reads the offset is unchanged: lazy stacks build the same rows, and `.scroll_offset(state)` stays within `0..=max`.
+    - Setting the offset from a state while overscrolled drops the overscroll.
+  - Cupertino: paint moves the scroll's content by the overscroll, inside the scroll's clip. The gap it uncovers shows what is behind the content.
+  - Material: paint wraps the content in a layer scaled along the axis only, pivoted on the pulled edge.
+    - `DrawCmd::PushLayer`'s `scale` becomes `(x, y)`. Today's callers pass the same value twice, and the Skia backend calls `scale(x, y)`.
+    - Android's own stretch is a warp that stretches the content near the edge more. A plain axis scale is the first step. If the side-by-side check shows the difference, a `Stretch` draw command with a Skia runtime shader comes later.
+  - While overscrolled, only painting changes: no layout and no component runs, as when scrolling.
+- **Pull to refresh:**
+  - Material: unchanged. At the top of a refreshable scroll the pull belongs to the refresh: the indicator slides over the content, with no stretch. The bottom edge stretches.
+  - Cupertino: the refresh's pull becomes the bounce. The content moves down on the rubber band instead of at half speed, and the indicator shows in the gap. The threshold (64) and the resting place (56) are measured on what shows. This is one mechanism instead of two, as with `UIRefreshControl`.
+- **With the rest:**
+  - **Sheets:** a sheet's drag keeps precedence. A downward drag on a scroll at its top moves the sheet (and can close it), as today; the scroll's bottom edge overscrolls.
+  - **Swipe rows:** unchanged; a horizontal drag on a row is the row's.
+  - **Nested scrolls:** a horizontal strip at its end overscrolls itself instead of handing the drag on, on both platforms.
+  - **Scroll effects:** `ScrollPhase` gets `overscroll()`, the enclosing scroll's signed overscroll. On Cupertino the positions in the phase include the movement, since the content really moves. This is what the stretching header listed in §5 as still to come needs.
+  - **Wheel and trackpad** (the desktop preview): no overscroll; they stay clamped. macOS's elastic trackpad scrolling is after V1.
+  - **Reduce motion:** no change, as for flings, which already ignore it. The overscroll follows the finger, and its release is a short spring. To confirm on both platforms.
+  - **Screen readers** scroll by actions, which never overscroll.
+- **Where it goes:**
+  - `tree/mod.rs`: the node's `overscroll`, set without layout. `tree/paint.rs`: the translation or the axis layer.
+  - `app/overscroll.rs` (like `refresh.rs` and `swipe.rs`): the pull per look, the drag's leftover, the release and the spring. It is stepped each frame with the fling, and `step_fling` hands its speed over at the edge.
+  - `app.rs`: drag targets (`can_scroll` admits scrolls that can overscroll), the release, and catching a spring.
+  - `view/scroll.rs` and the lazy containers: `.overscroll(..)`.
+  - `display_list.rs` and `morpho-skia`: the axis scale.
+  - `app/refresh.rs`: Cupertino's pull on top of the bounce.
+  - Docs: controls.md's `scroll` row then matches; app-basics.md §6's refresh paragraph; §5's still-to-come header.
+- **Gallery:**
+  - The Lists page shows both edges on its long list.
+  - A short "Overscroll" section (three rows that fit) with a segmented picker: Automatic, When scrollable, Always, Never.
+- **Testing:**
+  - Core tests, with the test clock:
+    - Cupertino: a drag past the top leaves the offset at 0 and shows the rubber band (less than the finger, never past the visible length). Dragging back undoes it before scrolling. The release returns to 0 within 0.6 s, with no fling.
+    - Material: the same drag gives an axis layer pivoted on the top edge, and nothing moves.
+    - A fling into the end overscrolls and comes back to 0.
+    - Content that fits: Cupertino vertical bounces, Material does not. `Always`, `Never` and `WhenScrollable` on both looks.
+    - A text area at its end hands the drag to the page, which overscrolls. A strip at its end overscrolls itself. A sheet still takes a downward drag at its scroll's top.
+    - Cupertino refresh: the threshold measured on the bounce. Material refresh unchanged.
+    - `.scroll_offset(state)` never leaves `0..=max`; `ScrollPhase::overscroll()`.
+  - Phones: the A15 and the Note20 side by side with a native list (Settings) for the stretch's amount and relax time. The iOS simulator side by side with a SwiftUI `List` on the Mac.
+
+**Decisions** (numbered for answers):
+
+1. **The overscroll kept apart from the offset**, which stays in `0..=max`. *Recommended:* lazy stacks, `.scroll_offset` and scroll effects keep working unchanged.
+2. **Material's stretch as an axis scale first**, with a shader warp only if the side-by-side check calls for it. *Recommended.*
+3. **`Automatic` as above** (Material: when the content scrolls; Cupertino: vertical always, horizontal when it scrolls). *Recommended*, after one check on the phones: if a short Compose list stretches on Android 16, Material's vertical default becomes "always" too.
+4. **Cupertino's pull to refresh built on the bounce.** *Recommended:* one mechanism, and the feel of `UIRefreshControl`.
+5. **The name `.overscroll(Overscroll::..)`**, its values following SwiftUI's `scrollBounceBehavior`, plus `Never`. *Recommended:* the name fits both a stretch and a bounce.
+6. **No overscroll for the wheel and the trackpad in M4.** *Recommended.*
