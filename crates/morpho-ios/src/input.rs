@@ -173,7 +173,7 @@ impl MorphoUndoManager {
         self.ivars()
             .view
             .load()
-            .and_then(|v| host::ime_history(v.ivars().session))
+            .and_then(|v| host::text_input::history(v.ivars().session))
             .unwrap_or((false, false))
     }
 
@@ -233,7 +233,7 @@ define_class!(
             if action == sel!(undoManager) {
                 true
             } else if undo || action == sel!(redo:) {
-                host::ime_history(self.ivars().session)
+                host::text_input::history(self.ivars().session)
                     .is_some_and(|(can_undo, can_redo)| if undo { can_undo } else { can_redo })
             } else {
                 match edit_action_for(action) {
@@ -243,7 +243,7 @@ define_class!(
                     Some(EditAction::Paste) => unsafe {
                         UIPasteboard::generalPasteboard().hasStrings()
                     },
-                    Some(a) => host::edit_actions().contains(&a),
+                    Some(a) => host::text_input::edit_actions().contains(&a),
                     None => false,
                 }
             }
@@ -273,13 +273,13 @@ define_class!(
         #[unsafe(method(cut:))]
         fn cut(&self, _sender: Option<&AnyObject>) {
             trace!("cut:");
-            host::edit_action(self.ivars().session, EditAction::Cut);
+            host::text_input::edit_action(self.ivars().session, EditAction::Cut);
         }
 
         #[unsafe(method(copy:))]
         fn copy(&self, _sender: Option<&AnyObject>) {
             trace!("copy:");
-            host::edit_action(self.ivars().session, EditAction::Copy);
+            host::text_input::edit_action(self.ivars().session, EditAction::Copy);
         }
 
         #[unsafe(method(paste:))]
@@ -289,14 +289,14 @@ define_class!(
             // SAFETY: the general pasteboard, on the main thread.
             let text = unsafe { UIPasteboard::generalPasteboard().string() };
             if let Some(text) = text {
-                host::ime_paste(self.ivars().session, text.to_string());
+                host::text_input::paste(self.ivars().session, text.to_string());
             }
         }
 
         #[unsafe(method(selectAll:))]
         fn select_all(&self, _sender: Option<&AnyObject>) {
             trace!("selectAll:");
-            host::edit_action(self.ivars().session, EditAction::SelectAll);
+            host::text_input::edit_action(self.ivars().session, EditAction::SelectAll);
         }
     }
 
@@ -317,7 +317,7 @@ define_class!(
             _configuration: &UIEditMenuConfiguration,
             _animator: &ProtocolObject<dyn UIEditMenuInteractionAnimating>,
         ) {
-            host::edit_menu_dismissed();
+            host::text_input::edit_menu_dismissed();
         }
     }
 
@@ -335,7 +335,7 @@ define_class!(
             trace!("insertText {text:?}");
             let session = self.ivars().session;
             if text == "\n" && !self.ivars().config.multiline {
-                host::ime_action(session);
+                host::text_input::action(session);
             } else {
                 self.command(|_| Some(Command::commit(text)));
             }
@@ -546,7 +546,7 @@ define_class!(
             if vertical {
                 // Lines as laid out (soft wraps), keeping the x.
                 let rows = if direction == UITextLayoutDirection::Up { -offset } else { offset };
-                host::ime_position_by_rows(self.ivars().session, from, rows)
+                host::text_input::position_by_rows(self.ivars().session, from, rows)
                     .and_then(|to| self.moved(to as isize))
             } else {
                 let delta = if direction == UITextLayoutDirection::Left { -offset } else { offset };
@@ -602,7 +602,7 @@ define_class!(
         fn first_rect(&self, range: &UITextRange) -> CGRect {
             let (a, b) = offsets_of(range);
             let session = self.ivars().session;
-            let (Some(start), Some(end)) = (host::ime_caret_at(session, a), host::ime_caret_at(session, b)) else {
+            let (Some(start), Some(end)) = (host::text_input::caret_at(session, a), host::text_input::caret_at(session, b)) else {
                 return CGRect::ZERO;
             };
             let rect = if (start.y - end.y).abs() < 0.5 {
@@ -615,7 +615,7 @@ define_class!(
 
         #[unsafe(method(caretRectForPosition:))]
         fn caret_rect(&self, position: &UITextPosition) -> CGRect {
-            match host::ime_caret_at(self.ivars().session, offset_of(position)) {
+            match host::text_input::caret_at(self.ivars().session, offset_of(position)) {
                 Some(r) => self.local(Rect::new(r.x - 1.0, r.y, 2.0, r.height)),
                 None => CGRect::ZERO,
             }
@@ -632,7 +632,7 @@ define_class!(
             // `?` does not work directly in a `define_class!` body.
             (|| -> Option<Retained<UITextPosition>> {
                 let p = self.window_point(point);
-                let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
+                let offset = host::text_input::position_at(self.ivars().session, p.0, p.1)?;
                 Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), offset)))
             })()
         }
@@ -642,7 +642,7 @@ define_class!(
             // `?` does not work directly in a `define_class!` body.
             (|| -> Option<Retained<UITextPosition>> {
                 let p = self.window_point(point);
-                let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
+                let offset = host::text_input::position_at(self.ivars().session, p.0, p.1)?;
                 let (a, b) = offsets_of(range);
                 Some(Retained::into_super(MorphoTextPosition::new(self.mtm(), offset.clamp(a, b))))
             })()
@@ -653,7 +653,7 @@ define_class!(
             // `?` does not work directly in a `define_class!` body.
             (|| -> Option<Retained<UITextRange>> {
                 let p = self.window_point(point);
-                let offset = host::ime_position_at(self.ivars().session, p.0, p.1)?;
+                let offset = host::text_input::position_at(self.ivars().session, p.0, p.1)?;
                 let end = (offset + 1).min(self.len16());
                 Some(Retained::into_super(MorphoTextRange::new(self.mtm(), offset, end)))
             })()
@@ -727,7 +727,7 @@ impl MorphoTextInputView {
     }
 
     fn live(&self) -> Option<morpho_core::edit::ImeSnapshot> {
-        host::ime_snapshot().filter(|s| s.session == self.ivars().session)
+        host::text_input::snapshot().filter(|s| s.session == self.ivars().session)
     }
 
     /// Catches up with the editor, telling the keyboard nothing (it made
@@ -738,7 +738,7 @@ impl MorphoTextInputView {
 
     /// Runs a keyboard command, then catches up.
     fn command(&self, build: impl FnOnce(&morpho_core::edit::Editor) -> Option<Command>) -> bool {
-        let done = host::ime_command(self.ivars().session, build);
+        let done = host::text_input::command(self.ivars().session, build);
         self.refresh();
         done
     }
@@ -886,7 +886,9 @@ pub(crate) fn begin_touch() {
     // A touch may open the edit menu: does it offer Paste? `hasStrings`
     // does not read the clipboard, so it shows no prompt.
     // SAFETY: the general pasteboard, on the main thread.
-    host::set_clipboard_has_text(unsafe { UIPasteboard::generalPasteboard().hasStrings() });
+    host::text_input::set_clipboard_has_text(unsafe {
+        UIPasteboard::generalPasteboard().hasStrings()
+    });
     let view = INPUT.with_borrow(|v| v.clone());
     if let Some(view) = view {
         if let Some(delegate) = view.ivars().delegate.borrow().as_ref().and_then(Weak::load) {
@@ -923,7 +925,7 @@ pub(crate) fn apply(requests: Vec<ImeRequest>, parent: &UIView) {
                     view.becomeFirstResponder();
                     continue;
                 }
-                let frame = host::ime_snapshot().map_or(Rect::default(), |s| s.frame);
+                let frame = host::text_input::snapshot().map_or(Rect::default(), |s| s.frame);
                 let view = MorphoTextInputView::new(mtm, session, config, frame);
                 parent.addSubview(&view);
                 view.becomeFirstResponder();
@@ -950,7 +952,7 @@ pub(crate) fn apply(requests: Vec<ImeRequest>, parent: &UIView) {
                 } else {
                     with_input(session, |v| v.notify_selection_change());
                 }
-                if let Some(snap) = host::ime_snapshot() {
+                if let Some(snap) = host::text_input::snapshot() {
                     with_input(session, |v| v.setFrame(cg(snap.frame)));
                 }
             }
@@ -974,7 +976,7 @@ pub(crate) fn apply(requests: Vec<ImeRequest>, parent: &UIView) {
                 // would prompt.
                 // SAFETY: the general pasteboard, on the main thread.
                 if let Some(text) = unsafe { UIPasteboard::generalPasteboard().string() } {
-                    host::ime_paste(session, text.to_string());
+                    host::text_input::paste(session, text.to_string());
                 }
             }
         }
