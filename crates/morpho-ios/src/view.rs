@@ -88,8 +88,10 @@ define_class!(
 
         /// What the app reports, one element per node, in reading order.
         #[unsafe(method(accessibilityElements))]
-        fn accessibility_elements(&self) -> Option<Retained<NSArray<crate::a11y::MorphoElement>>> {
-            Some(crate::a11y::elements(self))
+        /// Returned autoreleased (the getter's convention): `Retained` is not
+        /// a return type `define_class!` accepts here.
+        fn accessibility_elements(&self) -> *mut NSArray<crate::a11y::MorphoElement> {
+            Retained::autorelease_return(crate::a11y::elements(self))
         }
 
         #[unsafe(method(touchesBegan:withEvent:))]
