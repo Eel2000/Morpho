@@ -15,3 +15,5 @@ softbuffer = "0.4.8"
 winit = "0.30.13"
 morpho-core.workspace = true
 morpho-skia.workspace = true
+# The preview server's messages.
+serde_json = "1"

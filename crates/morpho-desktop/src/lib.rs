@@ -7,6 +7,14 @@
 //!     morpho_desktop::run(my_app);   // fn my_app() -> impl View
 //! }
 //! ```
+//!
+//! It also serves the app's `#[preview]`s to the VS Code extension
+//! ([`serve`], docs/preview.md).
+
+mod qoi;
+mod serve;
+
+pub use serve::serve;
 
 use std::{
     num::NonZeroU32,
@@ -197,7 +205,14 @@ impl ApplicationHandler<Wake> for Host {
 
 /// Opens a window and runs the app until it is closed. `app` is a function
 /// returning the root view, or `app(root).provide(..)`.
+///
+/// With `MORPHO_PREVIEW=serve` (set by `morpho preview --serve`, which the
+/// VS Code extension runs) it serves the app's `#[preview]`s instead.
 pub fn run(app: impl IntoRoot) {
+    if std::env::var_os("MORPHO_PREVIEW").is_some_and(|v| v == "serve") {
+        serve();
+        return;
+    }
     let renderer = Renderer::new();
     let ui = App::new(app.into_root(), renderer.text());
     let mut host = Host {

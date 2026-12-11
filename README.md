@@ -66,6 +66,8 @@ cargo xtask ios run --app gallery         # the iOS simulator (macOS)
 
 Add `--watch` to rebuild and restart the app each time you save (a hot restart: the app starts again from its first screen).
 
+In VS Code, the [Morpho extension](editors/vscode) docks a live preview of each component beside the code: put `#[preview]` above a function that returns a view.
+
 **Next:** [create your own app](docs/getting-started.md#5-create-your-own-app), then follow the [guide](docs/guide.md) from a first view to lists, async work and text fields.
 
 ## Why Morpho

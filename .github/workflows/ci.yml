@@ -83,6 +83,35 @@ jobs:
           cat "$RUNNER_TEMP/watch.log"
           grep -q "Changed: lib.rs" "$RUNNER_TEMP/watch.log"
 
+  preview:
+    name: The preview server and the VS Code extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux system libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev
+      # Headless: the server needs no display.
+      - name: The gallery's previews are served, drawn and decoded
+        run: python3 .github/scripts/preview_smoke.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The extension compiles and its tests pass
+        working-directory: editors/vscode
+        run: |
+          npm install --no-audit --no-fund
+          npm run compile
+          npm test
+      - name: The extension packages
+        working-directory: editors/vscode
+        run: npx --yes @vscode/vsce package --no-dependencies -o morpho.vsix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: morpho-vscode
+          path: editors/vscode/morpho.vsix
+
   ios:
     name: iOS simulator app builds
     runs-on: macos-latest

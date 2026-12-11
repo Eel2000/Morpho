@@ -1,0 +1,101 @@
+{
+  "name": "morpho",
+  "displayName": "Morpho",
+  "description": "Live previews of Morpho components, docked by component, with devices, light and dark, Material and Cupertino; templates and running on Android and iOS.",
+  "version": "0.1.0",
+  "publisher": "EliezerBwana",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Eel2000/Morpho"
+  },
+  "homepage": "https://github.com/Eel2000/Morpho/blob/main/docs/preview.md",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Visualization", "Snippets", "Other"],
+  "keywords": ["rust", "morpho", "ui", "preview", "android", "ios"],
+  "activationEvents": [
+    "workspaceContains:**/Cargo.toml"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "morpho.openPreview", "title": "Open Preview", "category": "Morpho", "icon": "$(open-preview)" },
+      { "command": "morpho.openComponent", "title": "Open Component Preview", "category": "Morpho", "icon": "$(preview)" },
+      { "command": "morpho.openAll", "title": "Open All Components (docked)", "category": "Morpho", "icon": "$(layout)" },
+      { "command": "morpho.refresh", "title": "Refresh Preview", "category": "Morpho", "icon": "$(refresh)" },
+      { "command": "morpho.restartServer", "title": "Restart Preview Server", "category": "Morpho" },
+      { "command": "morpho.revealSource", "title": "Go to Preview Source", "category": "Morpho" },
+      { "command": "morpho.newProject", "title": "New Project…", "category": "Morpho" },
+      { "command": "morpho.newPage", "title": "New Page…", "category": "Morpho" },
+      { "command": "morpho.newComponent", "title": "New Component…", "category": "Morpho" },
+      { "command": "morpho.selectDevice", "title": "Select Device", "category": "Morpho", "icon": "$(device-mobile)" },
+      { "command": "morpho.refreshDevices", "title": "Refresh Devices", "category": "Morpho" },
+      { "command": "morpho.runOnDevice", "title": "Run on Selected Device", "category": "Morpho", "icon": "$(play)" },
+      { "command": "morpho.watchOnDevice", "title": "Run on Selected Device and Watch", "category": "Morpho", "icon": "$(debug-restart)" }
+    ],
+    "keybindings": [
+      { "command": "morpho.openPreview", "key": "ctrl+alt+p", "mac": "cmd+alt+p", "when": "editorLangId == rust" }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "morpho", "title": "Morpho", "icon": "media/morpho.svg" }
+      ]
+    },
+    "views": {
+      "morpho": [
+        { "id": "morpho.previews", "name": "Previews" }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        { "command": "morpho.openAll", "when": "view == morpho.previews", "group": "navigation@1" },
+        { "command": "morpho.refresh", "when": "view == morpho.previews", "group": "navigation@2" },
+        { "command": "morpho.selectDevice", "when": "view == morpho.previews", "group": "navigation@3" },
+        { "command": "morpho.runOnDevice", "when": "view == morpho.previews", "group": "navigation@4" }
+      ],
+      "view/item/context": [
+        { "command": "morpho.openComponent", "when": "view == morpho.previews && viewItem == component", "group": "inline" }
+      ],
+      "editor/title": [
+        { "command": "morpho.openPreview", "when": "editorLangId == rust", "group": "navigation" }
+      ]
+    },
+    "configuration": {
+      "title": "Morpho",
+      "properties": {
+        "morpho.command": {
+          "type": "string",
+          "default": "auto",
+          "description": "How to run Morpho's command line: `auto` (cargo xtask inside the Morpho repository, else morpho), or a command such as `morpho` or `cargo xtask`."
+        },
+        "morpho.preview.defaultDevice": {
+          "type": "string",
+          "default": "pixel-8",
+          "description": "The device previews use unless they name one (pixel-8, galaxy-a15, pixel-tablet, iphone-se, iphone-15, iphone-15-pro-max, ipad-air)."
+        },
+        "morpho.preview.refreshOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Rebuild the previews when a Rust or Cargo.toml file of the app is saved."
+        },
+        "morpho.preview.scale": {
+          "type": "number",
+          "default": 0,
+          "description": "Device pixels per logical pixel for preview frames. 0 follows the screen."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -w -p .",
+    "test": "node --test \"out/test/*.test.js\""
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "typescript": "^5.4.0"
+  }
+}
