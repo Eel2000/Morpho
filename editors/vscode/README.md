@@ -30,11 +30,38 @@ fn todo_row_preview() -> impl View {
 - **Refresh on save.** Saving rebuilds the previews. Build errors show in the panel, with the last frames dimmed. A preview that panics shows its message; the others keep running.
 - **Side bar.** The Morpho side bar lists components and their previews. Click a preview to jump to its source; **↗** on a frame does the same.
 
+## Start, debug, watch, release
+
+Choose a phone, an emulator or a simulator with **Morpho: Select Device** (the device in the status bar). Then:
+
+| | Command | Status bar | What runs |
+|---|---|---|---|
+| Start | **Morpho: Start on Device** | ▶ | `morpho <platform> run`: builds, installs, launches, shows the log |
+| Debug | **Morpho: Debug on Device** | 🐞 | `run --debug`: an unoptimised build with LLDB attached, in the terminal |
+| Watch | **Morpho: Start on Device and Watch** | 👁 | `run --watch`: restarts the app on each save |
+| Stop | **Morpho: Stop** | ■ | Stops what Morpho runs |
+| Build | **Morpho: Build for Device** | | `<platform> build` |
+| Release | **Morpho: Release Build** | | Android: an unsigned `.aab` through Gradle. iOS: a release build for the simulator |
+| Desktop | **Start in a Desktop Window** (and **…Watch**) | | `morpho preview`: the app in a window |
+| Doctor | **Morpho: Doctor** | | Which tools each platform still needs |
+
+- Each runs as a VS Code task in its own terminal, and compiler errors go to the Problems view.
+- They are also under **Terminal › Run Task › morpho**, and can go in `tasks.json`:
+
+  ```json
+  { "type": "morpho", "action": "watch", "platform": "android" }
+  ```
+
+**F5 and breakpoints.**
+
+- Add a Morpho configuration to `launch.json`, with `"target"` set to `desktop`, `android` or `ios`.
+- **desktop:** the app's window under VS Code's debugger, with breakpoints in the editor. It needs the [CodeLLDB](https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb) extension; the command offers to install it. **Morpho: Debug in a Desktop Window** does the same.
+- **android** and **ios:** `run --debug` with LLDB in a terminal. VS Code's own debugger does not attach to the phone yet.
+
 ## Also
 
 - **Morpho: New Project…, New Page…, New Component…** create an app (`morpho new`), or a page or component with its preview, added to its folder's `mod.rs`.
 - **Morpho: Select Device** lists phones and emulators (adb) and, on a Mac, the iOS simulators.
-- **Run on Selected Device** runs the app; **Run on Selected Device and Watch** restarts it on each save.
 
 ## Requirements
 

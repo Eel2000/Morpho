@@ -58,6 +58,10 @@ Previews are docked inside VS Code, next to the code, like Android Studio's Comp
   - **New Project…** (`morpho new`), and **New Page…** and **New Component…**, which write the file with its preview and add it to `mod.rs`;
   - **Select Device** (adb, and the iOS simulators on a Mac), with the choice in the status bar;
   - **Run on Selected Device**, and **…and Watch** (the `--watch` restart).
+- **The app's lifecycle** (a later PR of M4):
+  - start, debug, watch, stop, build, release, the desktop window and doctor, run as VS Code tasks with errors in Problems;
+  - buttons in the status bar;
+  - F5 through a `morpho` launch configuration: the desktop window under CodeLLDB with breakpoints, the phones with LLDB in a terminal.
 
 **Compared with XenoUI's extension**, which renders the `[Preview]` components of the active C# file while typing:
 

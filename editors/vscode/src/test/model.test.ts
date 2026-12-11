@@ -168,3 +168,22 @@ test('adb and simctl lists become run targets', () => {
   );
   assert.deepEqual(parseSimctl('not json'), []);
 });
+
+test('lifecycle actions become CLI arguments', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { cliArgs, ACTIONS, quote } = require('../actions');
+  const phone = { platform: 'android', id: 'R58N', name: 'A15' };
+  const sim = { platform: 'ios', id: '', name: 'iOS simulator' };
+  assert.deepEqual(cliArgs('start', 'shop', phone), ['android', 'run', '--app', 'shop', '--serial', 'R58N']);
+  assert.deepEqual(cliArgs('debug', 'shop', phone), ['android', 'run', '--app', 'shop', '--serial', 'R58N', '--debug']);
+  assert.deepEqual(cliArgs('watch', 'shop', sim), ['ios', 'run', '--app', 'shop', '--watch']);
+  assert.deepEqual(cliArgs('build', 'shop', sim), ['ios', 'build', '--app', 'shop']);
+  assert.deepEqual(cliArgs('release', 'shop', phone), ['android', 'release', '--app', 'shop']);
+  assert.deepEqual(cliArgs('release', 'shop', sim), ['ios', 'build', '--app', 'shop', '--release']);
+  assert.deepEqual(cliArgs('start', 'shop'), ['android', 'run', '--app', 'shop']);
+  assert.deepEqual(cliArgs('desktopWatch', 'shop'), ['preview', '--app', 'shop', '--watch']);
+  assert.deepEqual(cliArgs('doctor', 'shop', phone), ['doctor']);
+  assert.equal(ACTIONS.build.longRunning, false);
+  assert.equal(quote('--app'), '--app');
+  assert.equal(quote('/my apps/x'), '"/my apps/x"');
+});

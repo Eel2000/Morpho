@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 
+import { Action, ACTIONS, cliArgs, quote } from './actions';
 import { listTargets, RunTarget } from './devices';
 import { DEFAULT_SETTINGS, findPreviewFunctions, packageName, PanelSettings } from './model';
 import { ComponentPanel, PreviewHost } from './panel';
@@ -35,6 +36,20 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
   private readonly lensesChanged = new vscode.EventEmitter<void>();
   readonly onDidChangeCodeLenses = this.lensesChanged.event;
   private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
+  private readonly buttons = (
+    [
+      ['$(play)', 'morpho.start', 'Morpho: Start on the device'],
+      ['$(debug-alt)', 'morpho.debug', 'Morpho: Debug on the device'],
+      ['$(eye)', 'morpho.watch', 'Morpho: Start and watch (restart on save)'],
+      ['$(debug-stop)', 'morpho.stop', 'Morpho: Stop'],
+    ] as const
+  ).map(([text, command, tooltip], i) => {
+    const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49 - i);
+    item.text = text;
+    item.command = command;
+    item.tooltip = tooltip;
+    return item;
+  });
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.status.command = 'morpho.selectDevice';
@@ -258,6 +273,7 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
     this.status.text = t ? `$(device-mobile) ${t.name}` : '$(device-mobile) Select device';
     this.status.tooltip = 'Morpho: the device to run the app on';
     this.status.show();
+    for (const button of this.buttons) button.show();
   }
 
   async selectDevice(): Promise<void> {
@@ -278,22 +294,74 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
     this.showTarget();
   }
 
-  async runOnDevice(watch: boolean): Promise<void> {
+  /** Start, debug, watch, build, release…: a VS Code task, so errors reach Problems. */
+  async runAction(action: Action): Promise<void> {
     const app = this.currentApp();
     if (!app) {
-      void vscode.window.showWarningMessage('Morpho: open a file of the app to run.');
+      void vscode.window.showWarningMessage('Morpho: open a file of the app first.');
       return;
     }
-    let target = this.target();
-    if (!target) {
-      await this.selectDevice();
+    let target: RunTarget | undefined;
+    if (ACTIONS[action].onDevice) {
       target = this.target();
-      if (!target) return;
+      if (!target) {
+        await this.selectDevice();
+        target = this.target();
+        if (!target) return;
+      }
     }
-    const args = [target.platform, 'run', '--app', app.name];
-    if (target.id) args.push(target.platform === 'android' ? '--serial' : '--device', target.id);
-    if (watch) args.push('--watch');
-    this.terminal(app.cwd).sendText([...app.command, ...args].map(quote).join(' '));
+    await vscode.tasks.executeTask(makeTask(app, action, target));
+  }
+
+  /** Stops the app's running tasks (start, watch, debug, desktop). */
+  stop(): void {
+    const running = vscode.tasks.taskExecutions.filter((e) => e.task.definition.type === 'morpho');
+    for (const execution of running) execution.terminate();
+    if (running.length === 0) void vscode.window.setStatusBarMessage('Morpho: nothing is running', 2000);
+  }
+
+  /**
+   * Debugs the app in its desktop window with VS Code's debugger
+   * (CodeLLDB): breakpoints in the editor. Android and iOS debug in the
+   * terminal (`run --debug`, the NDK's LLDB or rust-lldb).
+   */
+  async debugDesktop(): Promise<void> {
+    const app = this.currentApp();
+    if (!app) return;
+    if (!vscode.extensions.getExtension(CODELLDB)) {
+      const choice = await vscode.window.showInformationMessage(
+        'Morpho: debugging the desktop window uses the CodeLLDB extension.',
+        'Install CodeLLDB',
+      );
+      if (choice) await vscode.commands.executeCommand('workbench.extensions.installExtension', CODELLDB);
+      return;
+    }
+    const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(app.dir));
+    await vscode.debug.startDebugging(folder, desktopDebugConfig(app));
+  }
+
+  /** Tasks for the current app, for Terminal > Run Task. */
+  provideTasks(): vscode.Task[] {
+    const app = this.currentApp();
+    if (!app) return [];
+    const target = this.target();
+    return (Object.keys(ACTIONS) as Action[])
+      .filter((a) => !ACTIONS[a].onDevice || target)
+      .map((a) => makeTask(app, a, target));
+  }
+
+  /** A `"type": "morpho"` task from tasks.json. */
+  resolveTask(task: vscode.Task): vscode.Task | undefined {
+    const d = task.definition as MorphoTaskDefinition;
+    if (!(d.action in ACTIONS)) return undefined;
+    const app = (d.app && this.app?.name === d.app ? this.app : undefined) ?? this.currentApp();
+    if (!app) return undefined;
+    const target: RunTarget | undefined = d.platform
+      ? { platform: d.platform, id: d.device ?? '', name: d.device ?? d.platform }
+      : this.target();
+    const resolved = makeTask(d.app ? { ...app, name: d.app } : app, d.action, target);
+    resolved.definition = d;
+    return resolved;
   }
 
   private terminal(cwd: string): vscode.Terminal {
@@ -351,13 +419,9 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
     this.serverProcess?.dispose();
     for (const panel of [...this.panels.values()]) panel.dispose();
     this.status.dispose();
+    for (const button of this.buttons) button.dispose();
     this.output.dispose();
   }
-}
-
-/** Quotes a shell word when it needs it. */
-function quote(word: string): string {
-  return /^[\w./:@=-]+$/.test(word) ? word : `"${word.replace(/(["\\$`])/g, '\\$1')}"`;
 }
 
 /** The app whose folder holds `start`: the nearest Cargo.toml with a package. */
@@ -405,6 +469,63 @@ function describe(name: string, dir: string): AppInfo {
   return { name, dir, command: ['morpho'], cwd: dir };
 }
 
+const CODELLDB = 'vadimcn.vscode-lldb';
+
+interface MorphoTaskDefinition extends vscode.TaskDefinition {
+  action: Action;
+  app?: string;
+  platform?: 'android' | 'ios';
+  device?: string;
+}
+
+/** A task running Morpho's CLI for `action`. */
+function makeTask(app: AppInfo, action: Action, target?: RunTarget): vscode.Task {
+  const info = ACTIONS[action];
+  const definition: MorphoTaskDefinition = { type: 'morpho', action, app: app.name };
+  if (info.onDevice && target) {
+    definition.platform = target.platform;
+    if (target.id) definition.device = target.id;
+  }
+  const [command, ...prefix] = app.command;
+  const execution = new vscode.ShellExecution(
+    command,
+    [...prefix, ...cliArgs(action, app.name, info.onDevice ? target : undefined)].map((w) => ({
+      value: w,
+      quoting: vscode.ShellQuoting.Strong,
+    })),
+    { cwd: app.cwd },
+  );
+  const where = info.onDevice && target ? ` on ${target.name}` : '';
+  const task = new vscode.Task(
+    definition,
+    vscode.TaskScope.Workspace,
+    `${info.title} ${app.name}${where}`,
+    'morpho',
+    execution,
+    ['$morpho-rustc'],
+  );
+  task.isBackground = info.longRunning;
+  task.presentationOptions = {
+    reveal: vscode.TaskRevealKind.Always,
+    panel: vscode.TaskPanelKind.Dedicated,
+    clear: true,
+    focus: action === 'debug',
+  };
+  if (action === 'build' || action === 'release') task.group = vscode.TaskGroup.Build;
+  return task;
+}
+
+/** CodeLLDB's launch configuration for the app's desktop window. */
+function desktopDebugConfig(app: AppInfo): vscode.DebugConfiguration {
+  return {
+    type: 'lldb',
+    request: 'launch',
+    name: `Morpho: ${app.name} (desktop)`,
+    cargo: { args: ['build', '-p', app.name], filter: { kind: 'bin' } },
+    cwd: app.cwd,
+  };
+}
+
 /** A preview's file!() path: relative to the workspace cargo ran in. */
 function resolveSource(appDir: string, cwd: string, file: string): string {
   for (const base of [cwd, appDir]) {
@@ -412,6 +533,47 @@ function resolveSource(appDir: string, cwd: string, file: string): string {
     if (fs.existsSync(candidate)) return candidate;
   }
   return path.join(cwd, file);
+}
+
+/**
+ * `"type": "morpho"` in launch.json (F5): the desktop window under
+ * CodeLLDB, or `run --debug` in a terminal for Android and iOS.
+ */
+class DebugProvider implements vscode.DebugConfigurationProvider {
+  constructor(private readonly controller: Controller) {}
+
+  provideDebugConfigurations(): vscode.DebugConfiguration[] {
+    return [
+      { type: 'morpho', request: 'launch', name: 'Morpho: desktop window', target: 'desktop' },
+      { type: 'morpho', request: 'launch', name: 'Morpho: Android', target: 'android' },
+      { type: 'morpho', request: 'launch', name: 'Morpho: iOS simulator', target: 'ios' },
+    ];
+  }
+
+  async resolveDebugConfiguration(
+    _folder: vscode.WorkspaceFolder | undefined,
+    config: vscode.DebugConfiguration,
+  ): Promise<vscode.DebugConfiguration | undefined> {
+    const target = config.target ?? 'desktop';
+    const app = this.controller.currentApp();
+    if (!app) {
+      void vscode.window.showWarningMessage('Morpho: open a file of the app to debug.');
+      return undefined;
+    }
+    if (target === 'desktop') {
+      if (!vscode.extensions.getExtension(CODELLDB)) {
+        await this.controller.debugDesktop(); // offers to install CodeLLDB
+        return undefined;
+      }
+      return desktopDebugConfig(app);
+    }
+    // The phones: the CLI attaches LLDB in a terminal; no VS Code session.
+    const chosen = this.controller.target();
+    const device: RunTarget =
+      chosen && chosen.platform === target ? chosen : { platform: target, id: '', name: target === 'ios' ? 'iOS simulator' : 'Android' };
+    await vscode.tasks.executeTask(makeTask(app, 'debug', device));
+    return undefined;
+  }
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -439,8 +601,25 @@ export function activate(context: vscode.ExtensionContext): void {
   command('morpho.newComponent', () => controller.newFile('components'));
   command('morpho.selectDevice', () => controller.selectDevice());
   command('morpho.refreshDevices', () => controller.selectDevice());
-  command('morpho.runOnDevice', () => controller.runOnDevice(false));
-  command('morpho.watchOnDevice', () => controller.runOnDevice(true));
+  command('morpho.runOnDevice', () => controller.runAction('start'));
+  command('morpho.watchOnDevice', () => controller.runAction('watch'));
+  command('morpho.start', () => controller.runAction('start'));
+  command('morpho.debug', () => controller.runAction('debug'));
+  command('morpho.watch', () => controller.runAction('watch'));
+  command('morpho.build', () => controller.runAction('build'));
+  command('morpho.release', () => controller.runAction('release'));
+  command('morpho.startDesktop', () => controller.runAction('desktop'));
+  command('morpho.watchDesktop', () => controller.runAction('desktopWatch'));
+  command('morpho.debugDesktop', () => controller.debugDesktop());
+  command('morpho.doctor', () => controller.runAction('doctor'));
+  command('morpho.stop', () => controller.stop());
+  context.subscriptions.push(
+    vscode.tasks.registerTaskProvider('morpho', {
+      provideTasks: () => controller.provideTasks(),
+      resolveTask: (task) => controller.resolveTask(task),
+    }),
+    vscode.debug.registerDebugConfigurationProvider('morpho', new DebugProvider(controller)),
+  );
 }
 
 export function deactivate(): void {}
