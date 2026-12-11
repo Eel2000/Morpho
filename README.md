@@ -64,6 +64,8 @@ cargo xtask android run --app gallery     # a plugged-in phone or an emulator
 cargo xtask ios run --app gallery         # the iOS simulator (macOS)
 ```
 
+Add `--watch` to rebuild and restart the app each time you save (a hot restart: the app starts again from its first screen).
+
 **Next:** [create your own app](docs/getting-started.md#5-create-your-own-app), then follow the [guide](docs/guide.md) from a first view to lists, async work and text fields.
 
 ## Why Morpho
@@ -126,6 +128,8 @@ Every pull request is tracked in [docs/progress.md](docs/progress.md); the full 
 | [`morpho-io`](crates/morpho-io) | The I/O thread: a Tokio runtime, `background` and `background_stream` |
 | [`morpho-http`](crates/morpho-http) | An HTTP client on the I/O thread, with certificates checked by the platform |
 | [`morpho-sqlite`](crates/morpho-sqlite) | SQLite on a thread per database, with migrations |
+| [`morpho-permissions`](crates/morpho-permissions) | Runtime permissions (camera, microphone, location, notifications, photos, contacts) on Android and iOS |
+| [`morpho-notifications`](crates/morpho-notifications) | Local notifications, shown now or scheduled |
 | [`xtask`](xtask) | `cargo xtask android\|ios build\|run\|release` |
 | [`examples/`](examples) | `counter`, `clickable`, `todo`, and `gallery` (every control, and the reference layout for an app) |
 

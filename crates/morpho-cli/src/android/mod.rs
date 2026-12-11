@@ -40,6 +40,7 @@ const COMPILE_SDK: &str = "36";
 /// The NDK the Gradle projects pin; preferred when several are installed.
 const NDK_VERSION: &str = "27.2.12479018";
 
+#[derive(Clone)]
 pub struct Options {
     /// The app's Cargo package.
     app: String,
@@ -52,11 +53,16 @@ pub struct Options {
     debug: bool,
     /// Return once the app starts instead of showing its log.
     detach: bool,
+    /// Rebuild and restart on each change (`run --watch`).
+    watch: bool,
+    /// Set by the watch loop for each of its runs.
+    in_watch: bool,
 }
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let ([full, debug, detach], rest) = take_switches(args, ["--full", "--debug", "--detach"]);
+        let ([full, debug, detach, watch], rest) =
+            take_switches(args, ["--full", "--debug", "--detach", "--watch"]);
         let mut opts = Options {
             app: crate::layout::default_app(),
             abis: Vec::new(),
@@ -65,6 +71,8 @@ impl Options {
             full,
             debug,
             detach,
+            watch,
+            in_watch: false,
         };
         for (flag, value) in parse_flags(&rest, &["--app", "--abi", "--avd", "--serial"])? {
             match flag {
@@ -179,6 +187,9 @@ pub fn release(opts: &Options) -> Result {
 }
 
 pub fn run(opts: &Options) -> Result {
+    if opts.watch && !opts.in_watch {
+        return watch(opts);
+    }
     let sdk = Sdk::find()?;
     let adb = sdk.adb()?;
     let app = App::new(&opts.app)?;
@@ -241,6 +252,44 @@ pub fn run(opts: &Options) -> Result {
     fs::create_dir_all(app.out_dir())?;
     fs::write(&marker, fingerprint)?;
     launch(&sdk, &app, &device, &abis[0], opts)
+}
+
+/// `run --watch`: runs the app, then rebuilds and restarts it on each
+/// change, showing its log throughout. When only Rust changed, the new
+/// library is pushed (the hot-swap) instead of reinstalling.
+fn watch(opts: &Options) -> Result {
+    if opts.debug {
+        bail!("--watch and --debug do not go together");
+    }
+    let sdk = Sdk::find()?;
+    let adb = sdk.adb()?;
+    let package = App::new(&opts.app)?.package;
+    let mut serial = opts.serial.clone();
+    let mut log: Option<std::process::Child> = None;
+    crate::watch::run(&opts.app, || {
+        let mut once = opts.clone();
+        once.in_watch = true;
+        once.detach = true;
+        once.serial = serial.clone();
+        run(&once)?;
+        if serial.is_none() {
+            serial = online_devices(&adb)?.into_iter().next();
+        }
+        let Some(serial) = &serial else {
+            return Ok(());
+        };
+        if let Some(mut old) = log.take() {
+            old.kill().ok();
+            old.wait().ok();
+        }
+        let device = Device {
+            adb: &adb,
+            serial,
+            package: &package,
+        };
+        log = Some(device.spawn_log()?);
+        Ok(())
+    })
 }
 
 /// Starts the installed app, then shows its log or debugs it.
@@ -350,6 +399,9 @@ impl Device<'_> {
     /// until Ctrl-C, like `cargo run`; the app keeps running. `--detach`
     /// returns at once.
     fn follow(&self, opts: &Options) -> Result {
+        if opts.in_watch {
+            return Ok(());
+        }
         if opts.detach {
             eprintln!(
                 "Logs: adb -s {} logcat --pid=$(adb -s {} shell pidof {})",
@@ -362,20 +414,30 @@ impl Device<'_> {
             "Showing the log of {} (pid {pid}); Ctrl-C stops showing it",
             self.package
         );
-        cmd(self.adb)
-            .args([
-                "-s",
-                self.serial,
-                "logcat",
-                "-v",
-                "color",
-                "-v",
-                "brief",
-                "--pid",
-                &pid,
-            ])
-            .status()?;
+        self.logcat(&pid).status()?;
         Ok(())
+    }
+
+    /// The app's log in the background, for `run --watch`.
+    fn spawn_log(&self) -> Result<std::process::Child> {
+        let pid = self.pid()?;
+        Ok(self.logcat(&pid).spawn()?)
+    }
+
+    fn logcat(&self, pid: &str) -> std::process::Command {
+        let mut c = cmd(self.adb);
+        c.args([
+            "-s",
+            self.serial,
+            "logcat",
+            "-v",
+            "color",
+            "-v",
+            "brief",
+            "--pid",
+            pid,
+        ]);
+        c
     }
 }
 

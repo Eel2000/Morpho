@@ -1,7 +1,8 @@
 //! Morpho's command line tool: create an app (`morpho new`), check the
 //! tools (`morpho doctor`), and build and run it on Android and iOS
-//! (`morpho android run`, `morpho ios run`). The Morpho repository runs the
-//! same code as `cargo xtask`.
+//! (`morpho android run`, `morpho ios run`), restarting it on each change
+//! with `--watch`. The Morpho repository runs the same code as
+//! `cargo xtask`.
 //!
 //! Works the same on Windows, macOS and Linux (iOS commands need a Mac).
 
@@ -11,7 +12,9 @@ mod doctor;
 mod ios;
 mod layout;
 mod new;
+mod preview;
 mod util;
+mod watch;
 
 use util::Result;
 
@@ -25,6 +28,8 @@ Project:
                                    preview (cargo run)
   doctor                           Check the tools each platform needs, and say what
                                    to install
+  preview [--app NAME] [--watch]   Run the app in its desktop window (cargo run);
+                                   --watch restarts it on each change
 
 
 Android:
@@ -32,7 +37,7 @@ Android:
                                    Build a debug APK into target/android/<app>
                                    (default ABI: the emulator ABI for this machine)
   android run [--app NAME] [--abi ABI]... [--avd NAME] [--serial ID] [--full]
-              [--debug] [--detach]
+              [--debug] [--detach] [--watch]
                                    Build, install and launch on a connected device,
                                    or boot an emulator if none is connected
                                    (default ABI: the device's own). When only Rust
@@ -41,6 +46,9 @@ Android:
                                    Then shows the app's log until Ctrl-C (--detach
                                    returns at once). --debug builds without
                                    optimisations and attaches the NDK's LLDB.
+                                   --watch rebuilds and restarts the app on each
+                                   change to its sources (a hot restart: the app
+                                   starts again from its first screen).
   android release [--app NAME] [--abi ABI]...
                                    Build a release bundle (.aab) with Gradle
 
@@ -55,10 +63,13 @@ iOS (macOS only):
   ios build [--app NAME] [--release]
                                    Build target/ios/<app>/<app>.app for the simulator
   ios run [--app NAME] [--release] [--device NAME|UDID] [--debug] [--detach]
+          [--watch]
                                    Build, boot a simulator if needed, install and launch,
                                    then show the app's output until it exits or Ctrl-C
                                    (--detach returns at once). --debug attaches rust-lldb
-                                   before the app's first instruction.
+                                   before the app's first instruction. --watch
+                                   rebuilds, reinstalls and relaunches on each
+                                   change.
                                    examples/<app>/ios/ may hold the app's own
                                    Info.plist and Assets.xcassets.
 
@@ -79,7 +90,7 @@ pub fn main_with(program: &str, args: Vec<String>, default_app: Option<&str>) {
 fn run(program: &str, args: &[String], default_app: Option<&str>) -> Result {
     let usage = USAGE.replace("{prog}", program);
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    if matches!(words.first(), Some(&("android" | "ios"))) {
+    if matches!(words.first(), Some(&("android" | "ios" | "preview"))) {
         match default_app {
             Some(app) => layout::set_default_app(app),
             None => {
@@ -97,6 +108,7 @@ fn run(program: &str, args: &[String], default_app: Option<&str>) -> Result {
     match words.as_slice() {
         ["new", rest @ ..] => new::run(rest),
         ["doctor"] => doctor::run(),
+        ["preview", rest @ ..] => preview::run(rest),
         ["android", "build", rest @ ..] => android::build(&android::Options::parse(rest)?),
         ["android", "run", rest @ ..] => android::run(&android::Options::parse(rest)?),
         ["android", "release", rest @ ..] => android::release(&android::Options::parse(rest)?),

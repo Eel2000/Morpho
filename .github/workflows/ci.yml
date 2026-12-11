@@ -68,6 +68,20 @@ jobs:
       - run: cargo run -p morpho-cli --bin morpho -- new ci_app --path "$RUNNER_TEMP/ci_app" --morpho-path "$GITHUB_WORKSPACE"
       - run: cargo build --manifest-path "$RUNNER_TEMP/ci_app/Cargo.toml"
       - run: cargo run -p morpho-cli --bin morpho -- doctor
+      # --watch sees a saved file and restarts (no display here: the window
+      # itself fails to open, which the watch loop survives).
+      - name: preview --watch restarts on a change
+        run: |
+          cargo build -p morpho-cli --bin morpho
+          cd "$RUNNER_TEMP/ci_app"
+          "$GITHUB_WORKSPACE/target/debug/morpho" preview --watch > "$RUNNER_TEMP/watch.log" 2>&1 &
+          for i in $(seq 1 60); do grep -q "Watching" "$RUNNER_TEMP/watch.log" && break; sleep 1; done
+          sleep 5
+          echo "// changed" >> src/lib.rs
+          for i in $(seq 1 60); do grep -q "Changed: lib.rs" "$RUNNER_TEMP/watch.log" && break; sleep 1; done
+          kill %1 || true
+          cat "$RUNNER_TEMP/watch.log"
+          grep -q "Changed: lib.rs" "$RUNNER_TEMP/watch.log"
 
   ios:
     name: iOS simulator app builds
