@@ -25,10 +25,9 @@ pub fn encode(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
     let mut seen = [[0u8; 4]; 64];
     let mut prev = [0u8, 0, 0, 255];
     let mut run = 0u8;
-    let pixels = rgba.chunks_exact(4);
+    let (pixels, _) = rgba.as_chunks::<4>();
     let last = pixels.len().saturating_sub(1);
-    for (i, px) in pixels.enumerate() {
-        let px = [px[0], px[1], px[2], px[3]];
+    for (i, &px) in pixels.iter().enumerate() {
         if px == prev {
             run += 1;
             if run == 62 || i == last {

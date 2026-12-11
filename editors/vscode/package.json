@@ -91,7 +91,7 @@
   "scripts": {
     "compile": "tsc -p .",
     "watch": "tsc -w -p .",
-    "test": "node --test out/test/"
+    "test": "node --test \"out/test/*.test.js\""
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
