@@ -144,6 +144,7 @@ pub enum ToggleStyle {
 }
 
 /// A labelled on / off control: see [`toggle`].
+#[derive(Debug)]
 pub struct Toggle {
     label: String,
     on: State<bool>,
@@ -166,6 +167,7 @@ pub fn toggle(label: impl Into<String>, on: State<bool>) -> Toggle {
 }
 
 impl Toggle {
+    /// A switch or a checkbox.
     pub fn toggle_style(mut self, style: ToggleStyle) -> Self {
         self.style = style;
         self
@@ -318,6 +320,7 @@ impl View for Toggle {
 // --- radio_group --------------------------------------------------------
 
 /// One choice among several: see [`radio_group`].
+#[derive(Debug)]
 pub struct RadioGroup<T: 'static> {
     selection: State<T>,
     options: Rc<Vec<(String, T)>>,
@@ -448,6 +451,7 @@ impl<T: Clone + PartialEq + 'static> View for RadioGroup<T> {
 // --- progress -----------------------------------------------------------
 
 /// A spinning indicator for work of unknown length: see [`progress`].
+#[derive(Debug)]
 pub struct Progress;
 
 /// A spinner: Material's circular indicator, or the iOS activity
@@ -459,6 +463,7 @@ pub fn progress() -> Progress {
 /// What the app turns each frame: a spinner's node, and when it started.
 /// Public only as [`Progress`]'s state; nothing outside the crate can name it.
 #[doc(hidden)]
+#[derive(Debug)]
 pub struct SpinnerCtl {
     pub(crate) node: NodeId,
     pub(crate) look: Look,
@@ -503,6 +508,7 @@ impl View for Progress {
 /// A value from 0 to 1 for [`progress_value`]: a number, a state or
 /// derived value, or a closure.
 pub trait IntoFraction {
+    /// A function returning the current fraction.
     fn read(self) -> Rc<dyn Fn() -> f32>;
 }
 
@@ -533,6 +539,12 @@ impl<F: Fn() -> f32 + 'static> IntoFraction for F {
 /// A bar filled to a fraction: see [`progress_value`].
 pub struct ProgressValue {
     value: Rc<dyn Fn() -> f32>,
+}
+
+impl std::fmt::Debug for ProgressValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProgressValue").finish_non_exhaustive()
+    }
 }
 
 /// A linear bar filled to `value`, from 0 to 1 (outside that is clamped).
@@ -612,6 +624,16 @@ pub struct Slider {
     range: (f32, f32),
     step: f32,
     on_editing: Option<Editing>,
+}
+
+impl std::fmt::Debug for Slider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Slider")
+            .field("value", &self.value)
+            .field("range", &self.range)
+            .field("step", &self.step)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Told `true` when a finger starts moving a slider and `false` when it
@@ -753,6 +775,14 @@ pub struct SliderCtl {
     pub(crate) range: Cell<(f32, f32)>,
     pub(crate) step: Cell<f32>,
     pub(crate) on_editing: RefCell<Option<Editing>>,
+}
+
+impl std::fmt::Debug for SliderCtl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SliderCtl")
+            .field("node", &self.node.get())
+            .finish_non_exhaustive()
+    }
 }
 
 impl SliderCtl {

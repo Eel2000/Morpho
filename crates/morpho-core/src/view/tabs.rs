@@ -134,6 +134,15 @@ pub struct Tab {
     badge: Option<BadgeFn>,
 }
 
+impl std::fmt::Debug for Tab {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tab")
+            .field("label", &self.label)
+            .field("icon", &self.icon)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A tab with its label and icon in the bar, showing `content` when picked.
 pub fn tab(label: impl Into<String>, icon: impl Into<Icon>, content: impl View) -> Tab {
     Tab {
@@ -159,6 +168,7 @@ impl Tab {
 
 /// The tabs of a [`tab_view`]: a tuple of [`Tab`]s, an array or a `Vec`.
 pub trait TabSeq {
+    /// The tabs, in order.
     fn into_tabs(self) -> Vec<Tab>;
 }
 
@@ -210,6 +220,15 @@ pub struct TabView {
     pages: Rc<Vec<AnyView>>,
     items: Rc<Vec<TabItem>>,
     selection: Option<State<usize>>,
+}
+
+impl std::fmt::Debug for TabView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TabView")
+            .field("pages", &self.pages.len())
+            .field("selection", &self.selection)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Tabs with a bar at the bottom: Material 3's navigation bar, or the iOS

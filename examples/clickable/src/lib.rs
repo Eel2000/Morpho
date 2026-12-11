@@ -25,6 +25,7 @@ const SETTINGS: [(&str, &str); 12] = [
     ("About phone", "Morpho sample"),
 ];
 
+/// The app: a list of settings rows that say which one was tapped.
 #[component]
 pub fn clickable_app() -> impl View {
     let last = state(String::from("Nothing tapped yet"));

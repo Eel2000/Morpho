@@ -30,6 +30,8 @@ use tls::{CHANGED, ENABLED, SENT};
 /// # Safety
 /// `env` is the main thread's live env.
 pub(super) unsafe fn init(env: *mut JNIEnv) {
+    // SAFETY: `env` is live (the caller's contract); FindClass, GetStaticMethodID
+    // and NewGlobalRef are always in the JNI function table.
     unsafe {
         let f = &**env;
         let class = (f.FindClass.unwrap())(env, c"dev/morpho/MorphoAccessibility".as_ptr());

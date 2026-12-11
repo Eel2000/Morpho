@@ -104,7 +104,7 @@ pub use text_field::{
     secure_field, text_field, FieldPaint, TextField, TextFieldState, TextFieldStyle,
 };
 pub use transitioned::Transitioned;
-pub use url_image::ImageLoader;
+pub use url_image::{ImageLoadError, ImageLoader};
 
 pub(crate) use component::apply_pending;
 
@@ -149,7 +149,16 @@ pub struct Cx {
     pub(crate) popups: Vec<std::rc::Weak<PopupCtl>>,
 }
 
+impl std::fmt::Debug for Cx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cx")
+            .field("tree", &self.tree)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Cx {
+    /// A context measuring text with `text`.
     pub fn new(text: Rc<dyn TextSystem>) -> Self {
         Self {
             tree: Tree::new(),
@@ -181,10 +190,12 @@ impl Cx {
             .or_else(|| self.taps.get(&node))
     }
 
+    /// The control tree being built.
     pub fn tree(&self) -> &Tree {
         &self.tree
     }
 
+    /// The control tree, to change.
     pub fn tree_mut(&mut self) -> &mut Tree {
         &mut self.tree
     }
@@ -203,12 +214,16 @@ impl Cx {
 ///   the inner view's `node`.
 /// - `teardown` releases what the view registered (handlers, scopes). Tree
 ///   nodes are removed by whoever removes the subtree.
+#[must_use = "a view shows nothing until it is placed in a parent or returned"]
 pub trait View: 'static {
     /// Per-instance data kept between passes.
     type State: 'static;
 
+    /// Builds the view's nodes for the first time; returns its root node and its state.
     fn build(&self, cx: &mut Cx) -> (NodeId, Self::State);
+    /// Updates the nodes built from `prev` to show `self` instead.
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx);
+    /// Releases what the view registered (handlers, scopes).
     fn teardown(&self, state: Self::State, cx: &mut Cx);
     /// The view's current root node.
     fn node(state: &Self::State) -> NodeId;

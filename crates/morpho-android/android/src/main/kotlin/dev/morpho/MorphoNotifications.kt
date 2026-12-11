@@ -20,7 +20,13 @@ internal object MorphoNotifications {
 
     /** Shows notification [id] now, or in [delayMillis]. */
     @JvmStatic
-    fun show(context: Context, id: Int, title: String, body: String, delayMillis: Long) {
+    fun show(
+        context: Context,
+        id: Int,
+        title: String,
+        body: String,
+        delayMillis: Long,
+    ) {
         if (delayMillis <= 0) {
             post(context, id, title, body)
             return
@@ -35,16 +41,25 @@ internal object MorphoNotifications {
 
     /** Removes notification [id], shown or still waiting. */
     @JvmStatic
-    fun cancel(context: Context, id: Int) {
+    fun cancel(
+        context: Context,
+        id: Int,
+    ) {
         context.getSystemService(NotificationManager::class.java)?.cancel(id)
         context.getSystemService(AlarmManager::class.java)?.cancel(alarm(context, id, "", ""))
     }
 
-    private fun alarm(context: Context, id: Int, title: String, body: String): PendingIntent {
-        val intent = Intent(context, MorphoNotificationReceiver::class.java)
-            .putExtra("id", id)
-            .putExtra("title", title)
-            .putExtra("body", body)
+    private fun alarm(
+        context: Context,
+        id: Int,
+        title: String,
+        body: String,
+    ): PendingIntent {
+        val intent =
+            Intent(context, MorphoNotificationReceiver::class.java)
+                .putExtra("id", id)
+                .putExtra("title", title)
+                .putExtra("body", body)
         return PendingIntent.getBroadcast(
             context,
             id,
@@ -53,7 +68,12 @@ internal object MorphoNotifications {
         )
     }
 
-    fun post(context: Context, id: Int, title: String, body: String) {
+    fun post(
+        context: Context,
+        id: Int,
+        title: String,
+        body: String,
+    ) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(
@@ -61,11 +81,13 @@ internal object MorphoNotifications {
             )
         }
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        val builder = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(context.applicationInfo.icon)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setAutoCancel(true)
+        val builder =
+            Notification
+                .Builder(context, CHANNEL)
+                .setSmallIcon(context.applicationInfo.icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
         if (open != null) {
             builder.setContentIntent(
                 PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE),
@@ -81,7 +103,10 @@ internal object MorphoNotifications {
 
 /** Shows a notification [MorphoNotifications.show] scheduled. */
 class MorphoNotificationReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         MorphoNotifications.post(
             context,
             intent.getIntExtra("id", 0),

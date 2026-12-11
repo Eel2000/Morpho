@@ -24,7 +24,7 @@ use crate::util::{capture, cmd, exec, Result};
 /// The system property the host reads (`morpho_android` `debug` module).
 const WAIT_PROPERTY: &str = "debug.morpho.wait";
 
-pub fn run(sdk: &Sdk, device: &Device, lib: &Path, abi: &str) -> Result {
+pub fn run(sdk: &Sdk, device: &Device<'_>, lib: &Path, abi: &str) -> Result {
     let ndk = sdk.ndk()?;
     let prebuilt = ndk_prebuilt(&ndk)?;
     let server = lldb_server(&prebuilt, abi)?;
@@ -72,7 +72,7 @@ pub fn run(sdk: &Sdk, device: &Device, lib: &Path, abi: &str) -> Result {
 
 /// `run --debug-server`: the app waits for a debugger; an editor's LLDB
 /// connects with the printed commands and attaches to the printed pid.
-pub fn serve(sdk: &Sdk, device: &Device, lib: &Path, abi: &str) -> Result {
+pub fn serve(sdk: &Sdk, device: &Device<'_>, lib: &Path, abi: &str) -> Result {
     let prebuilt = ndk_prebuilt(&sdk.ndk()?)?;
     let server = lldb_server(&prebuilt, abi)?;
     let package = device.package;
@@ -98,7 +98,7 @@ pub fn serve(sdk: &Sdk, device: &Device, lib: &Path, abi: &str) -> Result {
 }
 
 /// Leaves nothing behind: the next normal start must not wait.
-fn cleanup(device: &Device, server: &mut Child) {
+fn cleanup(device: &Device<'_>, server: &mut Child) {
     device
         .shell()
         .args(["setprop", WAIT_PROPERTY, "''"])
@@ -173,7 +173,7 @@ fn lldb_server(prebuilt: &Path, abi: &str) -> Result<PathBuf> {
 }
 
 /// Copies `lldb-server` into the app's data directory, where `run-as` can run it.
-fn install_server(device: &Device, server: &Path) -> Result {
+fn install_server(device: &Device<'_>, server: &Path) -> Result {
     let tmp = "/data/local/tmp/morpho-lldb-server";
     exec(
         cmd(device.adb)
@@ -195,7 +195,7 @@ fn install_server(device: &Device, server: &Path) -> Result {
 }
 
 /// Starts the platform server in the background; it lives until killed.
-fn start_server(device: &Device, socket: &str) -> Result<Child> {
+fn start_server(device: &Device<'_>, socket: &str) -> Result<Child> {
     // An earlier session's server would hold the socket.
     device
         .shell()

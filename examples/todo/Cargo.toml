@@ -2,6 +2,7 @@
 name = "todo"
 version = "0.0.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "The Morpho todo sample: tasks kept in SQLite, in a list with swipe actions and a detail screen"
@@ -28,3 +29,6 @@ morpho-ios = { path = "../../crates/morpho-ios" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 morpho-desktop = { path = "../../crates/morpho-desktop" }
+
+[lints]
+workspace = true

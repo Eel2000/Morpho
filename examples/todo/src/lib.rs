@@ -40,20 +40,24 @@ fn chip_colors(category: Category) -> (Color, Color) {
 /// What the navigation stack can push.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
+    /// The task with this id.
     Task(i64),
 }
 
 /// The tasks as last read from the database.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Loaded {
+    /// Not read yet.
     Waiting,
+    /// The tasks, in order.
     Ready(Vec<Todo>),
+    /// The database could not be read: what went wrong.
     Failed(String),
 }
 
 /// The screens' shared view of the database: what was last read, and a
 /// counter bumped after each change so it is read again.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tasks {
     loaded: State<Loaded>,
     changes: State<u32>,

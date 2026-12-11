@@ -20,7 +20,7 @@ import {
 import { listTargets, RunTarget } from './devices';
 import { DEFAULT_SETTINGS, findPreviewFunctions, packageName, PanelSettings } from './model';
 import { ComponentPanel, PreviewHost } from './panel';
-import { PreviewServer, ServerState, stopTree } from './server';
+import { Frame, PreviewServer, ServerState, stopTree } from './server';
 import { addModule, componentFile, isSnakeCase, pageFile } from './templates';
 import { PreviewTree } from './tree';
 
@@ -110,8 +110,10 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
     this.output.appendLine(`> ${app.command.join(' ')} preview --serve --app ${app.name}`);
     server.on('log', (text: string) => this.output.appendLine(text));
     server.on('state', (state: ServerState) => this.stateChanged(state));
-    server.on('frame', (frame) => this.sessions.get(frame.session)?.frame(frame));
-    server.on('panic', ({ session, message }) => this.sessions.get(session)?.panic(session, message));
+    server.on('frame', (frame: Frame) => this.sessions.get(frame.session)?.frame(frame));
+    server.on('panic', ({ session, message }: { session: number; message: string }) =>
+      this.sessions.get(session)?.panic(session, message),
+    );
     this.sessions.clear();
     for (const panel of this.panels.values()) panel.update(server.state, true);
     this.tree.update(app.name, server.state);
@@ -420,8 +422,9 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
 
   /** A device session ended: its `--debug-server` cleans up and exits. */
   debugEnded(session: vscode.DebugSession): void {
-    const id = session.configuration.morphoSession;
-    const child = typeof id === 'string' ? this.debugServers.get(id) : undefined;
+    const id: unknown = session.configuration.morphoSession;
+    if (typeof id !== 'string') return;
+    const child = this.debugServers.get(id);
     if (!child) return;
     this.debugServers.delete(id);
     child.stdin?.end();
@@ -588,7 +591,7 @@ async function ensureCodeLldb(): Promise<boolean> {
     );
   } catch (e) {
     void vscode.window.showWarningMessage(
-      `Morpho: CodeLLDB could not be installed (${e instanceof Error ? e.message : e}). Debugging falls back to LLDB in the terminal.`,
+      `Morpho: CodeLLDB could not be installed (${e instanceof Error ? e.message : String(e)}). Debugging falls back to LLDB in the terminal.`,
     );
     return false;
   }
@@ -686,7 +689,7 @@ class DebugProvider implements vscode.DebugConfigurationProvider {
     _folder: vscode.WorkspaceFolder | undefined,
     config: vscode.DebugConfiguration,
   ): Promise<vscode.DebugConfiguration | undefined> {
-    const target = config.target ?? 'desktop';
+    const target = (config.target ?? 'desktop') as 'desktop' | RunTarget['platform'];
     const app = this.controller.currentApp();
     if (!app) {
       void vscode.window.showWarningMessage('Morpho: open a file of the app to debug.');
@@ -706,7 +709,7 @@ class DebugProvider implements vscode.DebugConfigurationProvider {
 
 export function activate(context: vscode.ExtensionContext): void {
   const controller = new Controller(context);
-  const command = (id: string, run: (...args: any[]) => unknown) =>
+  const command = <A extends unknown[]>(id: string, run: (...args: A) => unknown) =>
     context.subscriptions.push(vscode.commands.registerCommand(id, run));
 
   context.subscriptions.push(

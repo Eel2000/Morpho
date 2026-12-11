@@ -2,10 +2,10 @@
 name = "morpho-ui"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Morpho, a Rust UI framework for Android and iOS drawn with Skia: the one crate an app depends on"
-homepage.workspace = true
 readme = "README.md"
 keywords = ["gui", "ui", "mobile", "android", "ios"]
 categories = ["gui"]
@@ -42,3 +42,6 @@ morpho-ios.workspace = true
 # Elsewhere, the desktop window that previews the app.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 morpho-desktop.workspace = true
+
+[lints]
+workspace = true

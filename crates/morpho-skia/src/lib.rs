@@ -158,6 +158,14 @@ pub struct SkiaText {
     loaded: Cell<u64>,
 }
 
+impl std::fmt::Debug for SkiaText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SkiaText")
+            .field("loaded", &self.loaded.get())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for SkiaText {
     fn default() -> Self {
         Self::new()
@@ -165,6 +173,7 @@ impl Default for SkiaText {
 }
 
 impl SkiaText {
+    /// Text measured and drawn with the system's fonts.
     pub fn new() -> Self {
         let mut fonts = FontCollection::new();
         fonts.set_default_font_manager(FontMgr::new(), None);
@@ -383,6 +392,16 @@ pub struct Renderer {
     frame: Cell<u64>,
 }
 
+impl std::fmt::Debug for Renderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Renderer")
+            .field("frame", &self.frame.get())
+            .field("image_bytes", &self.image_bytes.get())
+            .field("image_budget", &self.image_budget)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for Renderer {
     fn default() -> Self {
         Self::new()
@@ -390,6 +409,7 @@ impl Default for Renderer {
 }
 
 impl Renderer {
+    /// A renderer with no image decoded yet.
     pub fn new() -> Self {
         Self {
             text: Rc::new(SkiaText::new()),
