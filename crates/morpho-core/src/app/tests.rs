@@ -131,6 +131,17 @@ fn background_wraps_the_padding_written_before_it() {
 }
 
 #[test]
+fn a_line_limit_caps_the_lines_text_takes() {
+    let mut app = app(vstack((
+        text("one\ntwo\nthree").line_limit(1),
+        text("one\ntwo\nthree"),
+    )));
+    let shown = texts(&app.frame());
+    assert_eq!(shown[0].1.height, 20.0);
+    assert_eq!(shown[1].1.height, 60.0);
+}
+
+#[test]
 fn nothing_changes_nothing_is_redrawn() {
     let mut app = app(counter());
     app.frame();

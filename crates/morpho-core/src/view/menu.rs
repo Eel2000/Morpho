@@ -29,6 +29,7 @@ use crate::layer::{Appearance, Curve, LayerStyle, Timing};
 use crate::layout::{Align, Alignment, Insets};
 use crate::runtime::{remember, state, State};
 use crate::tree::NodeId;
+use crate::Color;
 
 pub(crate) mod material {
     use crate::theme::colors;
@@ -411,12 +412,22 @@ fn popup_list(rows: Vec<PopupRow>, open: State<bool>, look: Look) -> AnyView {
             .width(width)
             .background(material::container())
             .border(1.0, material::EDGE)
+            .shadow(
+                crate::view::Shadow::new(Color::rgba(0, 0, 0, 40))
+                    .offset(0.0, 2.0)
+                    .blur(6.0),
+            )
             .corner_radius(4.0)
             .any(),
         Look::Cupertino => vstack(views)
             .width(width)
             .background(cupertino::menu())
             .border(0.5, cupertino::EDGE)
+            .shadow(
+                crate::view::Shadow::new(Color::rgba(0, 0, 0, 36))
+                    .offset(0.0, 6.0)
+                    .blur(16.0),
+            )
             .corner_radius(13.0)
             .any(),
     }

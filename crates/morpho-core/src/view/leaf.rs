@@ -108,6 +108,13 @@ impl Text {
         self.style.align = align;
         self
     }
+
+    /// Shows at most `lines` lines; text that needs more ends the last one
+    /// with "…". A bar title, a row's subtitle.
+    pub fn line_limit(mut self, lines: u16) -> Self {
+        self.style.max_lines = lines;
+        self
+    }
 }
 
 /// A picture, scaled to fit the space it gets while keeping its aspect ratio

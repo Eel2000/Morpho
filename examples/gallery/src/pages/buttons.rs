@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{primary_button, screen, tonal_button};
 use crate::routes::Page;
-use crate::theme::{CARD, DANGER, DANGER_LIGHT, INK, MUTED};
+use crate::theme::{card, danger, danger_light, ink, muted, on_ink};
 
 /// Button styles and a `.clickable` row; every tap counts.
 #[component]
@@ -38,29 +38,30 @@ pub fn buttons() -> impl View {
                 primary_button("Filled", tap).weight(1.0),
                 tonal_button("Tonal", tap).weight(1.0),
                 button("Delete", tap)
-                    .background(DANGER_LIGHT)
-                    .color(DANGER)
+                    .background(danger_light())
+                    .color(danger())
                     .corner_radius(8.0)
                     .weight(1.0),
             ))
             .spacing(8.0),
             button("A pill across the width", tap)
-                .background(INK)
+                .background(ink())
+                .color(on_ink())
                 .corner_radius(24.0)
                 .fill_max_width(),
             hstack((
                 vstack((
                     text("A clickable row").font_size(17.0),
-                    text("The whole row ripples").font_size(13.0).color(MUTED),
+                    text("The whole row ripples").font_size(13.0).color(muted()),
                 ))
                 .spacing(2.0)
                 .weight(1.0),
-                text("›").font_size(24.0).color(MUTED),
+                text("›").font_size(24.0).color(muted()),
             ))
             .alignment(Align::Center)
             .padding_insets(Insets::symmetric(14.0, 10.0))
             .fill_max_width()
-            .background(CARD)
+            .background(card())
             .corner_radius(10.0)
             .clickable(tap),
             // Press effects: where a press shows and how.
@@ -77,7 +78,7 @@ pub fn buttons() -> impl View {
                 .alignment(Align::Center)
                 .padding_insets(Insets::symmetric(14.0, 4.0))
                 .fill_max_width()
-                .background(CARD)
+                .background(card())
                 .corner_radius(10.0)
                 .clickable(tap),
                 // A card that shrinks and springs back.
@@ -85,7 +86,7 @@ pub fn buttons() -> impl View {
                     .font_size(17.0)
                     .padding(16.0)
                     .fill_max_width()
-                    .background(CARD)
+                    .background(card())
                     .corner_radius(16.0)
                     .clickable(tap)
                     .press_effect(PressEffect::scale(0.95)),
@@ -94,13 +95,15 @@ pub fn buttons() -> impl View {
                     .font_size(17.0)
                     .padding(16.0)
                     .fill_max_width()
-                    .background(CARD)
+                    .background(card())
                     .corner_radius(10.0)
                     .clickable(tap)
                     .press_effect(PressEffect::highlight(colors().primary.with_alpha(40))),
             ))
             .spacing(8.0),
-            text(rx!("{taps} taps so far")).font_size(14.0).color(MUTED),
+            text(rx!("{taps} taps so far"))
+                .font_size(14.0)
+                .color(muted()),
         ))
         .spacing(8.0),
     )

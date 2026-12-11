@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::screen;
 use crate::routes::Page;
-use crate::theme::{ACCENT, MUTED};
+use crate::theme::{accent, muted};
 
 /// Text styles: sizes, weight, colour and alignment.
 #[component]
@@ -19,7 +19,7 @@ pub fn text() -> impl View {
             .font_size(17.0),
             morpho_core::view::text("Caption in a muted colour")
                 .font_size(13.0)
-                .color(MUTED),
+                .color(muted()),
             morpho_core::view::text("Centred")
                 .text_align(TextAlign::Center)
                 .fill_max_width(),
@@ -27,7 +27,7 @@ pub fn text() -> impl View {
                 .text_align(TextAlign::End)
                 .fill_max_width(),
             morpho_core::view::text("Accent and bold")
-                .color(ACCENT)
+                .color(accent())
                 .bold(),
         ))
         .spacing(6.0),

@@ -121,6 +121,7 @@ struct ParagraphKey {
     italic: bool,
     family: Option<u16>,
     align: u8,
+    max_lines: u16,
     width: u32,
 }
 
@@ -138,6 +139,7 @@ impl ParagraphKey {
                 .or_else(morpho_core::font::default_family)
                 .map(|f| f.0),
             align: style.align as u8,
+            max_lines: style.max_lines,
             width: width.to_bits(),
         }
     }
@@ -254,6 +256,10 @@ impl SkiaText {
             TextAlign::Center => SkTextAlign::Center,
             TextAlign::End => SkTextAlign::End,
         });
+        if style.max_lines > 0 {
+            paragraph_style.set_max_lines(style.max_lines as usize);
+            paragraph_style.set_ellipsis("\u{2026}");
+        }
         let mut builder = ParagraphBuilder::new(&paragraph_style, self.fonts.borrow().clone());
         builder.push_style(&sk_style);
         builder.add_text(text);

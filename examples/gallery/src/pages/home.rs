@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::nav_row;
 use crate::routes::Page;
-use crate::theme::MUTED;
+use crate::theme::muted;
 
 /// The root screen: which look the platform uses, then a row per section.
 #[component]
@@ -20,7 +20,7 @@ pub fn home() -> impl View {
         vstack((
             text(format!("Every Morpho control, {look} look"))
                 .font_size(14.0)
-                .color(MUTED)
+                .color(muted())
                 .padding_insets(Insets::new(4.0, 0.0, 4.0, 4.0)),
             vstack(rows).spacing(8.0),
         ))

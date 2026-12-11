@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{primary_button, tonal_button};
 use crate::routes::Page;
-use crate::theme::MUTED;
+use crate::theme::muted;
 
 /// A level of the navigation demo: push one deeper, pop, or go home from
 /// the bar. Each level keeps its own counter while covered.
@@ -19,7 +19,7 @@ pub fn navigation(level: u32) -> impl View {
             nav.depth()
         ))
         .font_size(15.0)
-        .color(MUTED),
+        .color(muted()),
         tonal_button(format!("Taps: {}", taps.get()), move || {
             taps.update(|n| *n += 1)
         })
@@ -37,7 +37,7 @@ pub fn navigation(level: u32) -> impl View {
              swipe from the left edge.",
         )
         .font_size(14.0)
-        .color(MUTED),
+        .color(muted()),
     ))
     .spacing(12.0)
     .padding(16.0)

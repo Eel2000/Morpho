@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::screen;
 use crate::routes::Page;
-use crate::theme::MUTED;
+use crate::theme::muted;
 
 /// A photo from the web, fetched once and then kept in memory.
 const PHOTO: &str = "https://picsum.photos/id/1015/800/450";
@@ -27,7 +27,7 @@ pub fn image() -> impl View {
             morpho_core::view::image(Image::url(PHOTO))
                 .height(180.0)
                 .fill_max_width(),
-            text(PHOTO).font_size(12.0).color(MUTED),
+            text(PHOTO).font_size(12.0).color(muted()),
         ))
         .spacing(12.0),
     )

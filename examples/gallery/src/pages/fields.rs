@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::screen;
 use crate::routes::Page;
-use crate::theme::{ACCENT, MUTED};
+use crate::theme::{accent, muted};
 
 /// Text fields: a name that greets back, a password, a decimal keyboard and
 /// a multiline note.
@@ -47,12 +47,12 @@ pub fn fields() -> impl View {
                 .capitalization(Capitalization::Words)
                 .submit_label(Submit::Next)
                 .fill_max_width(),
-            text(greeting).font_size(14.0).color(ACCENT),
+            text(greeting).font_size(14.0).color(accent()),
             secure_field(password)
                 .placeholder("Password")
                 .submit_label(Submit::Next)
                 .fill_max_width(),
-            (!strength.is_empty()).then(|| text(strength).font_size(14.0).color(MUTED)),
+            (!strength.is_empty()).then(|| text(strength).font_size(14.0).color(muted())),
             text_field(amount)
                 .placeholder("Amount (a decimal keyboard)")
                 .keyboard(Keyboard::Decimal)

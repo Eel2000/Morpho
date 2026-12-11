@@ -6,7 +6,7 @@ use morpho_permissions::{Permission, Status};
 
 use crate::components::{heading, primary_button, screen, tonal_button};
 use crate::routes::Page;
-use crate::theme::{ACCENT, MUTED};
+use crate::theme::{accent, muted};
 
 /// Permissions asked the platform's way, and local notifications: now,
 /// later, cancelled. The gallery declares its permissions in its
@@ -75,7 +75,7 @@ pub fn device() -> impl View {
                     .weight(1.0),
                 ))
                 .spacing(8.0),
-                text(message.get()).font_size(14.0).color(ACCENT),
+                text(message.get()).font_size(14.0).color(accent()),
             ))
             .spacing(8.0),
         ))
@@ -94,7 +94,7 @@ fn permission_row(permission: Permission, statuses: State<Vec<(Permission, Statu
     hstack((
         vstack((
             text(format!("{permission:?}")).font_size(16.0),
-            text(status).font_size(14.0).color(MUTED),
+            text(status).font_size(14.0).color(muted()),
         ))
         .spacing(2.0)
         .weight(1.0),
@@ -112,5 +112,5 @@ fn permission_row(permission: Permission, statuses: State<Vec<(Permission, Statu
 }
 
 fn note(label: &str) -> impl View {
-    text(label).font_size(14.0).color(MUTED)
+    text(label).font_size(14.0).color(muted())
 }

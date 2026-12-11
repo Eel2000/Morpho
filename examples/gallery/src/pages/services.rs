@@ -4,7 +4,7 @@ use morpho_core::prelude::*;
 use crate::components::{heading, primary_button, screen, tonal_button};
 use crate::data::Notes;
 use crate::routes::Page;
-use crate::theme::{ACCENT, CARD, MUTED};
+use crate::theme::{accent, card, muted};
 
 /// Services and files: a note saved to the app's data folder through the
 /// `Notes` service the app provides, the same view under a fake service,
@@ -45,7 +45,7 @@ pub fn services() -> impl View {
                     tonal_button("Load", reload).weight(1.0),
                 ))
                 .spacing(8.0),
-                text(status.get()).font_size(14.0).color(ACCENT),
+                text(status.get()).font_size(14.0).color(accent()),
             ))
             .spacing(8.0),
             vstack((
@@ -54,7 +54,7 @@ pub fn services() -> impl View {
                     "Each card reads Notes with use_ctx. The second sits under .provide(Notes::memory(..)), as a preview or a test would.",
                 )
                 .font_size(14.0)
-                .color(MUTED),
+                .color(muted()),
                 note_card(saves.get()),
                 note_card(saves.get()).provide(Notes::memory("A note that lives in memory")),
             ))
@@ -84,12 +84,12 @@ fn note_card(_saves: u32) -> impl View {
     };
     vstack((
         text(saved).font_size(15.0),
-        text(notes.place()).font_size(12.0).color(MUTED),
+        text(notes.place()).font_size(12.0).color(muted()),
     ))
     .spacing(4.0)
     .padding(12.0)
     .fill_max_width()
-    .background(CARD)
+    .background(card())
     .corner_radius(12.0)
 }
 
@@ -98,7 +98,7 @@ fn folder(label: &str, path: std::path::PathBuf) -> impl View {
         text(label).font_size(14.0),
         text(path.display().to_string())
             .font_size(12.0)
-            .color(MUTED),
+            .color(muted()),
     ))
     .spacing(2.0)
 }

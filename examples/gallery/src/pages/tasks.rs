@@ -4,7 +4,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{primary_button, progress_bar, screen};
 use crate::routes::Page;
-use crate::theme::MUTED;
+use crate::theme::muted;
 
 /// Async work: a `.task` that ticks while the screen is open, and a thread
 /// that reports its progress through a `StateSender`.
@@ -46,7 +46,7 @@ pub fn tasks() -> impl View {
                     }
                 }),
             progress_bar(progress.get() as f32),
-            text(rx!("{progress} %")).font_size(14.0).color(MUTED),
+            text(rx!("{progress} %")).font_size(14.0).color(muted()),
             primary_button(label, start).fill_max_width(),
         ))
         .spacing(8.0),

@@ -84,6 +84,42 @@ fn shape(width: f32, height: f32, fill: Color, radius: f32) -> impl View {
     )
 }
 
+/// A box filled, outlined and rounded. The outline goes on the rounded
+/// node itself: on the `zstack` around it, it would be drawn square.
+fn edged_shape(
+    width: f32,
+    height: f32,
+    fill: Color,
+    radius: f32,
+    stroke: f32,
+    edge: Color,
+) -> impl View {
+    zstack(
+        spacer()
+            .size(width, height)
+            .background(fill)
+            .border(stroke, edge)
+            .corner_radius(radius),
+    )
+}
+
+/// The white iOS thumb of a switch or a slider: a disc with a hairline edge
+/// over a soft shadow, which is what shows it on a white page.
+fn cupertino_thumb(size: f32) -> impl View {
+    zstack(
+        spacer()
+            .size(size, size)
+            .background(Color::WHITE)
+            .border(0.5, cupertino::THUMB_EDGE)
+            .shadow(
+                crate::view::Shadow::new(Color::rgba(0, 0, 0, 40))
+                    .offset(0.0, 2.5)
+                    .blur(4.0),
+            )
+            .corner_radius(size / 2.0),
+    )
+}
+
 /// A box outlined and rounded.
 fn ring(width: f32, height: f32, stroke: f32, color: Color, radius: f32) -> impl View {
     zstack(
@@ -201,7 +237,7 @@ fn switch(travel: f32, tint: f32, look: Look) -> AnyView {
             let size = (16.0 + 8.0 * travel).max(0.0);
             let centre = 16.0 + 20.0 * travel;
             zstack((
-                shape(52.0, 32.0, track, 16.0).border(2.0, edge),
+                edged_shape(52.0, 32.0, track, 16.0, 2.0, edge),
                 shape(size, size, thumb, size / 2.0).offset(centre - size / 2.0, 16.0 - size / 2.0),
             ))
             .any()
@@ -212,9 +248,7 @@ fn switch(travel: f32, tint: f32, look: Look) -> AnyView {
             let track = mix(cupertino::switch_off(), cupertino::green(), tint);
             zstack((
                 shape(51.0, 31.0, track, 15.5),
-                shape(27.0, 27.0, Color::WHITE, 13.5)
-                    .border(0.5, cupertino::THUMB_EDGE)
-                    .offset(2.0 + 20.0 * travel, 2.0),
+                cupertino_thumb(27.0).offset(2.0 + 20.0 * travel, 2.0),
             ))
             .any()
         }
@@ -231,7 +265,7 @@ fn checkbox(travel: f32, tint: f32, look: Look) -> AnyView {
             let fill = fill.with_alpha((f32::from(fill.a) * tint).round() as u8);
             let edge = mix(material::on_surface_variant(), material::primary(), tint);
             zstack((
-                shape(18.0, 18.0, fill, 2.0).border(2.0, edge),
+                edged_shape(18.0, 18.0, fill, 2.0, 2.0, edge),
                 (mark > 0.01).then(|| {
                     glyph_icon(Glyph::CHECK.color(crate::theme::colors().on_primary), 14.0)
                         .offset(2.0, 2.0)
@@ -245,7 +279,7 @@ fn checkbox(travel: f32, tint: f32, look: Look) -> AnyView {
             let fill = fill.with_alpha((f32::from(fill.a) * tint).round() as u8);
             let edge = mix(cupertino::gray(), cupertino::blue(), tint);
             zstack((
-                shape(22.0, 22.0, fill, 11.0).border(1.5, edge),
+                edged_shape(22.0, 22.0, fill, 11.0, 1.5, edge),
                 (mark > 0.01).then(|| {
                     glyph_icon(Glyph::CHECK.color(Color::WHITE), 14.0)
                         .offset(4.0, 4.0)
@@ -636,14 +670,7 @@ impl Slider {
             let thumb = slider_thumb(look);
             let thumb_view = match look {
                 Look::Material => shape(thumb, thumb, material::primary(), thumb / 2.0).any(),
-                Look::Cupertino => zstack(
-                    spacer()
-                        .size(thumb, thumb)
-                        .background(Color::WHITE)
-                        .border(0.5, cupertino::THUMB_EDGE)
-                        .corner_radius(thumb / 2.0),
-                )
-                .any(),
+                Look::Cupertino => cupertino_thumb(thumb).any(),
             };
             layout(
                 (

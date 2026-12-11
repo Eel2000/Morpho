@@ -88,7 +88,7 @@ In VS Code, the [Morpho extension](editors/vscode) docks a live preview of each 
 |---|---|---|---|
 | <img src="docs/demo/images/android-gallery-home.png" width="200" alt="The gallery home screen on an Android phone: a list of sections"> | <img src="docs/demo/images/android-gallery-chips.png" width="200" alt="Topic chips wrapped over several lines with three picked"> | <img src="docs/demo/images/android-gallery-sheet.png" width="200" alt="A sheet at the bottom of a dimmed screen with a star rating"> | <img src="docs/demo/images/ios-todo-sample.png" width="200" alt="The todo sample on the iPhone 16 Pro simulator"> |
 
-More, including the desktop preview and the press ripple, in [docs/demo/images](docs/demo/images).
+More, including the desktop preview and the press ripple, in [docs/demo/images](docs/demo/images). The M3 check on the iOS simulator, screen by screen: [docs/demo/ios-m3.md](docs/demo/ios-m3.md); M4, light and dark: [docs/demo/ios-m4.md](docs/demo/ios-m4.md).
 
 ## What works today
 
