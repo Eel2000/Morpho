@@ -1,0 +1,4 @@
+# SwiftLint for the iOS host's Swift (`main.swift`, copied into each app).
+# CI runs `swiftlint lint --strict`: warnings fail the build.
+included:
+  - crates/morpho-ios/ios

@@ -44,8 +44,10 @@ internal object MorphoIme {
     const val SELECT_ALL = 11
     const val CUT = 12
     const val PASTE = 13
+
     /** Paste from Morpho's edit menu (the keyboard did not type it). */
     const val MENU_PASTE = 14
+
     /** Whether the clipboard holds text, in `a`; no session. */
     const val CLIPBOARD = 15
 
@@ -68,23 +70,38 @@ internal object MorphoIme {
      * Returns false for keys a text field doesn't use (Back, volume), so the
      * system still handles them.
      */
-    fun key(session: Long, event: KeyEvent): Boolean {
-        val special = when (event.keyCode) {
-            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MOVE_HOME,
-            KeyEvent.KEYCODE_MOVE_END -> true
-            // Select all, copy, cut, paste, undo, redo.
-            KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_V,
-            KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_Y -> event.isCtrlPressed
-            else -> false
-        }
+    fun key(
+        session: Long,
+        event: KeyEvent,
+    ): Boolean {
+        val special =
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MOVE_HOME,
+                KeyEvent.KEYCODE_MOVE_END,
+                -> true
+
+                // Select all, copy, cut, paste, undo, redo.
+                KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_V,
+                KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_Y,
+                -> event.isCtrlPressed
+
+                else -> false
+            }
         val char = event.unicodeChar
         when {
-            special -> MorphoNative.nativeImeEdit(session, KEY, null, event.keyCode, event.metaState)
-            char != 0 && !event.isCtrlPressed ->
+            special -> {
+                MorphoNative.nativeImeEdit(session, KEY, null, event.keyCode, event.metaState)
+            }
+
+            char != 0 && !event.isCtrlPressed -> {
                 MorphoNative.nativeImeEdit(session, COMMIT, String(Character.toChars(char)), 1, 0)
-            else -> return false
+            }
+
+            else -> {
+                return false
+            }
         }
         return true
     }
@@ -102,10 +119,11 @@ internal object MorphoIme {
     private fun watchClipboard(view: MorphoSurfaceView) {
         val clipboard = clipboard(view)
         val report = {
-            val has = clipboard.hasPrimaryClip() &&
-                clipboard.primaryClipDescription?.let {
-                    it.hasMimeType("text/*") || it.hasMimeType("text/html")
-                } == true
+            val has =
+                clipboard.hasPrimaryClip() &&
+                    clipboard.primaryClipDescription?.let {
+                        it.hasMimeType("text/*") || it.hasMimeType("text/html")
+                    } == true
             MorphoNative.nativeImeEdit(0, CLIPBOARD, null, if (has) 1 else 0, 0)
         }
         if (watching !== clipboard) {
@@ -131,7 +149,14 @@ internal object MorphoIme {
      * for UPDATE, in UTF-16 units.
      */
     @JvmStatic
-    fun request(kind: Int, session: Long, a: Int, b: Int, c: Int, d: Int) {
+    fun request(
+        kind: Int,
+        session: Long,
+        a: Int,
+        b: Int,
+        c: Int,
+        d: Int,
+    ) {
         val view = view ?: return
         val imm = imm(view)
         when (kind) {
@@ -145,22 +170,32 @@ internal object MorphoIme {
                 imm.showSoftInput(view, 0)
                 watchClipboard(view)
             }
+
             HIDE -> {
                 this.session = -1
                 connection = null
                 imm.hideSoftInputFromWindow(view.windowToken, 0)
                 imm.restartInput(view)
             }
-            RESTART -> if (session == this.session) imm.restartInput(view)
-            UPDATE -> if (session == this.session) {
-                imm.updateSelection(view, minOf(a, b), maxOf(a, b), c, d)
-                connection?.sendExtractedText(imm)
+
+            RESTART -> {
+                if (session == this.session) imm.restartInput(view)
             }
-            PASTE_CLIP -> if (session == this.session) {
-                val clip = clipboard(view).primaryClip
-                if (clip != null && clip.itemCount > 0) {
-                    val text = clip.getItemAt(0).coerceToText(view.context).toString()
-                    MorphoNative.nativeImeEdit(session, MENU_PASTE, text, 0, 0)
+
+            UPDATE -> {
+                if (session == this.session) {
+                    imm.updateSelection(view, minOf(a, b), maxOf(a, b), c, d)
+                    connection?.sendExtractedText(imm)
+                }
+            }
+
+            PASTE_CLIP -> {
+                if (session == this.session) {
+                    val clip = clipboard(view).primaryClip
+                    if (clip != null && clip.itemCount > 0) {
+                        val text = clip.getItemAt(0).coerceToText(view.context).toString()
+                        MorphoNative.nativeImeEdit(session, MENU_PASTE, text, 0, 0)
+                    }
                 }
             }
         }
@@ -178,7 +213,12 @@ internal class MorphoInputConnection(
     /** Set when the keyboard asked to monitor extracted text (Samsung Keyboard). */
     private var extractToken: Int = -1
 
-    private fun edit(op: Int, text: CharSequence? = null, a: Int = 0, b: Int = 0): Boolean {
+    private fun edit(
+        op: Int,
+        text: CharSequence? = null,
+        a: Int = 0,
+        b: Int = 0,
+    ): Boolean {
         MorphoNative.nativeImeEdit(session, op, text?.toString(), a, b)
         // Returning false would make some keyboards stop the session.
         return true
@@ -189,25 +229,37 @@ internal class MorphoInputConnection(
     /** Selection start and end, composing start and end (-1 if none). */
     private fun state(): IntArray = MorphoNative.nativeImeState(session) ?: intArrayOf(0, 0, -1, -1)
 
-    override fun commitText(text: CharSequence?, newCursorPosition: Int) =
-        edit(MorphoIme.COMMIT, text ?: "", newCursorPosition)
+    override fun commitText(
+        text: CharSequence?,
+        newCursorPosition: Int,
+    ) = edit(MorphoIme.COMMIT, text ?: "", newCursorPosition)
 
-    override fun setComposingText(text: CharSequence?, newCursorPosition: Int) =
-        edit(MorphoIme.COMPOSE, text ?: "", newCursorPosition)
+    override fun setComposingText(
+        text: CharSequence?,
+        newCursorPosition: Int,
+    ) = edit(MorphoIme.COMPOSE, text ?: "", newCursorPosition)
 
-    override fun setComposingRegion(start: Int, end: Int) =
-        edit(MorphoIme.COMPOSING_REGION, null, start, end)
+    override fun setComposingRegion(
+        start: Int,
+        end: Int,
+    ) = edit(MorphoIme.COMPOSING_REGION, null, start, end)
 
     override fun finishComposingText() = edit(MorphoIme.FINISH_COMPOSING)
 
-    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) =
-        edit(MorphoIme.DELETE_SURROUNDING, null, beforeLength, afterLength)
+    override fun deleteSurroundingText(
+        beforeLength: Int,
+        afterLength: Int,
+    ) = edit(MorphoIme.DELETE_SURROUNDING, null, beforeLength, afterLength)
 
-    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) =
-        edit(MorphoIme.DELETE_SURROUNDING_CODE_POINTS, null, beforeLength, afterLength)
+    override fun deleteSurroundingTextInCodePoints(
+        beforeLength: Int,
+        afterLength: Int,
+    ) = edit(MorphoIme.DELETE_SURROUNDING_CODE_POINTS, null, beforeLength, afterLength)
 
-    override fun setSelection(start: Int, end: Int) =
-        edit(MorphoIme.SET_SELECTION, null, start, end)
+    override fun setSelection(
+        start: Int,
+        end: Int,
+    ) = edit(MorphoIme.SET_SELECTION, null, start, end)
 
     override fun beginBatchEdit() = edit(MorphoIme.BEGIN_BATCH)
 
@@ -226,7 +278,10 @@ internal class MorphoInputConnection(
     override fun performContextMenuAction(id: Int): Boolean {
         val clipboard = view.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         when (id) {
-            android.R.id.selectAll -> edit(MorphoIme.SELECT_ALL)
+            android.R.id.selectAll -> {
+                edit(MorphoIme.SELECT_ALL)
+            }
+
             android.R.id.copy, android.R.id.cut -> {
                 val selected = getSelectedText(0)
                 if (!selected.isNullOrEmpty()) {
@@ -234,24 +289,34 @@ internal class MorphoInputConnection(
                     if (id == android.R.id.cut) edit(MorphoIme.CUT)
                 }
             }
+
             android.R.id.paste, android.R.id.pasteAsPlainText -> {
                 val clip = clipboard.primaryClip
                 if (clip != null && clip.itemCount > 0) {
                     edit(MorphoIme.PASTE, clip.getItemAt(0).coerceToText(view.context))
                 }
             }
-            else -> return false
+
+            else -> {
+                return false
+            }
         }
         return true
     }
 
-    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence {
+    override fun getTextBeforeCursor(
+        n: Int,
+        flags: Int,
+    ): CharSequence {
         val text = text()
         val start = minOf(state()[0], state()[1]).coerceIn(0, text.length)
         return text.substring(maxOf(0, start - n), start)
     }
 
-    override fun getTextAfterCursor(n: Int, flags: Int): CharSequence {
+    override fun getTextAfterCursor(
+        n: Int,
+        flags: Int,
+    ): CharSequence {
         val text = text()
         val end = maxOf(state()[0], state()[1]).coerceIn(0, text.length)
         return text.substring(end, minOf(text.length, end + n))
@@ -272,7 +337,10 @@ internal class MorphoInputConnection(
     }
 
     /** Complete, not a stub: Samsung Keyboard relies on it (text-ime.md §8). */
-    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText {
+    override fun getExtractedText(
+        request: ExtractedTextRequest?,
+        flags: Int,
+    ): ExtractedText {
         if (flags and InputConnection.GET_EXTRACTED_TEXT_MONITOR != 0) {
             extractToken = request?.token ?: 0
         }
@@ -288,11 +356,12 @@ internal class MorphoInputConnection(
             partialEndOffset = -1
             selectionStart = s[0]
             selectionEnd = s[1]
-            flags = if (MorphoIme.inputType and EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE == 0) {
-                ExtractedText.FLAG_SINGLE_LINE
-            } else {
-                0
-            }
+            flags =
+                if (MorphoIme.inputType and EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE == 0) {
+                    ExtractedText.FLAG_SINGLE_LINE
+                } else {
+                    0
+                }
         }
     }
 
@@ -303,7 +372,10 @@ internal class MorphoInputConnection(
 
     override fun requestCursorUpdates(cursorUpdateMode: Int) = false
 
-    override fun performPrivateCommand(action: String?, data: Bundle?) = false
+    override fun performPrivateCommand(
+        action: String?,
+        data: Bundle?,
+    ) = false
 
     override fun closeConnection() {
         if (MorphoIme.connection === this) MorphoIme.connection = null

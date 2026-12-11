@@ -19,7 +19,11 @@ internal object MorphoPlatform {
 
     /** Answers Rust's call [id]: [code] 0 for success, and some numbers. */
     @JvmStatic
-    fun result(id: Long, code: Int, data: IntArray?) {
+    fun result(
+        id: Long,
+        code: Int,
+        data: IntArray?,
+    ) {
         MorphoNative.nativeCallback(id, code, data)
     }
 }

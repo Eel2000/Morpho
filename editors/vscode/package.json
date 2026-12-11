@@ -408,11 +408,15 @@
   "scripts": {
     "compile": "tsc -p .",
     "watch": "tsc -w -p .",
-    "test": "node --test \"out/test/*.test.js\""
+    "test": "node --test \"out/test/*.test.js\"",
+    "lint": "eslint src"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.0",
     "@types/node": "^20.0.0",
     "@types/vscode": "~1.90.0",
-    "typescript": "^5.4.0"
+    "eslint": "^10.0.0",
+    "typescript": "^5.4.0",
+    "typescript-eslint": "^8.58.0"
   }
 }
