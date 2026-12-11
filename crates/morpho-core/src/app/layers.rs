@@ -139,6 +139,7 @@ impl App {
                 list.push(DrawCmd::PushLayer {
                     opacity,
                     scale,
+                    rotation: 0.0,
                     pivot,
                 });
             }

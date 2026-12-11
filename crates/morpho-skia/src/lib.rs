@@ -572,6 +572,7 @@ impl Renderer {
                 DrawCmd::PushLayer {
                     opacity,
                     scale,
+                    rotation,
                     pivot,
                 } => {
                     let opacity = opacity.clamp(0.0, 1.0);
@@ -580,9 +581,14 @@ impl Renderer {
                     } else {
                         canvas.save();
                     }
-                    if *scale != 1.0 {
+                    if *scale != 1.0 || *rotation != 0.0 {
                         canvas.translate(*pivot);
-                        canvas.scale((*scale, *scale));
+                        if *rotation != 0.0 {
+                            canvas.rotate(*rotation, None);
+                        }
+                        if *scale != 1.0 {
+                            canvas.scale((*scale, *scale));
+                        }
                         canvas.translate((-pivot.0, -pivot.1));
                     }
                 }
@@ -762,6 +768,7 @@ mod tests {
             .push(DrawCmd::PushLayer {
                 opacity: 0.5,
                 scale: 0.5,
+                rotation: 0.0,
                 pivot: (20.0, 20.0),
             })
             .push(DrawCmd::FillRect {

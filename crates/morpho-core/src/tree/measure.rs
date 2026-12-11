@@ -205,7 +205,10 @@ impl Tree {
             | Modifier::Border { .. }
             | Modifier::CornerRadius(_)
             | Modifier::IgnoresSafeArea
-            | Modifier::Ripple(_) => self.measure_layer(id, layer - 1, c),
+            | Modifier::Ripple(_)
+            | Modifier::Opacity(_)
+            | Modifier::Scale(_)
+            | Modifier::Rotation(_) => self.measure_layer(id, layer - 1, c),
         };
         (size, offset, (0.0, 0.0))
     }

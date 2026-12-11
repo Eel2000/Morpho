@@ -108,6 +108,8 @@ Plus `animation_controller()` for gestures and sequences: a value a finger can d
 - New drawing modifiers: `.opacity(..)`, `.scale(..)`, `.rotation(..)` (the `PushLayer` command already supports opacity and scale; rotation is added).
 - Reduced motion: when the system asks for it (Android's animator scale at 0, iOS's Reduce Motion), tweens finish at once and springs become short fades.
 
+**Built (M4b part 1):** `crates/morpho-core/src/animation.rs`. `Animatable` (for `f32`, `(f32, f32)`, `Size`, `Insets` and `Color`; an app's own type gives its numbers), `Animation::tween/spring` with `.curve`, `.stiffness`, `.damping`, `.delay`, `.repeat(Repeat::..)` and `.autoreverse()`, and `animate(target, animation)`. In this part `animate` returns the value itself, so the body runs again each frame while it moves (a tick state the app bumps at the start of each frame); the deferred `Animated<T>` that updates a single node comes with part 2. A new target starts from the current value and a spring keeps its velocity. The app asks for frames only while a value moves. `.opacity(..)`, `.scale(..)` and `.rotation(..)` are new drawing modifiers (`PushLayer` gains `rotation`, drawn by Skia). `reduce_motion()` and `App::set_reduce_motion` make `animate` jump to each target; the hosts do not report the system setting yet. Still to come in M4b: `.animation(..)`, `.transition(..)`, `animation_controller()`, the deferred reads, and the hosts' reduced-motion setting.
+
 ## 6. Platform styles
 
 controls.md §1 asks for the full platform look on the controls people touch most. M4c brings the ones still drawn the Material way on iOS or not styled at all.

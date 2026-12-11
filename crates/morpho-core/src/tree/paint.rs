@@ -37,17 +37,29 @@ impl Tree {
     fn paint_node(&self, id: NodeId, x: f32, y: f32, clip: Option<Rect>, list: &mut DisplayList) {
         let node = self.node(id);
         let size = node.layout.size;
+        // `.opacity/.scale/.rotation` multiply with what the app set.
+        let (mut opacity, mut scale, mut rotation) = (node.opacity, node.scale, 0.0);
+        for m in &node.modifiers {
+            match *m {
+                Modifier::Opacity(o) => opacity *= o.clamp(0.0, 1.0),
+                Modifier::Scale(s) => scale *= s.max(0.0),
+                Modifier::Rotation(r) => rotation += r,
+                _ => {}
+            }
+        }
         if node.hidden
-            || node.opacity <= 0.0
+            || opacity <= 0.0
+            || scale <= 0.0
             || clip.is_some_and(|c| !c.intersects(&Rect::new(x, y, size.width, size.height)))
         {
             return;
         }
-        if node.opacity < 1.0 {
+        if opacity < 1.0 || scale != 1.0 || rotation != 0.0 {
             list.push(DrawCmd::PushLayer {
-                opacity: node.opacity,
-                scale: 1.0,
-                pivot: (x, y),
+                opacity,
+                scale,
+                rotation,
+                pivot: (x + size.width / 2.0, y + size.height / 2.0),
             });
             self.paint_contents(id, x, y, clip, list);
             list.push(DrawCmd::PopLayer);

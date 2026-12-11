@@ -213,4 +213,13 @@ modifier_methods! {
     /// On the root view: draw under the status bar, navigation bar and
     /// cutouts. Read [`crate::env::safe_area`] to keep content clear of them.
     fn ignores_safe_area() => Modifier::IgnoresSafeArea;
+    /// Draws the view at this opacity (0 to 1), as one group. Drawing only:
+    /// it keeps its place and still takes taps.
+    fn opacity(opacity: f32) => Modifier::Opacity(opacity);
+    /// Draws the view this many times larger around its centre. Drawing
+    /// only: layout and taps keep its own size.
+    fn scale(scale: f32) => Modifier::Scale(scale);
+    /// Draws the view turned this many degrees clockwise around its
+    /// centre. Drawing only.
+    fn rotation(degrees: f32) => Modifier::Rotation(degrees);
 }
