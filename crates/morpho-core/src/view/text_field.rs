@@ -529,7 +529,12 @@ impl Field {
     pub(crate) fn paint(&self, content: Rect, list: &mut DisplayList) {
         self.reveal_caret(content);
         let props = self.props.borrow().clone();
-        let style = props.style;
+        let mut style = props.style;
+        // Text in no colour of its own takes the theme's, light or dark,
+        // as a `text` view's does (`tree/paint.rs`).
+        if style.color == Color::TEXT {
+            style.color = crate::theme::colors().on_surface;
+        }
         let (shown, secure) = self.shown();
         let width = self.layout_width(content.width);
         let (selection, composing) = {

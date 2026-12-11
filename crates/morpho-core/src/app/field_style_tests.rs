@@ -154,3 +154,25 @@ fn on_ios_the_label_is_the_placeholder() {
         .any(|c| matches!(c, DrawCmd::FillRoundRect { color, .. } if *color == colors().fill)));
     set_look(Look::Material);
 }
+
+#[test]
+fn typed_text_takes_the_theme_s_colour_light_or_dark() {
+    set_look(Look::Material);
+    let name = State::new(String::from("Ada"));
+    let (mut app, _) = setup(text_field(name));
+    let (_, _, light) = drawn(&app.frame(), "Ada").expect("the text");
+    assert_eq!(light, ColorScheme::MATERIAL_LIGHT.on_surface);
+    app.set_appearance(Appearance::Dark);
+    let (_, _, dark) = drawn(&app.frame(), "Ada").expect("the text");
+    assert_eq!(
+        dark,
+        ColorScheme::MATERIAL_DARK.on_surface,
+        "not near black"
+    );
+
+    let red = Color::rgb(200, 0, 0);
+    let (mut app, _) = setup(text_field(State::new(String::from("Bo"))).color(red));
+    app.set_appearance(Appearance::Dark);
+    let (_, _, own) = drawn(&app.frame(), "Bo").expect("the text");
+    assert_eq!(own, red, "its own colour stays");
+}
