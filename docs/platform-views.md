@@ -192,13 +192,13 @@ UIView (root)
 └── MorphoMetalView (CAMetalLayer)   ← on top
 ```
 
-**Translucency.** While platform views exist, `layer.setOpaque(false)` and Morpho's frames are cleared to transparent (today they are cleared to the window colour). Core Animation composites the Metal layer over the native views. The same switch sets `layer.setPresentsWithTransaction(true)` (§14).
+**Translucency.** While platform views exist, `layer.setOpaque(false)` and Morpho's frames are cleared to transparent (today they are cleared to the window colour). Core Animation composites the Metal layer over the native views. While platform views exist, Morpho's frame is shown through a plain `CALayer`'s `contents` instead of the Metal layer, so it moves with the native views (§14).
 
 **Placing views.** `Place` sets the view's `frame` in points, `layer.masksToBounds`, and `layer.cornerRadius`. A clip smaller than the frame uses a container view with `clipsToBounds`. Opacity and scale also map directly (`alpha`, `transform`), so iOS supports a little more than Android here (§11).
 
 **Touches.** `MorphoMetalView` overrides `hitTest(_:with:)`. It asks Rust whether the point is over a Morpho node that takes touches. If not, it returns `nil`, and UIKit delivers the touch to the platform view below. The question runs synchronously on the main thread, which is where Morpho's state lives on iOS, so it is cheap.
 
-**Staying in step.** By default a `CAMetalLayer` shows a drawable as soon as it is ready, outside Core Animation transactions, so a `CATransaction` alone does not hold the Metal frame back. With `presentsWithTransaction`, the drawable is presented by the transaction that also carries the views' new frames (§14).
+**Staying in step.** A `CAMetalLayer` shows a drawable as soon as it is ready, outside Core Animation transactions, so a `CATransaction` alone does not hold the Metal frame back. A layer's `contents`, on the other hand, changes in the transaction like any other property: while platform views exist, Morpho's frame goes there, in the same transaction as the views' new frames (§14).
 
 ## 7. Desktop preview and tests
 
@@ -311,7 +311,7 @@ These are milestone **M5**. Each phase is its own branch and pull request into `
 
 1. **M5a, core seam.** `platform_view`, `PlatformViewOp` delivered with its frame (§14), `DrawCmd::Hole`, hit transparency, the test host and the desktop placeholder. Core tests.
 2. **M5b, Android host.** `MorphoRootLayout` with input moved into it, `MorphoPlatformViews`, the image path and the switch to it, the Android 8 and 9 fallback, touch fall-through (next JNI protocol version). Checked with a plain coloured Android `View` and a `TextView` as a test factory in the gallery: scroll it, clip it, draw a button over it, put a sheet over it. The sync check passes on the A15 and the Note20.
-3. **M5c, iOS host.** The same on the simulator, with `presentsWithTransaction`. The sync check passes on the simulator.
+3. **M5c, iOS host.** The same on the simulator, with Morpho's frame as layer contents while platform views exist. The sync check passes on the simulator.
 4. **M5d, plugins and permissions.** `app(..).plugin(..)`, `host_call`, the permissions API, manifest declarations in xtask.
 5. **M5e, `morpho-webview`, the first plugin.** Android's `WebView` and iOS's `WKWebView`, both system components, so nothing is downloaded. `web_view(&controller)` with `load(url)`, `go_back()` and a `state()` with the title, progress and whether it can go back. The gallery's Web page shows a page under a Morpho toolbar, with a floating button over it and a sheet opened over it. Checked on the A15, the Note20 and the iOS simulator.
 
@@ -331,7 +331,7 @@ These were open questions; all were settled on 2026-12-09 as recommended.
 
 ## 14. Staying in step: synchronised composition
 
-**Status: accepted (2026-12-11), except the iOS part, which is being reworked (decision 2 at the end of this section).** Replaces §13 decision 2.
+**Status: accepted (2026-12-11).** Replaces §13 decision 2.
 
 ### The problem
 
@@ -379,23 +379,32 @@ While platform views exist, Morpho draws into an `ImageReader` that `MorphoImage
 
 **Android 8 and 9** keep the translucent `SurfaceView` (§5). There, the view can be one frame apart from its hole; this is the only case left for the old decision 2. Both test phones run Android 13 and 14.
 
-### iOS: present with the transaction
+### iOS: Morpho's frame as layer contents
 
-While platform views exist, the host sets `layer.setPresentsWithTransaction(true)`. One `CADisplayLink` tick then does:
+The same idea as on Android: while platform views exist, Morpho's frame leaves its own presentation path and becomes an ordinary layer property, so Core Animation commits it with the views.
 
-1. Rust records and draws the frame, and the host commits the blit and waits until it is scheduled (it already waits for completion today).
-2. The host calls `drawable.present()` instead of `commandBuffer.presentDrawable(..)`. With `presentsWithTransaction`, the drawable is shown by the current Core Animation transaction.
-3. The host applies the ops inside `CATransaction.setDisableActions(true)`, so layers such as a preview layer don't animate the move.
-4. The run loop commits the transaction: the Metal frame and the views' frames reach the screen together.
+**The layers.** `MorphoMetalView` gets a plain `CALayer`, `contentsLayer`, above the Metal layer and the same size. While platform views exist, the Metal layer is hidden and `contentsLayer` shows the frame. Otherwise `contentsLayer` is empty and hidden, and nothing changes from today.
 
-`presentsWithTransaction` must be used on the main thread, which is where Morpho draws on iOS. Flutter's iOS embedder sets it when it presents from the main thread, for the same reason. Some apps report uneven frame pacing with it on Apple's developer forums; the sync check below measures pacing too, and the setting is off whenever no platform view exists.
+**One `CADisplayLink` tick:**
+
+1. Rust records the frame and Skia's CPU raster draws it straight into an `IOSurface` (BGRA, locked for writing, then unlocked). Today the raster writes into a shared `MTLBuffer` that is then blitted; here there is no blit and no Metal command buffer.
+2. Inside `CATransaction.setDisableActions(true)`, the host sets `contentsLayer.contents` to that surface, then applies the frame's ops to the native views.
+3. The run loop commits the transaction: Morpho's frame and the views' new frames reach the screen together.
+
+**Surfaces.** A pool of 3 `IOSurface`s, used in turn: Core Animation does not show a change when `contents` is set to the same surface twice, and a surface may still be on screen while the next frame is drawn. A surface is reused only after two later commits.
+
+**Fallback.** Showing an `IOSurface` as `contents` is widely used (WebKit, Firefox) but not documented by Apple, and developers report that it depended on the device with non-RGB formats; Morpho's frames are BGRA. The sync check runs on the simulator and on an iPhone. If a device does not show the surface, the host wraps the same pixels in a `CGImage` instead, which costs one copy per frame but behaves the same way in the transaction.
+
+**Cost.** No GPU work for Morpho's frame in this mode: Core Animation composites the surface directly. The blit and the Metal drawable of the normal path are skipped, and the surfaces take about the same memory as the drawables.
+
+**Why not `presentsWithTransaction`.** It also syncs a Metal drawable with the transaction, but it changes Metal's presentation for the whole layer and is reported to make frame pacing uneven (decision 2). The `contents` path keeps the normal Metal path untouched and switches only while platform views exist.
 
 ### When the raster thread arrives
 
 architecture.md §8 plans a GPU raster thread, built in milestone M6. Frames will then be presented off the main thread, and both hosts need another way to keep the rule:
 
 - **Android:** the raster thread puts Morpho's buffer in a `SurfaceControl` transaction, and the main thread applies it with the window's next draw (`applyTransactionOnDraw`, Android 12+), next to the view moves. Older versions wait for the raster thread while platform views are on screen.
-- **iOS:** frames are presented from the main thread while platform views exist, or through a layer that can present with a transaction from another thread, as Flutter's `FlutterMetalLayer` does.
+- **iOS:** the raster thread renders with Metal into an `IOSurface`-backed texture, and the main thread sets it as `contentsLayer.contents` with the views' moves once that frame is done, so the `contents` path stays.
 
 That choice is made with the raster thread. Nothing in core or in plugins changes.
 
@@ -409,10 +418,10 @@ That choice is made with the raster thread. Nothing in core or in plugins change
 
 ### Decisions
 
-Answered on 2026-12-11: 1, 3, 4, 5 and 6 accepted as recommended; 2 rejected, to be reworked.
+Answered on 2026-12-11: 1, 3, 4, 5 and 6 accepted as recommended; 2 reworked, then accepted.
 
 1. **Android:** the image path on Android 10+, the translucent `SurfaceView` with up to one frame of lag on Android 8 and 9. *Accepted.*
-2. **iOS:** `presentsWithTransaction`, only while platform views exist. *Rejected; the iOS sync is to be reworked.*
+2. **iOS:** `presentsWithTransaction` only while platform views exist was rejected. Instead, Morpho's frame goes into a layer's `contents` as an `IOSurface` while platform views exist, as on Android. *Accepted.*
 3. **The rule in core** (ops travel with their frame and are applied in the same turn) is fixed now; how each host keeps it with a raster thread is decided with the raster thread. *Accepted.*
 4. **Input moves to `MorphoRootLayout` for every app,** not only while platform views exist, so there is one input path. *Accepted.*
 5. **The sync check** as xtask commands using `ffmpeg` when installed, and part of M5b's and M5c's checks. *Accepted.*
