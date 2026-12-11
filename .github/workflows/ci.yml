@@ -22,6 +22,74 @@ jobs:
       - run: cargo check -p morpho-core --target aarch64-linux-android
       - run: cargo check -p morpho-core --target aarch64-apple-ios
 
+  # TEMPORARY, for the code review on review/m4-code-review: community
+  # lints and tools, reported, never failing. Removed before merging.
+  review:
+    name: review (temporary)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux system libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-machete,cargo-audit,cargo-hack
+      - name: clippy, pedantic and restriction lints
+        run: |
+          cargo clippy --workspace --all-targets --message-format=json -- -W clippy::pedantic -W clippy::nursery -W missing_docs -W clippy::undocumented_unsafe_blocks -W clippy::missing_safety_doc -W unsafe_op_in_unsafe_fn -W clippy::unwrap_used -W clippy::expect_used -W unreachable_pub -W rust_2018_idioms -W clippy::dbg_macro -W clippy::todo -W clippy::mem_forget > clippy.json || true
+          python3 .github/scripts/lint_summary.py clippy.json
+      - name: rustdoc warnings
+        run: cargo doc --workspace --no-deps 2>&1 | grep -E -A8 "^(warning|error)" | head -400 || true
+      - name: unused dependencies (cargo-machete)
+        run: cargo machete || true
+      - name: RustSec advisories (cargo-audit)
+        run: cargo audit || true
+      - name: morpho-ui, each feature alone (cargo-hack)
+        run: cargo hack check -p morpho-ui --each-feature --no-dev-deps 2>&1 | tail -60 || true
+      - name: the oldest Rust that builds the workspace
+        run: |
+          for v in 1.85 1.86 1.87 1.88 1.89; do
+            rustup toolchain install $v --profile minimal >/dev/null 2>&1
+            if cargo +$v check --workspace --all-targets >/dev/null 2>&1; then echo "MSRV: builds with $v"; break; else echo "does not build with $v"; fi
+          done
+
+  review-android:
+    name: review, Android (temporary)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: clippy for Android
+        run: |
+          cargo ndk -t arm64-v8a clippy -p morpho-android -p morpho-permissions -p morpho-notifications --message-format=json -- -W clippy::pedantic -W clippy::nursery -W missing_docs -W clippy::undocumented_unsafe_blocks -W clippy::missing_safety_doc -W unsafe_op_in_unsafe_fn -W clippy::unwrap_used -W clippy::expect_used -W unreachable_pub -W rust_2018_idioms -W clippy::dbg_macro -W clippy::todo -W clippy::mem_forget > clippy.json || true
+          python3 .github/scripts/lint_summary.py clippy.json
+
+  review-ios:
+    name: review, iOS (temporary)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - name: clippy for iOS
+        run: |
+          cargo clippy --target aarch64-apple-ios -p morpho-ios -p morpho-permissions -p morpho-notifications --message-format=json -- -W clippy::pedantic -W clippy::nursery -W missing_docs -W clippy::undocumented_unsafe_blocks -W clippy::missing_safety_doc -W unsafe_op_in_unsafe_fn -W clippy::unwrap_used -W clippy::expect_used -W unreachable_pub -W rust_2018_idioms -W clippy::dbg_macro -W clippy::todo -W clippy::mem_forget > clippy.json || true
+          python3 .github/scripts/lint_summary.py clippy.json
+
   workspace:
     name: workspace (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
