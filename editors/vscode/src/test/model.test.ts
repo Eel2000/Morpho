@@ -187,3 +187,25 @@ test('lifecycle actions become CLI arguments', () => {
   assert.equal(quote('--app'), '--app');
   assert.equal(quote('/my apps/x'), '"/my apps/x"');
 });
+
+test('the debug server line becomes a CodeLLDB attach', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { parseDebugLine, debugServerArgs, lldbAttachConfig } = require('../actions');
+  const line =
+    'MORPHO_DEBUG {"platform":"android","pid":4242,"serial":"emulator-5554","package":"dev.morpho.shop",' +
+    '"initCommands":["platform select remote-android","platform connect unix-abstract-connect://emulator-5554/dev.morpho.shop/lldb.sock"]}';
+  const info = parseDebugLine(line);
+  assert.equal(info.pid, 4242);
+  assert.equal(parseDebugLine('Compiling shop'), undefined);
+  assert.equal(parseDebugLine('MORPHO_DEBUG {"pid":0,"initCommands":[]}'), undefined);
+  assert.equal(parseDebugLine('MORPHO_DEBUG not json'), undefined);
+  const config = lldbAttachConfig(info, 'Morpho: shop', 's1');
+  assert.equal(config.type, 'lldb');
+  assert.equal(config.request, 'attach');
+  assert.equal(config.pid, 4242);
+  assert.deepEqual(config.initCommands, info.initCommands);
+  assert.deepEqual(
+    debugServerArgs('shop', { platform: 'ios', id: 'ABC', name: 'iPhone' }),
+    ['ios', 'run', '--app', 'shop', '--device', 'ABC', '--debug-server'],
+  );
+});

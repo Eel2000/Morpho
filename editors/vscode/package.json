@@ -115,7 +115,7 @@
       },
       {
         "command": "morpho.debug",
-        "title": "Debug on Device",
+        "title": "Debug on Device (breakpoints in the editor)",
         "category": "Morpho",
         "icon": "$(debug-alt)"
       },
@@ -159,6 +159,11 @@
       {
         "command": "morpho.doctor",
         "title": "Doctor: Check the Tools",
+        "category": "Morpho"
+      },
+      {
+        "command": "morpho.debugInTerminal",
+        "title": "Debug on Device in the Terminal (LLDB)",
         "category": "Morpho"
       }
     ],
@@ -352,7 +357,7 @@
                   "ios"
                 ],
                 "default": "desktop",
-                "description": "desktop: the desktop window under CodeLLDB, with breakpoints in VS Code. android or ios: `morpho <platform> run --debug`, LLDB in a terminal."
+                "description": "desktop: the desktop window. android: the chosen Android device or emulator. ios: the iOS simulator. All run under VS Code's debugger through CodeLLDB, with breakpoints in the editor."
               }
             }
           }
