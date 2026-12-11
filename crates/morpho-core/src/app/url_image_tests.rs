@@ -143,7 +143,6 @@ fn the_cache_lets_the_oldest_go_past_its_size() {
 
 /// Runs a future that never waits.
 fn now<T>(future: impl std::future::Future<Output = T>) -> T {
-    use std::future::Future as _;
     use std::task::{Context, Poll, Waker};
     let mut future = std::pin::pin!(future);
     let mut cx = Context::from_waker(Waker::noop());
