@@ -20,10 +20,15 @@ use serde_json::Value;
 
 use crate::util::Result;
 
-/// The permissions `morpho-permissions` knows: name in the table, Android
-/// permissions (with the highest Android version each is for), and the
-/// Info.plist key for the sentence iOS shows.
-const KNOWN: &[(&str, &[(&str, Option<u32>)], Option<&str>)] = &[
+/// A permission `morpho-permissions` knows: its name in the table, its
+/// Android permissions (with the highest Android version each is for), and
+/// the Info.plist key for the sentence iOS shows.
+type Known = (&'static str, &'static [AndroidName], Option<&'static str>);
+
+/// An Android permission, and the highest Android version that needs it.
+type AndroidName = (&'static str, Option<u32>);
+
+const KNOWN: &[Known] = &[
     (
         "camera",
         &[("android.permission.CAMERA", None)],
