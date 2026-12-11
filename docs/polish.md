@@ -22,7 +22,7 @@ M4's work goes to `phase/m4` (CONTRIBUTING.md), which reaches `staging` once tri
 12. [Accessibility](#12-accessibility-added-2026-12-11)
 13. [Permissions and notifications](#13-permissions-and-notifications-added-2026-12-11)
 14. [Watch mode: a hot restart](#14-watch-mode-a-hot-restart-added-2026-12-11)
-15. [Overscroll: stretch and bounce](#15-overscroll-stretch-and-bounce-proposed-2026-12-11)
+15. [Overscroll: stretch and bounce](#15-overscroll-stretch-and-bounce-accepted-2026-12-11)
 
 ## 1. Scope and order
 
@@ -452,9 +452,9 @@ It is a hot **restart**, not Flutter's hot reload: the app starts again from its
 - file-system events instead of polling, if the poll proves slow on big projects;
 - measuring the Android cycle on a device (save to visible change).
 
-## 15. Overscroll: stretch and bounce (proposed 2026-12-11)
+## 15. Overscroll: stretch and bounce (accepted 2026-12-11)
 
-**Status: proposed, nothing built.** Asked for after the `phase/m4` check on the Galaxy A15: does a scroll whose content fits still react when it is pulled?
+**Status: accepted on 2026-12-11, nothing built.** Asked for after the `phase/m4` check on the Galaxy A15: does a scroll whose content fits still react when it is pulled?
 
 **What Morpho does today:**
 
@@ -474,7 +474,7 @@ It is a hot **restart**, not Flutter's hot reload: the app starts again from its
   - UIKit's `UIScrollView` bounces only when its content is larger than it, unless `alwaysBounceVertical` is set.
   - SwiftUI's `ScrollView` and `List` bounce vertically even when the content fits. `.scrollBounceBehavior(.basedOnSize)` (iOS 16.4) turns that off.
 
-**Proposed:**
+**The design:**
 
 - **API:** `.overscroll(Overscroll::..)` on `scroll`, `list` and `lazy_vgrid`:
   - `Automatic`, the default: what the platform's own toolkit does (below);
@@ -539,11 +539,11 @@ It is a hot **restart**, not Flutter's hot reload: the app starts again from its
     - `.scroll_offset(state)` never leaves `0..=max`; `ScrollPhase::overscroll()`.
   - Phones: the A15 and the Note20 side by side with a native list (Settings) for the stretch's amount and relax time. The iOS simulator side by side with a SwiftUI `List` on the Mac.
 
-**Decisions** (numbered for answers):
+**Decisions:** accepted on 2026-12-11, as proposed.
 
-1. **The overscroll kept apart from the offset**, which stays in `0..=max`. *Recommended:* lazy stacks, `.scroll_offset` and scroll effects keep working unchanged.
-2. **Material's stretch as an axis scale first**, with a shader warp only if the side-by-side check calls for it. *Recommended.*
-3. **`Automatic` as above** (Material: when the content scrolls; Cupertino: vertical always, horizontal when it scrolls). *Recommended*, after one check on the phones: if a short Compose list stretches on Android 16, Material's vertical default becomes "always" too.
-4. **Cupertino's pull to refresh built on the bounce.** *Recommended:* one mechanism, and the feel of `UIRefreshControl`.
-5. **The name `.overscroll(Overscroll::..)`**, its values following SwiftUI's `scrollBounceBehavior`, plus `Never`. *Recommended:* the name fits both a stretch and a bounce.
-6. **No overscroll for the wheel and the trackpad in M4.** *Recommended.*
+1. **The overscroll kept apart from the offset**, which stays in `0..=max`, so that lazy stacks, `.scroll_offset` and scroll effects keep working unchanged.
+2. **Material's stretch as an axis scale first**, with a shader warp only if the side-by-side check calls for it.
+3. **`Automatic` as above** (Material: when the content scrolls; Cupertino: vertical always, horizontal when it scrolls). One check on the phones comes first while building: if a short Compose list stretches on Android 16, Material's vertical default becomes "always" too.
+4. **Cupertino's pull to refresh built on the bounce:** one mechanism, and the feel of `UIRefreshControl`.
+5. **The name `.overscroll(Overscroll::..)`**, its values following SwiftUI's `scrollBounceBehavior`, plus `Never`. The name fits both a stretch and a bounce.
+6. **No overscroll for the wheel and the trackpad in M4.**
