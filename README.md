@@ -21,7 +21,6 @@
   <a href="docs/guide.md">Guide</a> ·
   <a href="docs/dsl.md">API</a> ·
   <a href="examples/gallery/src">Gallery</a> ·
-  <a href="docs/progress.md">Progress</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -152,7 +151,7 @@ Every screenshot is from a real run of the gallery or the todo sample in `0.1.0-
 |---|---|---|
 | <img src="docs/demo/images/ios-http.png" width="200" alt="JSON for rust-lang/rust fetched from the GitHub API: stars, forks, language and time"> | <img src="docs/demo/images/ios-image-url.png" width="200" alt="The bundled PNG logo at three sizes and a landscape photo loaded from a URL"> | <img src="docs/demo/images/ios-todo-sample.png" width="200" alt="The todo sample on the iPhone 16 Pro simulator"> |
 
-What each iOS screen was checked for: [docs/demo/ios-m3.md](docs/demo/ios-m3.md). More, including the desktop preview, in [docs/demo/images](docs/demo/images).
+More screenshots, including the desktop preview, are in [docs/demo/images](docs/demo/images).
 
 ## What works today (`0.1.0-alpha.2`)
 
@@ -174,7 +173,7 @@ What each iOS screen was checked for: [docs/demo/ios-m3.md](docs/demo/ios-m3.md)
 
 M4 is open as pull requests into `phase/m4`; each is merged after review and the whole phase goes to `staging` for the next pre-release. Design: [docs/polish.md](docs/polish.md).
 
-The stack up to #87 has been **checked on the iPhone 16 Pro simulator (iOS 18.2), in light and dark mode, switched while the app ran** (#91). Every screen redrew with no touch. The fixes this check found are in #91. Screen by screen: [docs/demo/ios-m4.md](docs/demo/ios-m4.md).
+The stack up to #87 has been **checked on the iPhone 16 Pro simulator (iOS 18.2), in light and dark mode, switched while the app ran** (#91). Every screen redrew with no touch. The fixes this check found are in #91.
 
 | Controls, light | Controls, dark | Buttons, light | Buttons, dark | Home, dark |
 |---|---|---|---|---|
@@ -204,7 +203,7 @@ The stack up to #87 has been **checked on the iPhone 16 Pro simulator (iOS 18.2)
 | **M3** App basics | Navigation, sheets, back, services, files, HTTP, SQLite, lists, tabs, controls | ✅ Done, released in `0.1.0-alpha.2` |
 | **M4** Polish | Theming, fonts, icons, animation, Material and Cupertino styles, pickers, CLI | ✅ Merged into `staging` (#104), for the next pre-release; up to #87 checked on the iOS simulator |
 
-Every pull request is tracked in [docs/progress.md](docs/progress.md); the full plan is in [docs/architecture.md](docs/architecture.md#17-milestones).
+The full plan is in [docs/architecture.md](docs/architecture.md#17-milestones).
 
 ## Project layout
 

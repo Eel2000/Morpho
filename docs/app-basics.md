@@ -245,7 +245,7 @@ list(todos, |t| t.id, |t| todo_row(t))
 - **Pull to refresh:** `.refreshable(future)` on `list` and `scroll`.
   - Pulling down at the top past a threshold starts the future; the indicator shows until it completes.
   - Material: a circular indicator that slides down over the content. Cupertino: an activity indicator revealed under the overscroll.
-  - This needs the overscroll that scroll containers lack today (progress.md, scroll follow-ups), at least at the top edge.
+  - This needs the overscroll that scroll containers lack today, at least at the top edge.
 
 **Built (M3c part 1):** `list`, swipe actions, separators and pull to refresh. How it came out:
 - `list(items, key, row)` is `scroll(lazy_vstack(..))` with each row wrapped: its content gets the list's background, so the actions under it stay hidden. Rows are torn down out of view as before, and a row's swipe state goes with it.

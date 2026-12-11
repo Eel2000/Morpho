@@ -37,7 +37,7 @@ Changes that touch touch handling, text input, the hosts or anything visual shou
 - One feature or fix per pull request, with its tests.
 - Describe what changed, why, and how you tested it. Screenshots help for anything visual.
 - If you add or change a control, add it to the gallery ([examples/gallery](examples/gallery/src)) so it can be tried.
-- Update the docs your change affects, and [docs/progress.md](docs/progress.md) for milestone work.
+- Update the docs your change affects.
 
 ## Ground rules for the code
 
