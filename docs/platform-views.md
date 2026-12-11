@@ -1,6 +1,6 @@
 # Platform views and the camera: design
 
-**Status: accepted (2026-12-09); synchronisation revised and the camera moved to M6 (proposed 2026-12-11, §10, §14).** Nothing here is built yet. The decisions in §13 are settled, except decision 2, which §14 proposes to replace. This design is milestone **M5** ([architecture.md](architecture.md) §17).
+**Status: accepted (2026-12-09), revised 2026-12-11: plugins (§8), the camera moved to M6 (§10), synchronisation (§14).** Nothing here is built yet. The decisions in §8, §13 and §14 are settled; §14 replaces §13's decision 2. This design is milestone **M5** ([architecture.md](architecture.md) §17).
 
 Morpho draws every control with Skia into a single surface. Some features can't be drawn that way, because the platform owns the pixels: a live camera preview, a map, a web page, video. This document designs a **platform view**: a native view (an Android `View` or an iOS `UIView`) that sits inside Morpho's layout, follows it, and stays below Morpho's own drawing. The first plugin built on it is a web view (§12, M5e).
 
@@ -15,7 +15,7 @@ This is approach **A** from the camera discussion: the native view sits under th
 5. [Android](#5-android)
 6. [iOS](#6-ios)
 7. [Desktop preview and tests](#7-desktop-preview-and-tests)
-8. [Plugins: how a crate adds a platform view](#8-plugins-how-a-crate-adds-a-platform-view)
+8. [Plugins: how a crate reaches the platform](#8-plugins-how-a-crate-reaches-the-platform)
 9. [Permissions](#9-permissions)
 10. [The camera plugin (milestone M6)](#10-the-camera-plugin-milestone-m6)
 11. [Limits](#11-limits)
@@ -206,28 +206,106 @@ UIView (root)
 - **Test host:** it records `PlatformViewOp`s like it records other host requests. Tests can check that a view is created once, is placed at the right rectangle and clip, is hidden under a sheet's scrim, and is disposed with its node. They can also check that touches over it are reported as unhandled while a button drawn over it still takes taps, and that a frame's ops are delivered with that frame (§14).
 - **Sync check on phones:** a gallery page and an xtask command measure whether native views and Morpho's drawing stay in the same displayed frame while scrolling (§14).
 
-## 8. Plugins: how a crate adds a platform view
+## 8. Plugins: how a crate reaches the platform
 
-A plugin is an ordinary crate: `morpho-webview` first, later `morpho-maps`, and `morpho-camera` in M6 (which uses `host_call` and textures rather than a platform view). It has three parts:
+*Revised on 2026-12-11: iOS plugin code in Swift, events, lifecycle, R8 rules, typed values, tests and the desktop, and a plugin API version (decisions at the end of this section).*
+
+A plugin is an ordinary crate: `morpho-webview` first, later `morpho-maps`, and `morpho-camera` in M6 (which uses calls, events and textures rather than a platform view). It has up to four parts:
 
 | Part | Where | What |
 |---|---|---|
-| Rust API | `src/` | The public view (`web_view`) and controller, built on `platform_view` and `host_call` |
-| Android | `android/` folder: Kotlin, a Gradle library module like `morpho-android`'s | A `PlatformViewFactory` and the call handlers |
-| iOS | Rust with `objc2`, behind `cfg(target_os = "ios")` | The same factory and handlers, in Rust |
+| Rust API | `src/` | The public views, controllers and functions, built on `platform_view`, `host_call` and `host_events` |
+| Android | `android/`: Kotlin, a Gradle library module like `morpho-android`'s | One `MorphoPlugin` subclass: view factories, call handlers, lifecycle hooks. Its R8 rules in `android/proguard.txt` |
+| iOS | `ios/`: Swift files | One `MorphoPlugin` subclass, the same shape as the Kotlin one |
+| Desktop | Rust, behind `cfg(not(any(target_os = "android", target_os = "ios")))` | Optional answers for the desktop preview |
 
-**Registering.** Plugins register on startup, from the app builder M3b adds: `app(root).plugin(morpho_webview::plugin())`. On Android, the plugin's Kotlin class registers its factory with `MorphoPlatformViews.register("morpho.webview", factory)`. Rust tells the host which plugin classes to load by name, so the activity never needs editing. On iOS, the plugin's `objc2` factory registers directly.
+Swift on iOS, like Kotlin on Android, lets a plugin use Swift-only SDKs (StoreKit 2 and many recent ones), which `objc2` can't call, and lets iOS developers write the language they know.
 
-**Calling the platform: `host_call`.** Plugins need request/response calls too (take a photo, switch the lens):
+**The native side.** Each platform has one base class in the host library, so a plugin's native code looks the same on both:
 
-```rust
-pub async fn host_call(plugin: &'static str, method: &'static str, args: PlatformParams)
-    -> Result<PlatformParams, HostCallError>;
+```kotlin
+class WebViewPlugin : MorphoPlugin() {
+    override val apiVersion = 1
+    override fun onAttach(host: PluginHost) {
+        host.registerView("morpho.webview") { context, params -> WebViewHolder(context, params, host) }
+    }
+    override fun onCall(method: String, args: Params, reply: Reply) {
+        when (method) {
+            "clear_cookies" -> { CookieManager.getInstance().removeAllCookies(null); reply.ok() }
+            else -> reply.notImplemented()
+        }
+    }
+}
 ```
 
-On Android, the call goes through JNI to the plugin's Kotlin handler, which answers later from any thread. The answer comes back to the UI thread through the same path `StateSender` uses. On iOS, Rust calls the plugin's Rust code directly, and the `host_call` wrapper only adds the async boundary. Values are deliberately simple (strings, numbers, booleans, file paths). Large data, such as a photo, is passed as a file in `paths::cache_dir()`, never as bytes through JNI.
+```swift
+@objc(MorphoWebViewPlugin)
+final class WebViewPlugin: MorphoPlugin {
+    override var apiVersion: Int { 1 }
+    override func onAttach(_ host: PluginHost) {
+        host.registerView("morpho.webview") { params in WebViewHolder(params, host) }
+    }
+    override func onCall(_ method: String, _ args: Params, _ reply: Reply) {
+        reply.notImplemented()
+    }
+}
+```
 
-**Building.** The `cargo xtask android` fast path finds each plugin's `android/` folder with `cargo metadata`, as it already does for `morpho-android`, and compiles it with kotlinc. Plugins with Maven dependencies, such as CameraX in M6, need the Gradle path or a cached-jar step in xtask (§13). `morpho new` will add the plugin module to `settings.gradle.kts`.
+`reply` can be answered later, from any thread. On iOS, `MorphoPlugin` is an `NSObject` subclass in the host's Swift files, and Rust calls its `@objc` methods with `objc2`, so no C glue is written per plugin.
+
+**Registering.** Plugins register on startup, from the app builder M3b adds: `app(root).plugin(morpho_webview::plugin())`. `plugin()` returns a `Plugin` with the plugin's name, its native class names (`dev.morpho.webview.WebViewPlugin`, `MorphoWebViewPlugin`) and its API version. The Android host loads the Kotlin class by name and the iOS host with `NSClassFromString`, so neither the activity nor the app delegate is edited.
+
+**Calls: `host_call`, typed.** Request and response, for things like taking a photo or clearing cookies:
+
+```rust
+#[derive(Serialize)]
+struct Load { url: String }
+
+let page: PageInfo = host_call("morpho.webview", "load", &Load { url }).await?;
+```
+
+Arguments and answers are `serde` types, encoded into `Params`: strings, numbers, booleans, lists and maps, which become `Bundle`-like maps in Kotlin and `NSDictionary` in Swift. No code generation in v1. Large data, such as a photo, is still passed as a file in `paths::cache_dir()`, never as bytes. On Android the call goes through JNI and the answer comes back to the UI thread through the path `StateSender` uses; on iOS, Rust calls the Swift object on the main thread and the answer comes back the same way.
+
+**Events: `host_events`.** For things the platform starts: a web page's title changes, a position arrives, a push token is issued.
+
+```rust
+let titles = host_events::<TitleChanged>("morpho.webview", "title");   // a Stream
+```
+
+- The native side calls `host.emit("title", params)` from any thread, or `host.emitForView(viewId, ..)` for one platform view's events; Rust then uses `view_events(id, ..)`.
+- Events reach the UI thread in order.
+- Dropping the stream unsubscribes. The plugin's `onSubscribe` and `onUnsubscribe` hooks let it start and stop the work (GPS, for example) only while someone listens.
+
+**Lifecycle and system callbacks.** The hosts forward to every plugin what the system sends to the app:
+
+- **Android:** `onResume`, `onPause`, `onDestroy`, `onNewIntent`, `onActivityResult` and `onRequestPermissionsResult` from `MorphoActivity`. A plugin starts an activity for a result with `host.startActivityForResult(intent) { result -> .. }`, which takes a request code no other plugin uses.
+- **iOS:** from the app and scene delegates in the host's Swift files: launch options, URLs opened with the app, the push token or its failure, user activities, and moving to the background and foreground.
+
+The forwarding code lives in `morpho-android` and `morpho-ios`, not in the app's templates, so adding a callback later needs no template change (architecture.md §19).
+
+**R8 in release builds.** R8 removes classes that only reflection uses. Each plugin ships `android/proguard.txt` with its rules, and xtask also writes `-keep` rules for every registered plugin class, its constructor and the methods JNI calls. A release build that forgot a rule therefore still finds the plugin.
+
+**Tests and the desktop preview.**
+
+- **Test host:** `test_host.plugin("morpho.webview").on_call("load", |args| ..)` answers calls, and `.emit("title", ..)` sends events, so a plugin's Rust side and the screens that use it are tested without a phone.
+- **Desktop:** a plugin may give desktop answers in Rust. Without them, `host_call` returns `HostCallError::Unsupported`, `host_events` is an empty stream, and a platform view shows its placeholder (§7). The preview keeps running.
+
+**Versions.** Each plugin declares the plugin API version its native code was written for. At startup the host compares it with the versions it supports and stops with a message naming the plugin, its version and the supported range, instead of failing later on a missing method. This version is separate from the hosts' JNI protocol version.
+
+**Building.**
+
+- **Android:** the `cargo xtask android` fast path finds each plugin's `android/` folder with `cargo metadata`, as it already does for `morpho-android`, and compiles it with kotlinc. Plugins with Maven dependencies, such as CameraX in M6, need the Gradle path or a cached-jar step in xtask (§13). `morpho new` will add the plugin module to `settings.gradle.kts`.
+- **iOS:** xtask already links the app with `swiftc` and the host's Swift files; it adds each plugin's `ios/*.swift` to that call. Plugins share one Swift module in v1, so their type names carry a prefix, and xtask stops with a clear error on a duplicate. Third-party Swift packages are out of scope for v1, like Maven downloads; a plugin can ship an `.xcframework` in `ios/Frameworks`, which xtask links.
+
+**Decisions (2026-12-11)**
+
+1. iOS plugin code is Swift, compiled by xtask with the app; Rust reaches it through the Objective-C runtime.
+2. `host_events` streams for events the platform starts, per plugin or per platform view.
+3. The hosts forward lifecycle and system callbacks to plugins.
+4. R8 rules from each plugin, plus rules xtask writes for every registered plugin.
+5. Typed values with `serde`, which `morpho-core` takes as a new dependency (without `derive`).
+6. Plugin answers in the test host, and `Unsupported` on the desktop.
+7. A plugin API version, checked at startup.
 
 ## 9. Permissions
 
@@ -312,7 +390,7 @@ These are milestone **M5**. Each phase is its own branch and pull request into `
 1. **M5a, core seam.** `platform_view`, `PlatformViewOp` delivered with its frame (§14), `DrawCmd::Hole`, hit transparency, the test host and the desktop placeholder. Core tests.
 2. **M5b, Android host.** `MorphoRootLayout` with input moved into it, `MorphoPlatformViews`, the image path and the switch to it, the Android 8 and 9 fallback, touch fall-through (next JNI protocol version). Checked with a plain coloured Android `View` and a `TextView` as a test factory in the gallery: scroll it, clip it, draw a button over it, put a sheet over it. The sync check passes on the A15 and the Note20.
 3. **M5c, iOS host.** The same on the simulator, with Morpho's frame as layer contents while platform views exist. The sync check passes on the simulator.
-4. **M5d, plugins and permissions.** `app(..).plugin(..)`, `host_call`, the permissions API, manifest declarations in xtask.
+4. **M5d, plugins and permissions.** `app(..).plugin(..)`, the Kotlin and Swift `MorphoPlugin` base classes, typed `host_call`, `host_events`, lifecycle forwarding, R8 rules, plugin answers in the test host, the plugin API version check, Swift plugin files in the xtask iOS build, the permissions API, manifest declarations in xtask.
 5. **M5e, `morpho-webview`, the first plugin.** Android's `WebView` and iOS's `WKWebView`, both system components, so nothing is downloaded. `web_view(&controller)` with `load(url)`, `go_back()` and a `state()` with the title, progress and whether it can go back. The gallery's Web page shows a page under a Morpho toolbar, with a floating button over it and a sheet opened over it. Checked on the A15, the Note20 and the iOS simulator.
 
 The camera is not in M5: it moves to M6, after GPU rendering (§10).
