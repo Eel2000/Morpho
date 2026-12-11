@@ -270,6 +270,7 @@ v1 is mobile only (Android and iOS); the desktop window stays a development prev
 
 ## Accepted designs, not started
 
+- **Overscroll: stretch and bounce ([polish.md](polish.md) §15, accepted 2026-12-11):** Android's stretch and iOS's bounce past a scroll's edges, which Morpho lacks today (a scroll stops dead, and one whose content fits ignores drags). `.overscroll(Overscroll::Automatic | WhenScrollable | Always | Never)`, the overscroll kept apart from the offset, flings that carry into it, Cupertino's pull to refresh built on the bounce. All six decisions accepted as proposed; one phone check (does a short Compose list stretch on Android 16?) sets Material's default while building.
 - **Platform views and the camera ([platform-views.md](platform-views.md)):** native views placed by Morpho's layout under a translucent Skia surface, touch fall-through, a plugin API (`host_call`), permissions, and `morpho-camera` (CameraX, AVFoundation). Accepted 2026-12-09 with the §13 decisions. Five phases, after M3b.
 
 ## Next (M2, text input)
