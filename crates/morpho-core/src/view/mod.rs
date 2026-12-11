@@ -64,7 +64,10 @@ pub use label::{label, Label};
 pub use layout::{flow, layout, CustomLayout};
 pub(crate) use lazy::LazyHost;
 pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
-pub use leaf::{button, image, spacer, text, Button, Image, ImageSource, Role, Spacer, Text};
+pub use leaf::{
+    button, image, spacer, text, Button, ButtonSize, ButtonStyle, Image, ImageSource, Role, Spacer,
+    Text,
+};
 pub use list::{list, List, Refreshable, RefreshableState, Spinner};
 pub(crate) use list::{spinner_size, RefreshCtl, SwipeCtl};
 pub(crate) use menu::PopupCtl;

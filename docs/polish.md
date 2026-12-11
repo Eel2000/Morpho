@@ -123,6 +123,8 @@ controls.md §1 asks for the full platform look on the controls people touch mos
 - **Navigation bar:** large titles (`.navigation_title_mode(TitleMode::Large)`), collapsing as the content scrolls on iOS; leading toolbar items; icons in toolbar actions.
 - **Tabs and segmented pickers:** Material's fade when switching tabs; the iOS segmented pill slides.
 
+**Built (M4c part 1):** `ButtonStyle::Filled | Tonal | Outlined | Text | Plain` (`.button_style(..)`), drawn per look: Material's filled, tonal (secondary container), outlined and text buttons; on iOS `.borderedProminent`, `.bordered` (the tint at 15 %) and `.borderless`. `.button_size(ButtonSize::Small | Regular | Large)`. `.disabled(true)` fades the button (38 % on Material, 30 % on iOS) and ignores taps without passing them on. `Role::Destructive` now colours a button on its own too (the error colour). `.background(..)` and `.color(..)` still override the style. On iOS a pressed button, `.clickable` view, toolbar action or segment dims to 35 % and brightens back, instead of the ripple. Six tests. Still to come in M4c: custom `impl ButtonStyle`, `button(label(..))` and icon buttons, text field styles, the animated toggle, large titles and toolbar icons, the tab fade and sliding segment; on iOS, menu rows should get the grey row highlight rather than the dim.
+
 ## 7. Date and time pickers
 
 Drawn by Morpho in each look, like the other controls (native pickers are the "native later" column of controls.md).
