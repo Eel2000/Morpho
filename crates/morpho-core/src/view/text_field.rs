@@ -31,6 +31,25 @@ fn placeholder() -> Color {
     crate::theme::colors().outline
 }
 const SELECTION_ALPHA: u8 = 0x40;
+/// The floating label's size once it has moved up (Material's body small).
+const LABEL_SMALL: f32 = 12.0;
+/// How long the label takes to float up or settle back.
+const LABEL_FLOAT: f64 = 0.15;
+
+/// How a text field is drawn (controls.md §5). Each look draws them its
+/// own way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextFieldStyle {
+    /// An outline round the field: Material's outlined text field, iOS's
+    /// rounded border.
+    #[default]
+    Outlined,
+    /// A filled box: Material's filled text field (a line under it), or
+    /// iOS's grey rounded field (as in a search bar).
+    Filled,
+    /// No box at all: the text alone.
+    Plain,
+}
 
 /// An editable field: `text_field(draft).placeholder("Title")`.
 ///
@@ -56,6 +75,11 @@ struct FieldProps {
     /// Lines a multiline field grows to at most; past them its text
     /// scrolls inside it.
     max_lines: Option<usize>,
+    field_style: TextFieldStyle,
+    label: Option<String>,
+    supporting: Option<String>,
+    error: Option<String>,
+    look: crate::env::Look,
 }
 
 impl PartialEq for FieldProps {
@@ -66,6 +90,11 @@ impl PartialEq for FieldProps {
             && self.max_length == other.max_length
             && self.lines == other.lines
             && self.max_lines == other.max_lines
+            && self.field_style == other.field_style
+            && self.label == other.label
+            && self.supporting == other.supporting
+            && self.error == other.error
+            && self.look == other.look
             && match (&self.filter, &other.filter) {
                 (None, None) => true,
                 (Some(a), Some(b)) => Rc::ptr_eq(a, b),
@@ -89,6 +118,11 @@ pub fn text_field(binding: State<String>) -> TextField {
             filter: None,
             lines: 1,
             max_lines: None,
+            field_style: TextFieldStyle::Outlined,
+            label: None,
+            supporting: None,
+            error: None,
+            look: crate::env::look(),
         },
         on_submit: RefCell::new(None),
     }
@@ -121,6 +155,35 @@ impl TextField {
     pub fn multiline(mut self, lines: usize) -> Self {
         self.props.input.multiline = true;
         self.props.lines = lines.max(1);
+        self
+    }
+
+    /// How the field is drawn. See [`TextFieldStyle`].
+    pub fn text_field_style(mut self, style: TextFieldStyle) -> Self {
+        self.props.field_style = style;
+        self
+    }
+
+    /// What the field is for. On Material it sits in the field while it is
+    /// empty and floats up, smaller, once it is focused or filled (the
+    /// placeholder then shows). On iOS it stands in for a missing
+    /// placeholder.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.props.label = Some(label.into());
+        self
+    }
+
+    /// A short line of help under the field.
+    pub fn supporting_text(mut self, text: impl Into<String>) -> Self {
+        self.props.supporting = Some(text.into());
+        self
+    }
+
+    /// Marks the field invalid: its outline, line and label turn to the
+    /// error colour and `message` shows under it, in place of the
+    /// supporting text. `None` clears it.
+    pub fn error(mut self, message: impl Into<Option<String>>) -> Self {
+        self.props.error = message.into();
         self
     }
 
@@ -216,6 +279,8 @@ pub(crate) struct Field {
     pub(crate) scroll_y: Cell<f32>,
     /// How much taller its text is than the field shows (0 when it fits).
     pub(crate) overflow: Cell<f32>,
+    /// The floating label's move: from, to, and when it started.
+    label_motion: Cell<Option<(f32, f32, f64)>>,
     /// A value the app set, applied after `recompose`.
     pending: RefCell<Option<String>>,
     scope: RefCell<Option<Scope>>,
@@ -306,6 +371,34 @@ impl Field {
         // What does not fit scrolls (the tree reads this after measuring).
         self.overflow.set((text_h - size.height).max(0.0));
         size
+    }
+
+    /// The space between the field's box and its text, per style and
+    /// look.
+    fn inner_padding(props: &FieldProps) -> Insets {
+        use crate::env::Look;
+        match (props.field_style, props.look) {
+            (TextFieldStyle::Filled, Look::Material) if props.label.is_some() => {
+                Insets::new(16.0, 24.0, 16.0, 8.0)
+            }
+            (TextFieldStyle::Plain, _) => Insets::symmetric(0.0, 8.0),
+            _ => Insets::symmetric(16.0, 14.0),
+        }
+    }
+
+    /// Room outside the box: above it for an outlined field's floating
+    /// label, below it for the supporting or error line.
+    fn outer_padding(props: &FieldProps) -> Insets {
+        let floats_on_edge = props.label.is_some()
+            && props.look == crate::env::Look::Material
+            && props.field_style == TextFieldStyle::Outlined;
+        let below = props.error.is_some() || props.supporting.is_some();
+        Insets::new(
+            0.0,
+            if floats_on_edge { 8.0 } else { 0.0 },
+            0.0,
+            if below { 20.0 } else { 0.0 },
+        )
     }
 
     /// The text drawn and measured (bullets in a secure field), and whether
@@ -427,6 +520,8 @@ impl Field {
         let origin = (content.x - scroll, content.y - self.scroll_y.get());
         let at = |r: Rect| Rect::new(r.x + origin.0, r.y + origin.1, r.width, r.height);
 
+        // Outside the clip: the label, the filled line, the text under.
+        let floated = self.paint_decorations(content, list);
         list.push(DrawCmd::PushClip {
             rect: content,
             radius: 0.0,
@@ -444,16 +539,26 @@ impl Field {
             }
         }
         let text_rect = |w: f32, h: f32| Rect::new(origin.0, origin.1, w, h);
+        // With a floating label, the placeholder shows once the label is
+        // up; on iOS a label stands in for a missing placeholder.
+        let hint = match &props.label {
+            Some(label)
+                if props.placeholder.is_empty() && props.look == crate::env::Look::Cupertino =>
+            {
+                label.clone()
+            }
+            _ => props.placeholder.clone(),
+        };
         if shown.is_empty() {
-            if !props.placeholder.is_empty() {
+            if !hint.is_empty() && floated >= 1.0 {
                 let style = TextStyle {
                     color: placeholder(),
                     align: TextAlign::Start,
                     ..style
                 };
-                let size = self.text.measure(&props.placeholder, &style, width);
+                let size = self.text.measure(&hint, &style, width);
                 list.push(DrawCmd::Text {
-                    text: props.placeholder.clone(),
+                    text: hint,
                     rect: text_rect(size.width, size.height),
                     style,
                 });
@@ -504,18 +609,177 @@ impl Field {
     /// The field's own decoration: an outline that thickens in the accent
     /// colour while focused (Material's outlined text field).
     pub(crate) fn modifiers(&self) -> Vec<Modifier> {
-        let (width, color) = if self.focused.get() {
-            (2.0, crate::theme::colors().primary)
+        use crate::env::Look;
+        let props = self.props.borrow();
+        let c = crate::theme::colors();
+        let focused = self.focused.get();
+        let accent = if props.error.is_some() {
+            c.error
+        } else {
+            c.primary
+        };
+        let (width, color) = if focused {
+            (2.0, accent)
+        } else if props.error.is_some() {
+            (1.0, c.error)
         } else {
             (1.0, border())
         };
-        vec![
-            Modifier::Padding(Insets::symmetric(16.0, 14.0)),
-            // Outer layers paint first: the border goes over the fill.
-            Modifier::Border { width, color },
-            Modifier::Background(crate::theme::colors().surface),
-            Modifier::CornerRadius(8.0),
-        ]
+        let mut m = vec![Modifier::Padding(Self::inner_padding(&props))];
+        // Outer layers paint first: the border goes over the fill.
+        match (props.field_style, props.look) {
+            (TextFieldStyle::Outlined, _) => {
+                m.push(Modifier::Border { width, color });
+                m.push(Modifier::Background(c.surface));
+                m.push(Modifier::CornerRadius(8.0));
+            }
+            (TextFieldStyle::Filled, Look::Material) => {
+                m.push(Modifier::Background(c.surface_container_highest));
+                m.push(Modifier::CornerRadius(4.0));
+            }
+            (TextFieldStyle::Filled, Look::Cupertino) => {
+                m.push(Modifier::Background(c.fill));
+                m.push(Modifier::CornerRadius(10.0));
+            }
+            (TextFieldStyle::Plain, _) => {}
+        }
+        let outer = Self::outer_padding(&props);
+        if outer != Insets::all(0.0) {
+            m.push(Modifier::Padding(outer));
+        }
+        m
+    }
+
+    /// How far the label has floated up (0 resting in the field, 1 small
+    /// above the text), moving on towards where it belongs. Asks for frames
+    /// while it moves.
+    fn label_float(&self) -> f32 {
+        let goal = if self.focused.get() || self.editor.borrow().len_chars() > 0 {
+            1.0
+        } else {
+            0.0
+        };
+        let now = crate::animation::frame_time();
+        let curve = crate::layer::Curve::STANDARD;
+        let at = |(from, to, start): (f32, f32, f64)| {
+            let t = ((now - start) / LABEL_FLOAT).clamp(0.0, 1.0) as f32;
+            (from + (to - from) * curve.apply(t), t)
+        };
+        let mut motion = self.label_motion.get().unwrap_or((goal, goal, now));
+        if goal != motion.1 {
+            motion = if crate::animation::reduce_motion() {
+                (goal, goal, now)
+            } else {
+                (at(motion).0, goal, now)
+            };
+            self.label_motion.set(Some(motion));
+        } else if self.label_motion.get().is_none() {
+            self.label_motion.set(Some(motion));
+        }
+        let (value, t) = at(motion);
+        if t < 1.0 {
+            crate::runtime::request_frame();
+        }
+        value
+    }
+
+    /// The floating label, the filled field's line, and the supporting or
+    /// error text: what a field draws around its text, outside its clip.
+    /// Returns how far the label has floated (1 without a floating label).
+    fn paint_decorations(&self, content: Rect, list: &mut DisplayList) -> f32 {
+        use crate::env::Look;
+        let props = self.props.borrow().clone();
+        let c = crate::theme::colors();
+        let pad = Self::inner_padding(&props);
+        let frame = Rect::new(
+            content.x - pad.left,
+            content.y - pad.top,
+            content.width + pad.left + pad.right,
+            content.height + pad.top + pad.bottom,
+        );
+        let focused = self.focused.get();
+        let error = props.error.is_some();
+        let accent = if error { c.error } else { c.primary };
+        // Material's filled field: a line along its bottom.
+        if props.field_style == TextFieldStyle::Filled && props.look == Look::Material {
+            let line = if focused || error { 2.0 } else { 1.0 };
+            list.push(DrawCmd::FillRect {
+                rect: Rect::new(frame.x, frame.y + frame.height - line, frame.width, line),
+                color: if focused || error {
+                    accent
+                } else {
+                    c.on_surface_variant
+                },
+            });
+        }
+        // The line under the box: the error, else the supporting text.
+        if let Some(below) = props.error.clone().or(props.supporting.clone()) {
+            let style = TextStyle {
+                size: if props.look == Look::Cupertino {
+                    13.0
+                } else {
+                    12.0
+                },
+                color: if error { c.error } else { c.on_surface_variant },
+                align: TextAlign::Start,
+                ..TextStyle::DEFAULT
+            };
+            let size = self.text.measure(&below, &style, frame.width);
+            let x = if props.field_style == TextFieldStyle::Plain {
+                frame.x
+            } else {
+                frame.x + 16.0
+            };
+            list.push(DrawCmd::Text {
+                text: below,
+                rect: Rect::new(x, frame.y + frame.height + 4.0, size.width, size.height),
+                style,
+            });
+        }
+        // Material's floating label; on iOS the label is the placeholder.
+        let Some(label) = props.label.clone().filter(|_| props.look == Look::Material) else {
+            return 1.0;
+        };
+        let p = self.label_float();
+        let size = props.style.size + (LABEL_SMALL - props.style.size) * p;
+        let floated_y = match props.field_style {
+            TextFieldStyle::Outlined => frame.y - LABEL_SMALL * 1.25 / 2.0,
+            TextFieldStyle::Filled => frame.y + 8.0,
+            TextFieldStyle::Plain => frame.y - LABEL_SMALL * 1.25,
+        };
+        let y = content.y + (floated_y - content.y) * p;
+        let color = if error {
+            c.error
+        } else if focused {
+            accent
+        } else {
+            c.on_surface_variant
+        };
+        let style = TextStyle {
+            size,
+            color,
+            align: TextAlign::Start,
+            ..props.style
+        };
+        let measured = self.text.measure(&label, &style, f32::INFINITY);
+        if props.field_style == TextFieldStyle::Outlined && p > 0.0 {
+            // The outline opens behind the label as it rises.
+            list.push(DrawCmd::FillRect {
+                rect: Rect::new(
+                    content.x - 4.0,
+                    y,
+                    (measured.width + 8.0) * p,
+                    measured.height,
+                ),
+                color: c.surface,
+            });
+        }
+        list.push(DrawCmd::Text {
+            text: label,
+            rect: Rect::new(content.x, y, measured.width, measured.height),
+            style,
+        });
+        p
     }
 
     /// A password field: its words are hidden.
@@ -641,6 +905,7 @@ impl View for TextField {
             scroll_x: Cell::new(0.0),
             scroll_y: Cell::new(0.0),
             overflow: Cell::new(0.0),
+            label_motion: Cell::new(None),
             pending: RefCell::new(None),
             scope: RefCell::new(None),
         });
@@ -666,6 +931,8 @@ impl View for TextField {
                 .editor
                 .borrow_mut()
                 .set_config(Field::editor_config(&self.props));
+            // A new style, label or error changes its box.
+            cx.tree.set_modifiers(field.node.get(), field.modifiers());
             cx.tree.invalidate(field.node.get());
         }
         if self.binding != prev.binding {
@@ -707,3 +974,7 @@ fn start_binding_scope(field: &Rc<Field>) {
 #[cfg(test)]
 #[path = "../app/text_area_tests.rs"]
 mod text_area_tests;
+
+#[cfg(test)]
+#[path = "../app/field_style_tests.rs"]
+mod field_style_tests;

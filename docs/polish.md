@@ -230,6 +230,18 @@ A multiline field grew with every line and pushed the page down. Android (`maxLi
 - **Drag hand-off:** a drag picks the innermost scroll that can still move that way, so a text area at its end hands the drag to the page. A pull to refresh at the top still takes it.
 - **Examples:** the gallery's note grows from three to six lines; the todo description from three to eight.
 
+**Built (M4c part 4): text field styles.**
+
+- `.text_field_style(TextFieldStyle::Outlined | Filled | Plain)`:
+  - **Outlined:** Material's outlined field (as before), iOS's rounded border.
+  - **Filled:** Material's filled field (the highest container, 4 corners, a line along its bottom, 2 px in the accent while focused); iOS's grey rounded field.
+  - **Plain:** the text alone.
+- **`.label("Email")` on Material** rests in the empty field at full size. When the field is focused or filled it floats up to 12, over a gap in the outline (or inside the top of a filled field), in 150 ms on the standard curve (at once with reduced motion). The placeholder shows only once the label is up. On iOS, where fields have no floating labels, the label stands in for a missing placeholder.
+- **`.supporting_text(..)`** draws a line of help under the field.
+- **`.error(Option<String>)`** turns the outline, line and label to the error colour and shows the message in place of the help.
+- A field's box is refreshed when its style, label or error changes.
+- **Gallery:** the fields page has an email field (label, help and a live error) and a filled city field.
+
 ## 7. Date and time pickers
 
 Drawn by Morpho in each look, like the other controls (native pickers are the "native later" column of controls.md).
