@@ -128,7 +128,8 @@ fn a_failed_migration_is_rolled_back_and_every_call_reports_it() {
     let db = Db::open(&path).migrations(&list);
     for _ in 0..2 {
         match block_on(db.call(|_| Ok(()))) {
-            Err(Error::Migration { number: 2, message }) => {
+            Err(Error::Migration { number: 2, source }) => {
+                let message = source.to_string();
                 assert!(message.contains("nowhere"), "{message}")
             }
             other => panic!("expected migration 2 to fail, got {other:?}"),
@@ -207,6 +208,14 @@ fn a_database_that_cannot_open_fails_every_call() {
     let e = block_on(db.call(|_| Ok(()))).unwrap_err();
     assert!(matches!(e, Error::Open { .. }), "{e:?}");
     assert!(e.to_string().starts_with("could not open"), "{e}");
+    // SQLite's own error, kept for the caller to inspect.
+    let source = std::error::Error::source(&e).expect("a cause");
+    assert!(
+        source
+            .downcast_ref::<morpho_sqlite::rusqlite::Error>()
+            .is_some(),
+        "{source:?}"
+    );
 }
 
 #[test]

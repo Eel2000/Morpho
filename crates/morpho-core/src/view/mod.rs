@@ -104,7 +104,7 @@ pub use text_field::{
     secure_field, text_field, FieldPaint, TextField, TextFieldState, TextFieldStyle,
 };
 pub use transitioned::Transitioned;
-pub use url_image::ImageLoader;
+pub use url_image::{ImageLoadError, ImageLoader};
 
 pub(crate) use component::apply_pending;
 

@@ -157,13 +157,9 @@ impl Http {
         morpho_core::view::ImageLoader::new(move |url: String| {
             let request = http.get(&url);
             async move {
-                let response = request
-                    .send()
-                    .await
-                    .and_then(Response::error_for_status)
-                    .map_err(|e| e.to_string())?;
-                let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-                Ok(bytes.to_vec())
+                let response = request.send().await.and_then(Response::error_for_status)?;
+                let bytes = response.bytes().await?;
+                Ok::<_, Error>(bytes.to_vec())
             }
         })
     }
