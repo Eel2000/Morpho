@@ -25,7 +25,9 @@
 //!
 //! Features: `io` (on by default) re-exports `morpho-io` as [`io`], `http`
 //! re-exports `morpho-http` as `http`, `sqlite` re-exports `morpho-sqlite`
-//! as `sqlite`.
+//! as `sqlite`, `permissions` re-exports `morpho-permissions` as
+//! `permissions`, `notifications` re-exports `morpho-notifications` as
+//! `notifications`.
 
 pub use morpho_core::*;
 
@@ -42,6 +44,12 @@ pub use morpho_http as http;
 
 #[cfg(feature = "sqlite")]
 pub use morpho_sqlite as sqlite;
+
+#[cfg(feature = "permissions")]
+pub use morpho_permissions as permissions;
+
+#[cfg(feature = "notifications")]
+pub use morpho_notifications as notifications;
 
 #[doc(hidden)]
 #[cfg(target_os = "android")]

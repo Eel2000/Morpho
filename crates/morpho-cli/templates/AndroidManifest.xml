@@ -30,5 +30,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Shows the notifications morpho-notifications schedules. -->
+        <receiver
+            android:name="dev.morpho.MorphoNotificationReceiver"
+            android:exported="false" />
     </application>
 </manifest>

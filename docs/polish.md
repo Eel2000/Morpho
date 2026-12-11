@@ -379,3 +379,44 @@ Morpho draws with Skia, so the platforms' screen readers (TalkBack, VoiceOver) s
   - text field editing actions for screen readers;
   - checks with TalkBack and VoiceOver on devices.
 
+
+## 13. Permissions and notifications (added 2026-12-11)
+
+Two plugin crates, each optional behind a `morpho-ui` feature: an app that uses neither carries none of their code. They show how a plugin reaches the platform without a Morpho release: Kotlin in the Android host, called through `morpho_android::platform`, and the Objective-C runtime on iOS.
+
+**Built:**
+
+- **`morpho-permissions`** (feature `permissions`):
+  - `Permission::{Camera, Microphone, Location, Notifications, Photos, Contacts}`;
+  - `.status().await` and `.request().await` give a `Status` (`Granted`, `Limited`, `NotDetermined`, `Denied`, `Restricted`; `.allowed()`);
+  - `open_settings()` opens the app's page in Settings.
+  - Android: `checkSelfPermission` and `requestPermissions`. Location is limited when only the approximate permission is granted. Photos use `READ_MEDIA_IMAGES`, or `READ_EXTERNAL_STORAGE` before Android 13. Android does not tell "not asked" from "denied".
+  - iOS: AVFoundation (camera, microphone), Photos (read and write), Contacts, CoreLocation (when in use, through a delegate) and UserNotifications. Each framework is loaded with `dlopen` the first time it is needed, so an app links none of them.
+  - The desktop preview grants everything.
+- **`morpho-notifications`** (feature `notifications`):
+  - `Notification::new(id, title, body).after(delay).schedule()`, `cancel(id)` and `request_permission()`;
+  - a notification with the same id replaces the previous one; tapping one opens the app.
+  - Android: a `morpho` channel, `AlarmManager.setAndAllowWhileIdle` with `MorphoNotificationReceiver` for later ones (inexact: Android may deliver a few minutes late).
+  - iOS: `UNUserNotificationCenter` with a time-interval trigger, and a delegate so notifications also show while the app is open.
+- **The platform bridge** (`morpho_android::platform`):
+  - `call_static_void` and `call_static_int` call a static Kotlin method through the app's class loader;
+  - `on_result` keeps a closure until Kotlin answers with `MorphoPlatform.result(id, code, data)`, through the new native `nativeCallback` (JNI protocol 11).
+  - The activity forwards `onRequestPermissionsResult` to `MorphoPermissions`.
+- **Declaring them** in the app's `Cargo.toml`, read by `morpho` (`crates/morpho-cli/src/device.rs`):
+
+  ```toml
+  [package.metadata.morpho.permissions]
+  camera = "Scan receipts with the camera."
+  notifications = ""
+
+  [package.metadata.morpho]
+  android-permissions = ["android.permission.VIBRATE"]
+  ```
+
+  Each permission becomes `<uses-permission>` lines in the Android manifest and, with its sentence, a usage key in the iOS Info.plist (`NSCameraUsageDescription` and the others). A missing sentence or an unknown name stops the build with a message. An app that depends on `morpho-notifications` gets `POST_NOTIFICATIONS` without declaring it. The fast path's manifest declares the receiver; Gradle builds merge it from the library's manifest.
+- **The gallery's Device page** asks for each permission and shows, schedules and cancels a notification. CI builds the gallery for Android and iOS and checks its manifest and Info.plist.
+- **Still to come:**
+  - background location, push notifications, notification actions and badges;
+  - telling "not asked" from "denied" on Android (`shouldShowRequestPermissionRationale`);
+  - permissions in an app's own Gradle project (its manifest is the app's to edit);
+  - checks on devices: the code was built in CI, not yet run on a phone.

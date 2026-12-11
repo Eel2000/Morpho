@@ -16,7 +16,7 @@ internal object MorphoNative {
      * Bumped whenever these signatures or their meaning change. Kotlin and Rust
      * must agree; a stale build stops with a clear message instead of a JNI crash.
      */
-    const val PROTOCOL_VERSION = 10
+    const val PROTOCOL_VERSION = 11
 
     /**
      * Creates the app. [context] is the application context, which Rust hands
@@ -74,6 +74,9 @@ internal object MorphoNative {
 
     /** Selection start and end, composing start and end (-1 if none), UTF-16. */
     @JvmStatic external fun nativeImeState(session: Long): IntArray?
+
+    /** Kotlin's answer to Rust's call [id] (see [MorphoPlatform.result]). */
+    @JvmStatic external fun nativeCallback(id: Long, code: Int, data: IntArray?)
 
     /** A screen reader turned on or off: Rust reports its nodes only while one is on. */
     @JvmStatic external fun nativeAccessibilityEnabled(enabled: Boolean)

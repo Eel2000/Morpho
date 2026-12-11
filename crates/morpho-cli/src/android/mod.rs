@@ -91,6 +91,8 @@ pub struct App {
     label: String,
     /// What its networking needs in the APK.
     network: verifier::Network,
+    /// The permissions it declares (`[package.metadata.morpho]`).
+    device: crate::device::Device,
     gradle: Option<GradleProject>,
 }
 
@@ -114,6 +116,7 @@ impl App {
             package,
             label,
             network: verifier::Network::of(name)?,
+            device: crate::device::Device::of(name)?,
             gradle,
         })
     }
