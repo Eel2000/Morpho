@@ -46,4 +46,4 @@ Examples and apps follow one layout ([docs/project-structure.md](docs/project-st
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
+Unless you explicitly state otherwise, any contribution you submit for inclusion in Morpho is dual-licensed under the [MIT License](LICENSE-MIT) and the [Apache License, Version 2.0](LICENSE-APACHE), as Morpho is, without any additional terms or conditions.

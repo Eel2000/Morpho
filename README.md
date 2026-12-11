@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Eel2000/Morpho/actions/workflows/ci.yml"><img src="https://github.com/Eel2000/Morpho/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="MIT or Apache-2.0 license"></a>
   <img src="https://img.shields.io/badge/platforms-Android%20%7C%20iOS-green.svg" alt="Android and iOS">
   <img src="https://img.shields.io/badge/status-pre--alpha-orange.svg" alt="Pre-alpha">
 </p>
@@ -155,4 +155,11 @@ Contributions are welcome, and feedback on the API is the most useful one right 
 
 ## License
 
-Morpho is released under the [MIT License](LICENSE).
+Morpho is dual-licensed under either of
+
+- the [MIT License](LICENSE-MIT), or
+- the [Apache License, Version 2.0](LICENSE-APACHE),
+
+at your option, like Rust itself and most of its ecosystem. The Apache License adds an explicit patent grant, which some companies require.
+
+The Material Symbols in `crates/morpho-core/icons` are Google's, under the Apache License 2.0 ([their licence](crates/morpho-core/icons/LICENSE-material-symbols)).
