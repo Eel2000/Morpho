@@ -2,6 +2,7 @@
 name = "morpho-cli"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Morpho's command line tool: `morpho new`, `morpho doctor`, and building and running Morpho apps on Android and iOS"

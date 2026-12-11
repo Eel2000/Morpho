@@ -2,6 +2,7 @@
 name = "morpho-skia"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Morpho's renderer: draws Morpho display lists with Skia"

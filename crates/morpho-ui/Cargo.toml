@@ -2,6 +2,7 @@
 name = "morpho-ui"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Morpho, a Rust UI framework for Android and iOS drawn with Skia: the one crate an app depends on"

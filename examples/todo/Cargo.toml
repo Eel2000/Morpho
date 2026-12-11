@@ -2,6 +2,7 @@
 name = "todo"
 version = "0.0.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "The Morpho todo sample: tasks kept in SQLite, in a list with swipe actions and a detail screen"

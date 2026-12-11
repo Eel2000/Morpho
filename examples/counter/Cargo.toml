@@ -2,6 +2,7 @@
 name = "counter"
 version = "0.0.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "The Morpho counter sample: one source, run on Android, iOS and in a desktop window"

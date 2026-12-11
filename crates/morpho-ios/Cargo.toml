@@ -2,6 +2,7 @@
 name = "morpho-ios"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Morpho's iOS host in Rust (objc2), with the Swift app template in ios/"
