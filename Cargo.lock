@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-android"
-version = "0.0.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "android_logger",
  "jni-sys 0.3.1",
@@ -1315,7 +1315,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-cli"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "serde_json",
  "sha2",
@@ -1324,7 +1324,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-core"
-version = "0.0.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "morpho-macros",
  "ropey",
@@ -1333,7 +1333,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-desktop"
-version = "0.0.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "morpho-core",
  "morpho-skia",
@@ -1343,7 +1343,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-http"
-version = "0.0.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "bytes",
  "jni",
@@ -1360,7 +1360,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-io"
-version = "0.0.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "futures-core",
  "morpho-core",
@@ -1369,7 +1369,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-ios"
-version = "0.0.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "log",
  "morpho-core",
@@ -1385,7 +1385,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-macros"
-version = "0.0.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1394,7 +1394,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-skia"
-version = "0.0.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "morpho-core",
  "skia-safe",
@@ -1402,7 +1402,7 @@ dependencies = [
 
 [[package]]
 name = "morpho-sqlite"
-version = "0.0.1"
+version = "0.1.0-alpha.3"
 dependencies = [
  "morpho-core",
  "rusqlite",

@@ -40,8 +40,6 @@ const COMPILE_SDK: &str = "36";
 /// The NDK the Gradle projects pin; preferred when several are installed.
 const NDK_VERSION: &str = "27.2.12479018";
 
-/// The app built when `--app` is not given.
-
 pub struct Options {
     /// The app's Cargo package.
     app: String,
