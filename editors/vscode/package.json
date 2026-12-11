@@ -33,6 +33,9 @@
     "onDebugDynamicConfigurations:morpho"
   ],
   "main": "./out/extension.js",
+  "extensionDependencies": [
+    "vadimcn.vscode-lldb"
+  ],
   "contributes": {
     "commands": [
       {
