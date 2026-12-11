@@ -6,6 +6,7 @@
 //! Works the same on Windows, macOS and Linux (iOS commands need a Mac).
 
 mod android;
+mod device;
 mod doctor;
 mod ios;
 mod layout;

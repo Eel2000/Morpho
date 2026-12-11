@@ -19,6 +19,8 @@ pub struct Layout {
     /// The package in the folder the command ran from, if there is one.
     pub current: Option<String>,
     packages: Vec<(String, PathBuf)>,
+    /// Each package's `[package.metadata.morpho]`.
+    metadata: Vec<(String, serde_json::Value)>,
 }
 
 static LAYOUT: OnceLock<Layout> = OnceLock::new();
@@ -84,6 +86,17 @@ impl Layout {
                     .collect()
             })
             .unwrap_or_default();
+        let metadata = json["packages"]
+            .as_array()
+            .map(|all| {
+                all.iter()
+                    .filter_map(|p| {
+                        let morpho = p["metadata"].get("morpho")?.clone();
+                        Some((p["name"].as_str()?.to_string(), morpho))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         // `resolve.root` is the package of the folder cargo ran in; a
         // virtual workspace has none.
         let root_id = json["resolve"]["root"].as_str();
@@ -100,6 +113,7 @@ impl Layout {
             target: path("target_directory")?,
             current,
             packages,
+            metadata,
         })
     }
 
@@ -110,6 +124,15 @@ impl Layout {
             .iter()
             .find(|(n, _)| n == name)
             .map(|(_, dir)| dir.as_path())
+    }
+
+    /// Package `name`'s `[package.metadata.morpho]` table (null if none).
+    pub fn morpho_metadata(&self, name: &str) -> serde_json::Value {
+        self.metadata
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, m)| m.clone())
+            .unwrap_or_default()
     }
 
     /// The app's folder: its package, or `examples/<app>` in the repository.

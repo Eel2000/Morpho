@@ -38,6 +38,7 @@ open class MorphoActivity : Activity() {
                 "Rebuild the app (a stale Gradle cache is the usual cause)."
         }
         MorphoBack.attach(this)
+        MorphoPlatform.attach(this)
         setContentView(MorphoSurfaceView(this))
         drawEdgeToEdge()
         reportAppearance()
@@ -203,6 +204,13 @@ open class MorphoActivity : Activity() {
      * menu; otherwise the system handles it (closing the app).
      */
     @Deprecated("Called below API 33; OnBackInvokedCallback takes back above")
+    /** Answers to `morpho-permissions` requests. */
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (!MorphoPermissions.onResult(requestCode, grantResults)) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
     override fun onBackPressed() {
         if (!MorphoNative.nativeBack()) {
             @Suppress("DEPRECATION")

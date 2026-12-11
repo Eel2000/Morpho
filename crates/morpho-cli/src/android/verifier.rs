@@ -45,6 +45,9 @@ pub struct Network {
     /// The `rustls-platform-verifier-android` version, if it checks
     /// certificates with the platform verifier.
     pub verifier: Option<String>,
+    /// It shows notifications (`morpho-notifications`): Android 13 and
+    /// later need POST_NOTIFICATIONS.
+    pub notifications: bool,
 }
 
 impl Network {
@@ -76,6 +79,7 @@ impl Network {
                 .iter()
                 .any(|name| version_of(name).is_some()),
             verifier: version_of(CRATE),
+            notifications: version_of("morpho-notifications").is_some(),
         }
     }
 
@@ -206,7 +210,8 @@ mod tests {
             Network::from_tree(tree),
             Network {
                 internet: true,
-                verifier: Some("0.2.0".into())
+                verifier: Some("0.2.0".into()),
+                notifications: false,
             }
         );
         assert!(Network::from_tree(tree).permissions().contains("INTERNET"));
@@ -220,10 +225,17 @@ mod tests {
     }
 
     #[test]
+    fn notifications_come_from_their_crate() {
+        let tree = "app v0.0.1 (D:\\app)\nmorpho-notifications v0.1.0\n";
+        assert!(Network::from_tree(tree).notifications);
+    }
+
+    #[test]
     fn the_manifest_points_at_the_network_config_only_with_the_verifier() {
         let with = Network {
             internet: true,
             verifier: Some("0.2.0".into()),
+            notifications: false,
         };
         assert!(with
             .application_attributes()
@@ -231,6 +243,7 @@ mod tests {
         let without = Network {
             internet: true,
             verifier: None,
+            notifications: false,
         };
         assert_eq!(without.application_attributes(), "");
     }

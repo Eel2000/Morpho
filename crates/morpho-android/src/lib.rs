@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 10;
+pub const PROTOCOL_VERSION: i32 = 11;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -217,6 +217,18 @@ macro_rules! main {
             }
 
             #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeCallback(
+                env: *mut JNIEnv,
+                _class: jclass,
+                id: jlong,
+                code: jint,
+                data: jintArray,
+            ) {
+                // SAFETY: called by the JVM with a live env and an int[] or null.
+                unsafe { $crate::platform::platform_callback(env, id, code, data) }
+            }
+
+            #[unsafe(no_mangle)]
             extern "system" fn Java_dev_morpho_MorphoNative_nativeBack(
                 _env: *mut JNIEnv,
                 _class: jclass,
@@ -227,6 +239,9 @@ macro_rules! main {
     };
 }
 
+/// Calls into the Android platform, for Morpho's plugin crates.
+#[cfg(target_os = "android")]
+pub use host::platform;
 #[cfg(target_os = "android")]
 pub use host::{
     accessibility_action, accessibility_enabled, accessibility_nodes, appearance, back, create,
@@ -243,6 +258,7 @@ mod host {
     mod back;
     mod ime;
     mod paths;
+    pub mod platform;
     pub use a11y::{accessibility_action, accessibility_enabled, accessibility_nodes};
     pub use ime::{ime_config, ime_edit, ime_state, ime_text, keyboard_inset};
 

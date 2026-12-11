@@ -71,6 +71,8 @@ struct App {
     /// `dev.morpho.<name>`, like the Android application ID (bundle IDs
     /// allow `-` but not `_`).
     bundle_id: String,
+    /// The permissions it declares: their sentences go in the Info.plist.
+    device: crate::device::Device,
 }
 
 impl App {
@@ -79,6 +81,7 @@ impl App {
             name: name.to_string(),
             lib_name: name.replace('-', "_"),
             bundle_id: bundle_id(name),
+            device: Default::default(),
         }
     }
 
@@ -103,11 +106,12 @@ fn host_dir() -> PathBuf {
 
 /// Fills the `$(...)` values of an Info.plist template.
 fn fill_plist(template: &str, app: &App, platform: &str) -> String {
-    template
+    let plist = template
         .replace("$(BUNDLE_ID)", &app.bundle_id)
         .replace("$(APP_NAME)", &app.name)
         .replace("$(EXECUTABLE)", &app.name)
-        .replace("$(PLATFORM)", platform)
+        .replace("$(PLATFORM)", platform);
+    app.device.fill_plist(&plist)
 }
 
 fn require_mac() -> Result {
@@ -119,7 +123,8 @@ fn require_mac() -> Result {
 
 pub fn build(opts: &Options) -> Result<PathBuf> {
     require_mac()?;
-    let app = App::new(&opts.app);
+    let mut app = App::new(&opts.app);
+    app.device = crate::device::Device::of(&app.name)?;
     let (rust_target, swift_target) = if std::env::consts::ARCH == "aarch64" {
         ("aarch64-apple-ios-sim", "arm64-apple-ios15.0-simulator")
     } else {

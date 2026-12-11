@@ -79,6 +79,11 @@ jobs:
           targets: aarch64-apple-ios-sim,x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask ios build
+      # The gallery: its Device page calls the permissions and notifications
+      # plugins, and its Info.plist gets their sentences.
+      - run: cargo xtask ios build --app gallery
+      - name: The gallery's Info.plist has its permission sentences
+        run: plutil -extract NSCameraUsageDescription raw target/ios/gallery/gallery.app/Info.plist
 
   android:
     name: Android APK builds (fast path and Gradle)
@@ -110,6 +115,14 @@ jobs:
           restore-keys: morpho-
       - name: Fast path (no Gradle)
         run: cargo xtask android build --abi x86_64
+      # The gallery: the permissions and notifications plugins, their Kotlin
+      # and the permissions it declares in its manifest.
+      - name: Fast path, gallery
+        run: |
+          cargo xtask android build --abi x86_64 --app gallery
+          grep -q 'android.permission.CAMERA' target/android/gallery/AndroidManifest.xml
+          grep -q 'android.permission.POST_NOTIFICATIONS' target/android/gallery/AndroidManifest.xml
+          grep -q 'MorphoNotificationReceiver' target/android/gallery/AndroidManifest.xml
       # Caches Gradle and checks the wrapper jar against Gradle's published checksums.
       - uses: gradle/actions/setup-gradle@v4
       - name: Gradle path

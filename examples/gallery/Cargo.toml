@@ -11,6 +11,16 @@ description = "The Morpho gallery: every control on one page, sheets and alerts 
 # builds a staticlib with `cargo rustc --crate-type staticlib`.
 crate-type = ["cdylib", "rlib"]
 
+# What the Device page asks for: Android's manifest and iOS's Info.plist
+# are written from it, the sentences shown by iOS's dialogs.
+[package.metadata.morpho.permissions]
+camera = "The gallery shows how Morpho asks for the camera."
+microphone = "The gallery shows how Morpho asks for the microphone."
+location = "The gallery shows how Morpho asks for your location."
+notifications = ""
+photos = "The gallery shows how Morpho asks for your photos."
+contacts = "The gallery shows how Morpho asks for your contacts."
+
 [[bin]]
 # The desktop preview: cargo run -p gallery
 name = "gallery-desktop"
@@ -21,6 +31,8 @@ morpho-core = { path = "../../crates/morpho-core" }
 morpho-io = { path = "../../crates/morpho-io" }
 morpho-http = { path = "../../crates/morpho-http" }
 morpho-sqlite = { path = "../../crates/morpho-sqlite" }
+morpho-permissions = { path = "../../crates/morpho-permissions" }
+morpho-notifications = { path = "../../crates/morpho-notifications" }
 serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
