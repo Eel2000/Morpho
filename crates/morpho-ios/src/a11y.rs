@@ -40,7 +40,7 @@ define_class!(
         /// VoiceOver's double tap.
         #[unsafe(method(accessibilityActivate))]
         fn activate(&self) -> bool {
-            host::accessibility_action(self.ivars().id.get())
+            host::accessibility::activate(self.ivars().id.get())
         }
     }
 );
@@ -66,7 +66,7 @@ pub(crate) fn elements(container: &AnyObject) -> Retained<NSArray<MorphoElement>
     let Some(mtm) = MainThreadMarker::new() else {
         return NSArray::new();
     };
-    let nodes = host::accessibility_nodes();
+    let nodes = host::accessibility::nodes();
     SENT.set(encode(&nodes));
     ELEMENTS.with_borrow_mut(|cache| {
         let mut kept = HashMap::new();
@@ -89,7 +89,7 @@ pub(crate) fn flush() {
     if !ASKED.get() {
         return;
     }
-    let now = encode(&host::accessibility_nodes());
+    let now = encode(&host::accessibility::nodes());
     if SENT.with_borrow(|sent| *sent == now) {
         return;
     }
