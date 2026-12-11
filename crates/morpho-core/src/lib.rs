@@ -7,6 +7,7 @@
 // resolve inside this crate too (its own tests).
 extern crate self as morpho_core;
 
+pub mod accessibility;
 pub mod animation;
 pub mod app;
 pub mod demo;
@@ -32,6 +33,7 @@ pub use geometry::{Color, Rect, Size};
 
 /// Everything an app needs: `use morpho_core::prelude::*;`
 pub mod prelude {
+    pub use crate::accessibility::AccessibilityRole;
     pub use crate::animation::{
         animate, animation_controller, frame_time, reduce_motion, Animatable, Animation,
         AnimationController, Edge, MotionScheme, MotionSpeed, Repeat, Transition,

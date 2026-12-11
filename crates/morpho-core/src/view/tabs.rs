@@ -407,6 +407,8 @@ fn bar(
                         selection.set(i);
                     }
                 })
+                .accessibility_role(crate::accessibility::AccessibilityRole::Tab)
+                .accessibility_selected(picked)
                 .any()
         })
         .collect();

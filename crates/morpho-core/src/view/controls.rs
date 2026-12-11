@@ -160,6 +160,12 @@ impl Toggle {
                 .padding_insets(Insets::symmetric(0.0, 8.0))
                 .fill_max_width()
                 .clickable(move || on.update(|v| *v = !*v))
+                // Screen readers: "Dark mode, switch, on".
+                .accessibility_role(match style {
+                    ToggleStyle::Switch => crate::accessibility::AccessibilityRole::Switch,
+                    ToggleStyle::Checkbox => crate::accessibility::AccessibilityRole::Checkbox,
+                })
+                .accessibility_checked(value)
         })
         .any()
     }
@@ -326,7 +332,10 @@ impl<T: Clone + PartialEq + 'static> RadioGroup<T> {
                         Look::Material => material_radio_row(label, picked),
                         Look::Cupertino => cupertino_radio_row(label, picked, i + 1 == count),
                     };
-                    row.clickable(move || selection.set(value.clone())).any()
+                    row.clickable(move || selection.set(value.clone()))
+                        .accessibility_role(crate::accessibility::AccessibilityRole::RadioButton)
+                        .accessibility_checked(picked)
+                        .any()
                 })
                 .collect();
             vstack(rows).fill_max_width()
@@ -530,6 +539,8 @@ impl ProgressValue {
                     .corner_radius(2.0),
             ))
             .fill_max_width()
+            .accessibility_role(crate::accessibility::AccessibilityRole::ProgressBar)
+            .accessibility_value(format!("{}%", (fraction * 100.0).round()))
         })
         .any()
     }
@@ -647,6 +658,9 @@ impl Slider {
                     height,
                 },
             )
+            // Screen readers: "Volume, slider, 40 percent".
+            .accessibility_role(crate::accessibility::AccessibilityRole::Slider)
+            .accessibility_value(format!("{}%", (fraction * 100.0).round()))
         })
         .any()
     }

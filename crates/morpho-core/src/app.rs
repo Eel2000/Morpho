@@ -943,6 +943,7 @@ impl Drop for App {
     }
 }
 
+mod accessibility;
 mod ime;
 mod layers;
 mod magnifier;

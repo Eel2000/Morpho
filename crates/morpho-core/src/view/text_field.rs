@@ -403,6 +403,26 @@ impl Field {
 
     /// The text drawn and measured (bullets in a secure field), and whether
     /// its offsets are chars rather than UTF-16 units of the editor's text.
+    /// What screen readers read of the field: its label (or placeholder),
+    /// its text (bullets when secure), whether it is secure, and its
+    /// error or supporting line.
+    pub(crate) fn accessibility(&self) -> (String, String, bool, String) {
+        let props = self.props.borrow();
+        let label = props
+            .label
+            .clone()
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| props.placeholder.clone());
+        let below = props
+            .error
+            .clone()
+            .or_else(|| props.supporting.clone())
+            .unwrap_or_default();
+        drop(props);
+        let (shown, secure) = self.shown();
+        (label, shown, secure, below)
+    }
+
     fn shown(&self) -> (String, bool) {
         let editor = self.editor.borrow();
         if self.props.borrow().input.secure {

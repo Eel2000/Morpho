@@ -341,3 +341,41 @@ Each with a recommendation; numbered for answers.
 - The file pickers' bridge tested in core with a fake host; on phones by hand: images, PDFs and extension filters, a folder kept across restarts, a cloud provider.
 - `morpho new` tested in CI: create an app outside the workspace, depending on the crates by path, and build it for Android and the iOS simulator.
 - Each slice adds its screens to the gallery, and the phase is tried on both phones before it goes to `staging`.
+
+## 12. Accessibility (added 2026-12-11)
+
+Morpho draws with Skia, so the platforms' screen readers (TalkBack, VoiceOver) see one surface unless Morpho describes what is on it. Apps built on native views get this for free; a drawn UI has to bridge it, as Flutter does with its semantics tree.
+
+**Built:**
+
+- **The semantics** (`morpho_core::accessibility`): after each frame, `App::accessibility_nodes()` gives a flat list in reading order. Each node has an id, its frame, a role (text, header, button, link, image, text field, switch, checkbox, radio button, slider, tab, progress bar), label, value, hint, checked and selected states, and flags (actionable, focused, secure).
+  - A tappable view is one node, labelled with the text inside it, like Compose's merged semantics. Tappable views inside it come after it, as nodes of their own.
+  - A text field reads its label or placeholder, its text, and its error or help line.
+  - Text elsewhere is read as it is.
+  - Images and unlabelled icons are skipped.
+  - Hidden, inert (covered screens) and `accessibility_hidden` views are skipped.
+  - While a modal layer is shown (a sheet, an alert), only it is read.
+- **Actions:** `App::accessibility_action(id, Activate)` runs the node's tap, or focuses the field.
+- **Modifiers:** `.accessibility_label(..)`, `.accessibility_hint(..)`, `.accessibility_value(..)`, `.accessibility_role(..)`, `.accessibility_hidden(..)`, and on the result `.accessibility_checked(..)` and `.accessibility_selected(..)`.
+- **Controls describe themselves:**
+  - toggles (a switch or a checkbox, on or off);
+  - radio rows (checked);
+  - tabs (selected);
+  - sliders and progress bars (their percentage);
+  - bar titles (headings);
+  - the Material back arrow ("Back").
+- **Android:**
+  - `MorphoAccessibility.kt` is an `AccessibilityNodeProvider` for the surface view. Each node is a virtual child (its slot index is the virtual id), with its class name per role, text, state description, hint, heading, checkable or checked, selected, password, and click.
+  - Touch exploration goes through `dispatchHoverEvent`, and TalkBack's focus is managed there.
+  - Rust tells Kotlin after a frame whose nodes changed, only while a screen reader is on (`nativeAccessibilityEnabled`). JNI protocol 10.
+- **iOS:**
+  - `MorphoView` is an accessibility container. Its elements are `MorphoElement`s (a `UIAccessibilityElement` subclass) kept by node id, so VoiceOver's focus survives frames, with label, value ("on" or "off" for toggles), hint, traits per role, and their frame.
+  - `accessibilityActivate` runs the node's action.
+  - A frame whose nodes changed posts a layout change, once VoiceOver has asked for elements.
+- **Still to come:**
+  - sliders' increment and decrement (swipe up and down);
+  - scrolling by three-finger swipe;
+  - announcing changes (`announce(..)`);
+  - text field editing actions for screen readers;
+  - checks with TalkBack and VoiceOver on devices.
+

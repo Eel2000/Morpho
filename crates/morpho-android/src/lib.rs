@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 9;
+pub const PROTOCOL_VERSION: i32 = 10;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -189,6 +189,34 @@ macro_rules! main {
             }
 
             #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeAccessibilityEnabled(
+                _env: *mut JNIEnv,
+                _class: jclass,
+                enabled: jboolean,
+            ) {
+                $crate::accessibility_enabled(enabled != 0)
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeAccessibilityNodes(
+                env: *mut JNIEnv,
+                _class: jclass,
+            ) -> jstring {
+                // SAFETY: called by the JVM with a live env.
+                unsafe { $crate::accessibility_nodes(env) }
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeAccessibilityAction(
+                _env: *mut JNIEnv,
+                _class: jclass,
+                id: jlong,
+                action: jint,
+            ) -> jboolean {
+                $crate::accessibility_action(id, action) as jboolean
+            }
+
+            #[unsafe(no_mangle)]
             extern "system" fn Java_dev_morpho_MorphoNative_nativeBack(
                 _env: *mut JNIEnv,
                 _class: jclass,
@@ -201,8 +229,9 @@ macro_rules! main {
 
 #[cfg(target_os = "android")]
 pub use host::{
-    appearance, back, create, density, destroy, ime_config, ime_edit, ime_state, ime_text, insets,
-    keyboard_inset, lifecycle, surface_changed, surface_destroyed, touch,
+    accessibility_action, accessibility_enabled, accessibility_nodes, appearance, back, create,
+    density, destroy, ime_config, ime_edit, ime_state, ime_text, insets, keyboard_inset, lifecycle,
+    surface_changed, surface_destroyed, touch,
 };
 #[cfg(target_os = "android")]
 #[doc(hidden)]
@@ -210,9 +239,11 @@ pub use jni_sys as jni;
 
 #[cfg(target_os = "android")]
 mod host {
+    mod a11y;
     mod back;
     mod ime;
     mod paths;
+    pub use a11y::{accessibility_action, accessibility_enabled, accessibility_nodes};
     pub use ime::{ime_config, ime_edit, ime_state, ime_text, keyboard_inset};
 
     use super::PROTOCOL_VERSION;
@@ -310,6 +341,7 @@ mod host {
         // Outside the borrow: Kotlin may call straight back into Rust.
         ime::flush_requests();
         back::flush();
+        a11y::flush();
     }
 
     /// The app wants a frame later with no input (the caret's blink): ask
@@ -453,6 +485,8 @@ mod host {
         unsafe { ime::init(env) };
         // SAFETY: as above.
         unsafe { back::init(env) };
+        // SAFETY: as above.
+        unsafe { a11y::init(env) };
         // SAFETY: as above; `context` is the live Context.
         unsafe { paths::init(env, context) };
         debug::wait_if_requested();

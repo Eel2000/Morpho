@@ -16,7 +16,7 @@ internal object MorphoNative {
      * Bumped whenever these signatures or their meaning change. Kotlin and Rust
      * must agree; a stale build stops with a clear message instead of a JNI crash.
      */
-    const val PROTOCOL_VERSION = 9
+    const val PROTOCOL_VERSION = 10
 
     /**
      * Creates the app. [context] is the application context, which Rust hands
@@ -74,6 +74,18 @@ internal object MorphoNative {
 
     /** Selection start and end, composing start and end (-1 if none), UTF-16. */
     @JvmStatic external fun nativeImeState(session: Long): IntArray?
+
+    /** A screen reader turned on or off: Rust reports its nodes only while one is on. */
+    @JvmStatic external fun nativeAccessibilityEnabled(enabled: Boolean)
+
+    /**
+     * What TalkBack reads, one node per line (see `morpho_core::accessibility::encode`),
+     * bounds in view pixels; null before the first frame.
+     */
+    @JvmStatic external fun nativeAccessibilityNodes(): String?
+
+    /** TalkBack's action on node [id]: 0 is a double tap. True if it did something. */
+    @JvmStatic external fun nativeAccessibilityAction(id: Long, action: Int): Boolean
 
     /** One editor command, see [MorphoIme]. False if [session] ended. */
     @JvmStatic external fun nativeImeEdit(session: Long, op: Int, text: String?, a: Int, b: Int): Boolean

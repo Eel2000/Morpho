@@ -9,7 +9,7 @@ use objc2::{
 };
 use objc2_core_foundation::CGRect;
 use objc2_foundation::{
-    NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSSet,
+    NSArray, NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSSet,
 };
 use objc2_quartz_core::{CADisplayLink, CAFrameRateRange, CAMetalLayer};
 use objc2_ui_kit::{
@@ -77,6 +77,21 @@ define_class!(
             }
             host::render(&self.metal_layer());
             host::flush_ime();
+            crate::a11y::flush();
+        }
+
+        /// A container, not an element: VoiceOver reads its elements.
+        #[unsafe(method(isAccessibilityElement))]
+        fn is_accessibility_element(&self) -> bool {
+            false
+        }
+
+        /// What the app reports, one element per node, in reading order.
+        #[unsafe(method(accessibilityElements))]
+        /// Returned autoreleased (the getter's convention): `Retained` is not
+        /// a return type `define_class!` accepts here.
+        fn accessibility_elements(&self) -> *mut NSArray<crate::a11y::MorphoElement> {
+            Retained::autorelease_return(crate::a11y::elements(self))
         }
 
         #[unsafe(method(touchesBegan:withEvent:))]
