@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use morpho_core::prelude::*;
 
-use crate::components::count;
+use crate::components::{count, heading};
 use crate::routes::Page;
-use crate::theme::{accent, muted};
+use crate::theme::{accent, card, muted};
 
 /// One message in the list.
 #[derive(Clone, PartialEq)]
@@ -17,6 +17,15 @@ struct Message {
 
 const SENDERS: [&str; 6] = ["Amani", "Bea", "Chidi", "Dana", "Eli", "Fatou"];
 
+/// When the scrolls below can be pulled past their edges. Short titles:
+/// a picked Material segment also shows a check mark.
+const MODES: [(&str, Overscroll); 4] = [
+    ("Auto", Overscroll::Automatic),
+    ("If long", Overscroll::WhenScrollable),
+    ("Always", Overscroll::Always),
+    ("Never", Overscroll::Never),
+];
+
 fn message(id: u32) -> Message {
     Message {
         id,
@@ -27,13 +36,15 @@ fn message(id: u32) -> Message {
 }
 
 /// Lists: 40 rows with swipe actions, pull to refresh, and separators in
-/// the Cupertino look. Not inside the page's usual scroll: the list is the
-/// scroll.
+/// the Cupertino look; above them, three rows that fit in their scroll.
+/// Both stretch (Material) or bounce (Cupertino) past their edges, as the
+/// picker says. Not inside the page's usual scroll: the list is the scroll.
 #[component]
 pub fn lists() -> impl View {
     let messages = state((1..=40).map(message).collect::<Vec<_>>());
     let next = state(41u32);
     let refreshes = state(0u32);
+    let mode = state(Overscroll::Automatic);
 
     let rows = list(
         messages.get(),
@@ -66,6 +77,7 @@ pub fn lists() -> impl View {
             }),
         ]
     })
+    .overscroll(mode.get())
     .refreshable(move || async move {
         // Stands in for a network call.
         sleep(Duration::from_millis(1200)).await;
@@ -86,6 +98,14 @@ pub fn lists() -> impl View {
             ))
             .font_size(13.0)
             .color(accent()),
+            heading("Overscroll").padding_insets(Insets::new(0.0, 12.0, 0.0, 4.0)),
+            picker(mode, MODES).picker_style(PickerStyle::Segmented),
+            scroll(fitting_rows())
+                .overscroll(mode.get())
+                .height(140.0)
+                .fill_max_width()
+                .background(card())
+                .corner_radius(10.0),
         ))
         .spacing(4.0)
         .padding(16.0)
@@ -94,6 +114,21 @@ pub fn lists() -> impl View {
     ))
     .fill_max_size()
     .navigation_title(Page::Lists.title())
+}
+
+/// Three rows, shorter than their scroll.
+fn fitting_rows() -> impl View {
+    let line = |s: &str| {
+        text(s)
+            .font_size(14.0)
+            .padding_insets(Insets::symmetric(16.0, 10.0))
+            .fill_max_width()
+    };
+    vstack((
+        line("Three rows that fit: pull them down or up"),
+        line("Automatic: they bounce on iOS"),
+        line("and stay put on Android, as native lists do"),
+    ))
 }
 
 fn row(m: Message) -> impl View {

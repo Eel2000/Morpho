@@ -119,6 +119,8 @@ pub struct App {
     pressed: Option<NodeId>,
     pointer: Option<Pointer>,
     fling: Option<Fling>,
+    /// Scrolls pulled past an edge, or springing back (`overscroll.rs`).
+    overscrolls: Vec<overscroll::Pull>,
     pending_press: Option<PendingPress>,
     ripples: Vec<Ripple>,
     /// Seconds since some fixed point; replaced in tests.
@@ -172,6 +174,7 @@ impl App {
             pressed: None,
             pointer: None,
             fling: None,
+            overscrolls: Vec::new(),
             pending_press: None,
             ripples: Vec::new(),
             clock: {
@@ -337,6 +340,8 @@ impl App {
         self.place_popups();
         // After layout, which gives the actions' widths.
         let swipes_moving = self.step_swipes();
+        // Before the refresh, whose Cupertino indicator sits in the bounce.
+        let overscroll_moving = self.step_overscroll();
         let refresh_moving = self.step_refresh();
         let spinners_turning = self.step_spinners();
         // Views coming in and pictures of views going out.
@@ -366,6 +371,7 @@ impl App {
             || sheets_moving
             || swipes_moving
             || refresh_moving
+            || overscroll_moving
             || spinners_turning
             || offsets_moved
             || crate::animation::any_moving()
@@ -565,10 +571,18 @@ impl App {
         let decay = (-dt / FLING_TIME_CONSTANT).exp();
         let want = fling.velocity * FLING_TIME_CONSTANT * (1.0 - decay);
         let moved = self.cx.tree.scroll_by(fling.node, want);
+        let hit_end = (moved - want).abs() > 0.01;
+        if hit_end {
+            // Its speed when it reached the edge carries it past and back,
+            // from then: `moved` = v T (1 - e^(-t/T)) gives that moment.
+            let left = (1.0 - moved / (fling.velocity * FLING_TIME_CONSTANT)).max(1e-6);
+            let reached = fling.time - (FLING_TIME_CONSTANT * left.ln()) as f64;
+            self.overscroll_absorb(fling.node, fling.velocity * left, reached);
+            return;
+        }
         fling.velocity *= decay;
         fling.time = now;
-        let hit_end = (moved - want).abs() > 0.01;
-        if !hit_end && fling.velocity.abs() > FLING_STOP_SPEED {
+        if fling.velocity.abs() > FLING_STOP_SPEED {
             self.fling = Some(fling);
         }
     }
@@ -613,7 +627,9 @@ impl App {
         // A missed release: the sheet it held settles.
         self.sheet_drag_cancel();
         self.scrim_press = self.scrim_at(x, y);
-        let stopped_fling = self.fling.take().is_some();
+        // A scroll springing back stops where it is, as a fling does.
+        let caught = self.catch_overscroll(x, y);
+        let stopped_fling = self.fling.take().is_some() || caught;
         self.pressed = if stopped_fling || self.tapped {
             None
         } else {
@@ -680,6 +696,22 @@ impl App {
         }
         let refreshable = self.refreshable_scrolls();
         let now = (self.clock)();
+        // Before a drag starts: which scrolls under the finger can be
+        // pulled past their start and their end.
+        let overscrollable: Vec<(NodeId, bool, bool)> = match &self.pointer {
+            Some(p) if p.drag.is_none() => p
+                .scrolls
+                .iter()
+                .map(|&s| {
+                    (
+                        s,
+                        self.can_overscroll(s, true),
+                        self.can_overscroll(s, false),
+                    )
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         let Some(p) = &mut self.pointer else {
             return;
         };
@@ -702,7 +734,8 @@ impl App {
                             || (axis == Axis::Vertical && dy > 0.0 && refreshable.contains(&s)))
             };
             // The innermost that can still move this way (a text area at
-            // its end hands the drag to the page), else the innermost.
+            // its end hands the drag to the page), else the innermost that
+            // can be pulled past its edge this way, else the innermost.
             let forward = if axis == Axis::Vertical { dy } else { dx } < 0.0;
             let can_move = |s: NodeId| {
                 let at = tree.scroll_offset(s);
@@ -718,6 +751,14 @@ impl App {
                 .iter()
                 .copied()
                 .find(|&s| can_scroll(s) && can_move(s))
+                .or_else(|| {
+                    overscrollable
+                        .iter()
+                        .find(|&&(s, start, end)| {
+                            tree.scroll_axis(s) == Some(axis) && if forward { end } else { start }
+                        })
+                        .map(|&(s, _, _)| s)
+                })
                 .or_else(|| p.scrolls.iter().copied().find(|&s| can_scroll(s)));
             let Some(node) = target else {
                 return;
@@ -745,12 +786,12 @@ impl App {
         p.last = (x, y);
         p.samples.push((now, along((x, y))));
         p.samples.retain(|(t, _)| now - t <= VELOCITY_WINDOW);
-        if axis == Axis::Vertical && self.refresh_drag(node, delta) {
+        // Material's pull to refresh takes the top, unless the scroll is
+        // already pulled past an edge.
+        if axis == Axis::Vertical && !self.pulled(node) && self.refresh_drag(node, delta) {
             return;
         }
-        if self.cx.tree.scroll_by(node, delta) != 0.0 {
-            self.repaint();
-        }
+        self.overscroll_drag(node, delta);
     }
 
     /// The pointer was released. A tap fires when it is released over the
@@ -765,6 +806,14 @@ impl App {
             }
             return;
         }
+        // Whatever the touch became, what it pulled past an edge or caught
+        // springs back; a drag that pulled does not fling.
+        let held = self
+            .pointer
+            .as_ref()
+            .and_then(|p| p.drag)
+            .map(|(node, _)| node);
+        let pulled = self.overscroll_release(held);
         if self.edge_swipe_up(x) {
             return;
         }
@@ -800,7 +849,7 @@ impl App {
             slid = p.slid;
             if let Some((node, _)) = p.drag {
                 dragged = true;
-                if !self.refresh_release(node) {
+                if !self.refresh_release(node) && !pulled {
                     self.start_fling(node, &p.samples);
                 }
             }
@@ -840,6 +889,7 @@ impl App {
     /// The system took the pointer (a gesture elsewhere). A drag stops where
     /// it is.
     pub fn pointer_cancel(&mut self) {
+        self.overscroll_release(None);
         self.edge_swipe_cancel();
         self.swipe_cancel();
         self.slider_cancel();
@@ -949,6 +999,7 @@ mod layers;
 mod magnifier;
 mod menu;
 mod navigate;
+mod overscroll;
 mod popup;
 mod refresh;
 mod select;
@@ -971,6 +1022,8 @@ mod layer_tests;
 mod list_tests;
 #[cfg(test)]
 mod menu_tests;
+#[cfg(test)]
+mod overscroll_tests;
 #[cfg(test)]
 mod picker_tests;
 #[cfg(test)]

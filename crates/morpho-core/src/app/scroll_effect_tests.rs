@@ -100,6 +100,7 @@ fn phases_measure_the_view_against_the_visible_area() {
     let phase = |position| ScrollPhase {
         axis: Axis::Vertical,
         scroll: 0.0,
+        overscroll: 0.0,
         position,
         size: 100.0,
         viewport: 800.0,

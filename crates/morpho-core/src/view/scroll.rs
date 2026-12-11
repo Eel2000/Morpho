@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use super::{Cx, View};
+use crate::env::look;
 use crate::runtime::State;
 use crate::tree::{Axis, Kind, NodeId};
 
@@ -12,6 +13,27 @@ pub struct Scroll<V> {
     content: V,
     axis: Axis,
     offset: Option<State<f32>>,
+    overscroll: Overscroll,
+}
+
+/// When a scroll can be pulled past its edges (polish.md §15): Android's
+/// stretch in the Material look, iOS's bounce in the Cupertino look. Set
+/// with `.overscroll(..)` on [`scroll`] and `list`. The values follow
+/// SwiftUI's `scrollBounceBehavior`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Overscroll {
+    /// What the platform's own toolkit does. Material: when the content is
+    /// longer than the scroll. Cupertino: vertical scrolls always, as
+    /// SwiftUI's do; horizontal ones when the content is longer.
+    #[default]
+    Automatic,
+    /// Only when the content is longer than the scroll.
+    WhenScrollable,
+    /// Also when the content fits.
+    Always,
+    /// Never: the scroll stops dead at its edges. A Cupertino pull to
+    /// refresh still moves the content down at the top.
+    Never,
 }
 
 /// Shows `content` through a viewport that scrolls when it is longer than
@@ -33,11 +55,15 @@ pub struct Scroll<V> {
 ///   mouse wheel. The offset is kept while the view rebuilds.
 /// - `.scroll_offset(state)` reads and sets the offset; views inside can
 ///   follow it while drawing with `.parallax(..)` and `.scroll_effect(..)`.
+/// - Dragged past an edge, it stretches (Material) or bounces (Cupertino),
+///   and comes back when let go; a fling that reaches an edge does the
+///   same. `.overscroll(..)` says when.
 pub fn scroll<V: View>(content: V) -> Scroll<V> {
     Scroll {
         content,
         axis: Axis::Vertical,
         offset: None,
+        overscroll: Overscroll::Automatic,
     }
 }
 
@@ -57,6 +83,14 @@ impl<V> Scroll<V> {
         self.offset = Some(offset);
         self
     }
+
+    /// When it can be pulled past its edges; [`Overscroll::Automatic`] by
+    /// default. The offset never leaves its range: what shows past the edge
+    /// is drawn, not scrolled.
+    pub fn overscroll(mut self, overscroll: Overscroll) -> Self {
+        self.overscroll = overscroll;
+        self
+    }
 }
 
 /// Where a view sits in the scroll it is in, for [`ScrollEffect`]. Lengths
@@ -66,6 +100,11 @@ pub struct ScrollPhase {
     pub axis: Axis,
     /// How far the scroll is scrolled.
     pub scroll: f32,
+    /// How far its content is pulled past an edge (below zero: past the
+    /// start), 0 when it is not. On Cupertino the content moves by it, so
+    /// `position` includes it; Material stretches the content instead.
+    /// A header can grow with it.
+    pub overscroll: f32,
     /// The view's start from the start of the visible area (negative once
     /// it has moved past it).
     pub position: f32,
@@ -209,6 +248,7 @@ impl<V: View> View for Scroll<V> {
 
     fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
         let id = cx.tree.insert(Kind::Scroll { axis: self.axis });
+        cx.tree.set_overscroll_style(id, self.overscroll, look());
         let (child, state) = self.content.build(cx);
         cx.tree.append_child(id, child);
         if self.offset.is_some() {
@@ -225,6 +265,10 @@ impl<V: View> View for Scroll<V> {
         }
         if self.offset != prev.offset {
             cx.tree.bind_scroll(state.0, self.offset);
+        }
+        if self.overscroll != prev.overscroll {
+            cx.tree
+                .set_overscroll_style(state.0, self.overscroll, look());
         }
         self.content.rebuild(&prev.content, &mut state.1, cx);
     }

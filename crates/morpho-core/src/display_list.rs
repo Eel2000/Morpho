@@ -79,13 +79,15 @@ pub enum DrawCmd {
     },
     PopClip,
     /// Commands up to the matching [`DrawCmd::PopLayer`] are drawn as one
-    /// group, scaled by `scale` and turned `rotation` degrees clockwise
-    /// around `pivot`, moved by `offset`, then blended at `opacity` (0 to
-    /// 1): a presented layer during its transition, a view with
-    /// `.opacity/.scale/.rotation`, or one coming in or going out.
+    /// group, scaled by `scale` (horizontally, vertically) and turned
+    /// `rotation` degrees clockwise around `pivot`, moved by `offset`, then
+    /// blended at `opacity` (0 to 1): a presented layer during its
+    /// transition, a view with `.opacity/.scale/.rotation`, one coming in or
+    /// going out, or a scroll's content stretched past its edge (Material's
+    /// overscroll, scaled along one axis only).
     PushLayer {
         opacity: f32,
-        scale: f32,
+        scale: (f32, f32),
         rotation: f32,
         offset: (f32, f32),
         pivot: (f32, f32),

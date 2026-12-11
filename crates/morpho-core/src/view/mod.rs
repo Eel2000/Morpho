@@ -90,7 +90,7 @@ pub use press::PressEffect;
 pub(crate) use press::RippleKind;
 pub use provide::{app, try_use_ctx, use_ctx, AppBuilder, IntoRoot, Provide};
 pub use reactive::{IntoReactive, Reactive};
-pub use scroll::{scroll, Scroll, ScrollEffect, ScrollPhase, VisualEffect};
+pub use scroll::{scroll, Overscroll, Scroll, ScrollEffect, ScrollPhase, VisualEffect};
 pub use seq::ViewSeq;
 pub use shadow::Shadow;
 pub(crate) use sheet::SheetCtl;

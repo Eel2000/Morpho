@@ -96,7 +96,7 @@ impl Page {
             Page::Async => "A .task that ticks, and a thread that reports progress",
             Page::Strip => "1,000 tiles side by side; only those near the screen are built",
             Page::Grid => "2,000 tiles in as many columns as fit; only the rows near the screen are built",
-            Page::Lists => "Swipe a row for its actions, pull down to refresh",
+            Page::Lists => "Swipe a row for its actions, pull down to refresh, pull past an end",
             Page::Presented => "A sheet, an alert and a confirmation dialog over the screen",
             Page::Moving => "Detents, drag to close, a sheet per item and a full-screen cover",
             Page::Motion => "animate, a spring nudged with a speed, and a view that fades and slides in and out",
