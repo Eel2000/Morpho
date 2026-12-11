@@ -247,6 +247,12 @@ struct Fenwick {
     tree: Vec<f64>,
 }
 
+/// The lowest set bit of `k` (`usize::isolate_lowest_one`, written out so
+/// Morpho builds on Rust versions before that method).
+const fn lowest_bit(k: usize) -> usize {
+    k & k.wrapping_neg()
+}
+
 impl Fenwick {
     fn new(n: usize) -> Self {
         Self {
@@ -258,7 +264,7 @@ impl Fenwick {
         let mut k = i + 1;
         while k < self.tree.len() {
             self.tree[k] += delta;
-            k += k.isolate_lowest_one();
+            k += lowest_bit(k);
         }
     }
 
@@ -268,7 +274,7 @@ impl Fenwick {
         let mut sum = 0.0;
         while k > 0 {
             sum += self.tree[k];
-            k -= k.isolate_lowest_one();
+            k -= lowest_bit(k);
         }
         sum
     }
