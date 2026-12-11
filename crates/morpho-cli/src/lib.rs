@@ -28,8 +28,10 @@ Project:
                                    preview (cargo run)
   doctor                           Check the tools each platform needs, and say what
                                    to install
-  preview [--app NAME] [--watch]   Run the app in its desktop window (cargo run);
-                                   --watch restarts it on each change
+  preview [--app NAME] [--watch] [--serve]
+                                   Run the app in its desktop window (cargo run);
+                                   --watch restarts it on each change; --serve
+                                   serves its #[preview]s to the VS Code extension
 
 
 Android:

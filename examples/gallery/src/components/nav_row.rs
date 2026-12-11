@@ -26,3 +26,9 @@ pub fn nav_row(
     .corner_radius(14.0)
     .clickable(on_tap)
 }
+
+#[preview(width = 390, height = 80)]
+#[preview(name = "Dark", width = 390, height = 80, dark)]
+fn nav_row_preview() -> impl View {
+    nav_row("Buttons", "Styles, sizes and press effects", || {})
+}

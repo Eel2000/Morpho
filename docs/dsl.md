@@ -366,7 +366,7 @@ fn todo_row_preview() -> impl View {
 }
 ```
 
-Previews are docked in VS Code: a CodeLens above each `#[preview]` opens a panel beside the editor showing the Material and Cupertino looks side by side, refreshed on save, with an interactive mode. `morpho preview` opens the same previews in a standalone desktop window (Windows or Mac) for other editors. Both use the same Skia renderer; this is the foundation for hot reload later. Design in [preview.md](preview.md).
+Each `#[preview(..)]` is one preview of the component; options: `name`, `component`, `device`, `width` and `height`, `dark` or `light`, `look`, `font_scale`. Previews are docked in VS Code, a panel per component: a CodeLens above each `#[preview]` opens it beside the editor, with the device, light and dark, Material and Cupertino side by side, live and refreshed on save. `morpho preview` opens the same previews in a standalone desktop window (Windows or Mac) for other editors. Both use the same Skia renderer; this is the foundation for hot reload later. Design in [preview.md](preview.md).
 
 ## 16. Complete example
 

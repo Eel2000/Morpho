@@ -21,6 +21,9 @@ pub mod image;
 pub mod layer;
 pub mod layout;
 pub mod paths;
+/// `#[preview]`'s registry and devices: on the desktop only.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod preview;
 pub mod runtime;
 pub mod text;
 pub mod theme;
@@ -30,6 +33,12 @@ pub mod view;
 pub use display_list::{DisplayList, DrawCmd};
 pub use frame::FrameScheduler;
 pub use geometry::{Color, Rect, Size};
+/// Shows a component on its own in the VS Code preview (docs/preview.md).
+pub use morpho_macros::preview;
+
+#[doc(hidden)]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use inventory as __inventory;
 
 /// Everything an app needs: `use morpho_core::prelude::*;`
 pub mod prelude {
@@ -61,4 +70,5 @@ pub mod prelude {
         ScrollPhase, Shadow, TaskExt, TextFieldStyle, ToggleStyle, View, ViewExt, VisualEffect,
     };
     pub use crate::{Color, Size};
+    pub use morpho_macros::preview;
 }

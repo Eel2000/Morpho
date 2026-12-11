@@ -16,3 +16,8 @@ pub fn progress_bar(percent: f32) -> impl View {
     .corner_radius(4.0)
     .fill_max_width()
 }
+
+#[preview(width = 300, height = 40)]
+fn progress_bar_preview() -> impl View {
+    progress_bar(30.0).padding(16.0)
+}
