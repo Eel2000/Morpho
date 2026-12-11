@@ -361,17 +361,9 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
       void vscode.window.showWarningMessage('Morpho: open a file of the app to debug.');
       return undefined;
     }
-    if (!vscode.extensions.getExtension(CODELLDB)) {
-      const choice = await vscode.window.showInformationMessage(
-        "Morpho: breakpoints in the editor use the CodeLLDB extension. Without it, LLDB runs in the terminal.",
-        'Install CodeLLDB',
-        'Debug in the Terminal',
-      );
-      if (choice === 'Install CodeLLDB') {
-        await vscode.commands.executeCommand('workbench.extensions.installExtension', CODELLDB);
-      } else if (choice === 'Debug in the Terminal') {
-        await vscode.tasks.executeTask(makeTask(app, 'debug', target));
-      }
+    if (!(await ensureCodeLldb())) {
+      // CodeLLDB could not be installed (offline, or disabled): LLDB in the terminal.
+      await vscode.tasks.executeTask(makeTask(app, 'debug', target));
       return undefined;
     }
     const [command, ...prefix] = app.command;
@@ -444,14 +436,7 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
   async debugDesktop(): Promise<void> {
     const app = this.currentApp();
     if (!app) return;
-    if (!vscode.extensions.getExtension(CODELLDB)) {
-      const choice = await vscode.window.showInformationMessage(
-        'Morpho: debugging the desktop window uses the CodeLLDB extension.',
-        'Install CodeLLDB',
-      );
-      if (choice) await vscode.commands.executeCommand('workbench.extensions.installExtension', CODELLDB);
-      return;
-    }
+    if (!(await ensureCodeLldb())) return;
     const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(app.dir));
     await vscode.debug.startDebugging(folder, desktopDebugConfig(app));
   }
@@ -588,6 +573,36 @@ function describe(name: string, dir: string): AppInfo {
 
 const CODELLDB = 'vadimcn.vscode-lldb';
 
+/**
+ * CodeLLDB, which Morpho's debugging runs on. VS Code installs it with
+ * Morpho (`extensionDependencies`); if it is missing anyway (uninstalled
+ * since, or a .vsix installed offline), it is installed here, without
+ * asking. False if that failed: no network, or the extension is disabled.
+ */
+async function ensureCodeLldb(): Promise<boolean> {
+  if (vscode.extensions.getExtension(CODELLDB)) return true;
+  try {
+    await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: 'Morpho: installing CodeLLDB for debugging…' },
+      () => Promise.resolve(vscode.commands.executeCommand('workbench.extensions.installExtension', CODELLDB)),
+    );
+  } catch (e) {
+    void vscode.window.showWarningMessage(
+      `Morpho: CodeLLDB could not be installed (${e instanceof Error ? e.message : e}). Debugging falls back to LLDB in the terminal.`,
+    );
+    return false;
+  }
+  // A just-installed extension is usable once VS Code has registered it.
+  for (let i = 0; i < 50 && !vscode.extensions.getExtension(CODELLDB); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  if (vscode.extensions.getExtension(CODELLDB)) return true;
+  void vscode.window.showWarningMessage(
+    'Morpho: CodeLLDB is installed but not active (disabled?). Enable it, or debug in the terminal.',
+  );
+  return false;
+}
+
 interface MorphoTaskDefinition extends vscode.TaskDefinition {
   action: Action;
   app?: string;
@@ -678,10 +693,7 @@ class DebugProvider implements vscode.DebugConfigurationProvider {
       return undefined;
     }
     if (target === 'desktop') {
-      if (!vscode.extensions.getExtension(CODELLDB)) {
-        await this.controller.debugDesktop(); // offers to install CodeLLDB
-        return undefined;
-      }
+      if (!(await ensureCodeLldb())) return undefined;
       return desktopDebugConfig(app);
     }
     // The phones: the app waits for the debugger, then CodeLLDB attaches.

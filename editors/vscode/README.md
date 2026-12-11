@@ -52,7 +52,11 @@ Choose a phone, an emulator or a simulator with **Morpho: Select Device** (the d
   { "type": "morpho", "action": "watch", "platform": "android" }
   ```
 
-**F5 and breakpoints, on the phone too.** Debugging goes through the [CodeLLDB](https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb) extension; the commands offer to install it.
+**F5 and breakpoints, on the phone too.** Debugging goes through the [CodeLLDB](https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb) extension.
+
+- **Installed for you.** VS Code installs CodeLLDB together with Morpho; it is a dependency.
+- **If it goes missing** (uninstalled since, or Morpho installed from a `.vsix` offline), the first debug session installs it, without asking.
+- **If that fails** (no network, or CodeLLDB disabled), debugging falls back to LLDB in the terminal.
 
 - **Breakpoints in the editor.** You can step, see variables (Rust's types formatted) and use the call stack, on all three targets:
   - **Android**, a phone or an emulator: the NDK's `lldb-server` runs inside the app, reached through adb.
@@ -61,7 +65,7 @@ Choose a phone, an emulator or a simulator with **Morpho: Select Device** (the d
 - **How it starts.** **Morpho: Debug on Device** (🐞) builds without optimisations and starts the app *waiting* for the debugger, so breakpoints in startup code hit too. Then VS Code attaches.
 - **Ending.** Stop the session to end it: the app's `lldb-server` is removed, and the next normal start no longer waits.
 - **F5.** Add a Morpho configuration to `launch.json`, with `"target"` set to `desktop`, `android` or `ios`, and press F5.
-- **Without CodeLLDB.** **Morpho: Debug on Device in the Terminal** runs `run --debug`: LLDB at a prompt in the terminal.
+- **LLDB in the terminal**, if you prefer it: **Morpho: Debug on Device in the Terminal** runs `run --debug`, with LLDB at a prompt.
 - **Not yet: a real iPhone.** Morpho's CLI does not install on one yet.
 
 ## Also
