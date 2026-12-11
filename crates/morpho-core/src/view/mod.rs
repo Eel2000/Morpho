@@ -203,6 +203,7 @@ impl Cx {
 ///   the inner view's `node`.
 /// - `teardown` releases what the view registered (handlers, scopes). Tree
 ///   nodes are removed by whoever removes the subtree.
+#[must_use = "a view shows nothing until it is placed in a parent or returned"]
 pub trait View: 'static {
     /// Per-instance data kept between passes.
     type State: 'static;
