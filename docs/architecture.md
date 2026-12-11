@@ -185,7 +185,7 @@ pub trait Handler<C: Control> {
 - **Custom drawing:** controls that are always custom (charts, canvases) use a `Canvas` control. In a future native backend it becomes a native view hosting a Skia surface.
 - **Behaviour vs style:** a handler owns behaviour plumbing; how a control *looks* comes from a `Style` (§12).
 
-V1 has exactly one implementation: `SkiaBackend`. Milestone M2.5 (§17) would build two throwaway native handlers to prove the seam is not secretly Skia-shaped; it is postponed (app-basics.md §12), and reviews check each control against its native counterpart instead.
+V1 has exactly one implementation: `SkiaBackend`. Milestone M2.5 (§17) would build two throwaway native handlers to prove the seam is not secretly Skia-shaped; it is postponed (app-basics.md §12), and reviews check each control against its native counterpart instead. M5's platform views ([platform-views.md](platform-views.md)) are the first native views inside Morpho's layout, so they test the seam with a real use.
 
 ## 7. Layout
 
@@ -287,7 +287,7 @@ Raster:                             └► [draw N, present] └► [draw N+1, p
 - **The raster thread owns the GPU context** (EGL on Android, Metal on iOS). Nothing else touches it.
 - **Surface changes are the one synchronised moment:** on resize or surface loss the main thread waits until the raster thread has finished with the old surface (hosts.md §4).
 - **Tests:** `TestHost` and headless snapshots run the raster step synchronously on the calling thread, so results are deterministic.
-- **GPU backends:** Skia Ganesh on OpenGL ES (Android) and Metal (iOS). Vulkan on Android and Skia Graphite are later options behind the same code.
+- **GPU backends:** Skia Ganesh on OpenGL ES (Android) and Metal (iOS), built in milestone M6 (§17); until then both hosts draw with Skia's CPU raster on the main thread. Vulkan on Android and Skia Graphite are later options behind the same code.
 - **Layers:** nodes with opacity, clipping or transforms that animate are given their own layer (offscreen texture) to avoid repainting children. V1 keeps this minimal.
 - **Scrolling:** scroll containers translate cached content instead of repainting it.
 
@@ -527,9 +527,11 @@ Android and iOS can both be developed on a Mac (iOS requires one); Windows works
 | **M1i** iOS surfaces | iOS host, Metal surface, touch | The counter example runs on the iOS simulator |
 | **M2** Text | Editing model, `TextLayout`, `text_field`, Android IME bridge, selection UI, keyboard avoidance | The V1 text checklist passes on Android with Gboard |
 | **M2i** iOS text | `UITextInput` bridge | The same checklist passes on iOS, including Japanese input |
-| **M2.5** Seam spike (postponed) | Throwaway native `Button` and `TextField` handlers on Android | Counter and login screens run with native controls and unchanged app code |
+| **M2.5** Seam spike (postponed; M5 proves the seam instead) | Throwaway native `Button` and `TextField` handlers on Android | Counter and login screens run with native controls and unchanged app code |
 | **M3** App basics | `list` (lazy), `navigation_stack`, `.sheet`, `.task`, `background` (`morpho-io`), `morpho-http`, `morpho-sqlite`; design in [app-basics.md](app-basics.md) | The todo example from dsl.md runs on both platforms |
 | **M4** Polish | Material and Cupertino styles for `Button`, `TextField`, `Toggle`, navigation bars; **fonts** (font files bundled with the app, families and weights, next to the system fonts); **custom animations** (an animation API apps can use, beyond the built-in transitions); **file and folder pickers** with filters (the system's: Android's document picker, `UIDocumentPickerViewController`); **`morpho-cli`** with **`morpho new`**, which creates an app with the standard project structure ([project-structure.md](project-structure.md)) and its Android and iOS hosts, so an app is made and run without cloning this repository; **the crates published on crates.io**, apps depending on one crate, `morpho-ui`; budgets in CI | Experimental release: `cargo install morpho-cli`, `morpho new my_app`, and the app runs on both phones with Morpho from crates.io |
+| **M5** Platform views | Native views (Android `View`, iOS `UIView`) placed by Morpho's layout under a translucent surface, in step with Morpho's frame; touch fall-through; plugins (`app(..).plugin(..)`, `host_call`); permissions; `morpho-webview` as the first plugin. Design in [platform-views.md](platform-views.md), slices M5a to M5e (§12) | The gallery's Web page runs on both phones, and the sync check (platform-views.md §14) finds no frame where a native view and its hole are apart |
+| **M6** GPU rendering and the camera | Skia Ganesh on OpenGL ES (Android) and Metal (iOS) on the raster thread (§8, §11): GPU context, surface loss, texture uploads, the platform-view sync paths for frames presented off the main thread (platform-views.md §14). Then `morpho-camera` with frames drawn as GPU textures, and an analysis stream (platform-views.md §10). Design to write first | The gallery runs on the GPU on both phones within the §8 frame budget, and the Camera page shows a live preview with rounded corners and a scrim over it |
 
 ## 18. Risks
 
@@ -556,5 +558,5 @@ Settled on 2026-12-02.
 
 ### Consequences
 
-- **`SurfaceView` and native controls later:** when native handlers arrive, native views must sit above or below the Skia surface. Options at that point: overlaying native views on the `SurfaceView` with matching clips, or switching specific screens to a `TextureView`-based host. M2.5 will show which is needed.
+- **`SurfaceView` and native controls later:** when native handlers arrive, native views must sit above or below the Skia surface. Options at that point: overlaying native views on the `SurfaceView` with matching clips, or switching specific screens to a `TextureView`-based host. M2.5 will show which is needed. *Update (2026-12-11):* M5 puts native views under Morpho's drawing. While one is on screen, Android 10+ shows Morpho's frame through an `ImageReader` in the window instead of the `SurfaceView`, so both move in the same frame (platform-views.md §14).
 - **Apps own their native projects:** template changes in new Morpho versions are not applied automatically. `morpho-cli` will need an `upgrade` command that shows the template diff, and the Kotlin and Swift glue should live inside the `morpho-android` and `morpho-ios` libraries rather than in the templates, so most upgrades need no template changes.
