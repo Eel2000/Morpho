@@ -124,7 +124,8 @@ Plus `animation_controller()` for gestures and sequences: a value a finger can d
   - the view's position and length;
   - the visible length;
   - `progress()`: 0 while wholly visible, towards -1 or 1 as it leaves past the start or end edge;
-  - `center()`.
+  - `center()`;
+  - since §15, `overscroll`: how far the content is pulled past an edge.
 - Both are read while painting, so scrolling never runs a body: rows that fade or shrink at the edges, carousels that scale the centred card, a header that fades as it scrolls away.
 - `scroll(..).scroll_offset(state)` mirrors the offset in a state after each frame that moved it. Setting the state scrolls there. This is for what needs layout (a collapsing bar).
 - Android 16 draws with **Material 3 Expressive**, whose motion is spring physics. `Animation::spatial(MotionSpeed::Fast | Default | Slow)` (position, size) and `Animation::effects(..)` (colour, opacity) use its six spring tokens.
@@ -133,7 +134,7 @@ Plus `animation_controller()` for gestures and sequences: a value a finger can d
   - Effects are 3800, 1600 and 800 at 1 in both.
   - On iOS both become critically damped springs of 0.3, 0.5 and 0.7 s, like SwiftUI's.
   - The controls move to these tokens with M4c.
-- Still to come: stretching a header when the content is pulled past its start (iOS bounce), and `.parallax` relative to the view's own place (cards in a list); `.scroll_effect` covers both meanwhile.
+- Still to come: a ready-made header that stretches when the content is pulled past its start, and `.parallax` relative to the view's own place (cards in a list). `.scroll_effect` covers both meanwhile; `ScrollPhase`'s `overscroll` (§15) gives how far the content is pulled past its edge.
 
 ### Press feedback (added 2026-12-10)
 
@@ -454,7 +455,7 @@ It is a hot **restart**, not Flutter's hot reload: the app starts again from its
 
 ## 15. Overscroll: stretch and bounce (accepted 2026-12-11)
 
-**Status: accepted on 2026-12-11, nothing built.** Asked for after the `phase/m4` check on the Galaxy A15: does a scroll whose content fits still react when it is pulled?
+**Status: accepted on 2026-12-11 and built the same day (Built, at the end of this section).** Asked for after the `phase/m4` check on the Galaxy A15: does a scroll whose content fits still react when it is pulled?
 
 **What Morpho does today:**
 
@@ -547,3 +548,22 @@ It is a hot **restart**, not Flutter's hot reload: the app starts again from its
 4. **Cupertino's pull to refresh built on the bounce:** one mechanism, and the feel of `UIRefreshControl`.
 5. **The name `.overscroll(Overscroll::..)`**, its values following SwiftUI's `scrollBounceBehavior`, plus `Never`. The name fits both a stretch and a bounce.
 6. **No overscroll for the wheel and the trackpad in M4.**
+
+**Built (M4, 2026-12-11):** as designed, with these details.
+
+- **Where:** each scroll node keeps its `overscroll`, the mode, and the look it was built in. On Cupertino `child_origin` moves the content by the overscroll, so painting and hit testing follow it. On Material, paint wraps the content in a `PushLayer` scaled along the axis and pivoted on the pulled edge, sized so that the viewport's far side moves by the overscroll. `app/overscroll.rs` keeps each scroll's pull and spring.
+- **API:** `.overscroll(..)` is on `scroll`, `list` and a refreshable scroll. `lazy_vgrid` and the lazy stacks sit inside a `scroll`, which takes it. `ScrollPhase` has an `overscroll` field rather than a method, as its other values are fields.
+- **Drag targets,** in order: the innermost scroll that can still move that way, then the innermost that can be pulled past its edge that way, then today's fallback (so a drag still cancels a tap).
+- **Springs:**
+  - Cupertino: the rubber band's 0.55, and a critically damped spring at 14 rad/s on what shows, back within 0.4 s. A fling hands over its speed as it is.
+  - Material: Android's `EdgeEffect` values. The stretch curve is `dampStretchVector`, and a pull's stretch is that share of the viewport. The spring runs at 24.657 rad/s on the pull, and a fling's speed counts 13 times.
+  - A fling hands over at the moment it reached the edge, worked out from its decay, so a slow frame does not change the motion.
+  - The release springs every held pull back, whatever the touch became (a sheet drag or a row swipe too).
+- **Decision 3's check:** no phone check was needed. Compose's maintainers say that a `LazyColumn` whose items fit is not scrollable, so it has no overscroll ([Kotlin Slack](https://slack-chats.kotlinlang.org/t/27117817/hi-is-lazycolumn-supposed-to-not-have-an-overscroll-effect?t=v2)). Material's `Automatic` stays "when the content scrolls".
+- **On the Galaxy A15 (Android 16):** the gallery's home page stretches when pulled down at its top (the bottom edge was only checked by the tests), and springs back.
+  - Settings' About phone, pulled past its end by the same 1,100 px finger movement, moves its far edge about 50 device pixels; the home page pulled at its top moves its far edge about 48.
+  - Android's warp stretches about 3.3 % next to the pulled edge and 1.25 % at the far one; Morpho's scale is a uniform 2.3 %. The amount matches and the shape differs (decision 2: a shader warp only if wanted).
+  - One UI's pages with a large title grow the title when pulled at the top instead of stretching.
+  - The Lists page's three fitting rows stretch from their top with `Always` and stay put with `Automatic`. Material's pull to refresh keeps the top of the long list.
+- **Tests:** nine core tests (`app/overscroll_tests.rs`) and a Skia one (a layer scaled on one axis).
+- **Not done:** the iOS simulator beside a SwiftUI `List` (needs the Mac), the Note20, the relax time measured on a phone (a screenshot takes 4.5 s on the A15), Material's warp, and a ready-made stretching header.

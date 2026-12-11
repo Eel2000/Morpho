@@ -323,7 +323,7 @@ fn fading_and_scaling_draw_the_layer_as_a_group() {
         unreachable!()
     };
     assert!((opacity - 0.5).abs() < 1e-4);
-    assert!((scale - 0.9).abs() < 1e-4);
+    assert!((scale.0 - 0.9).abs() < 1e-4 && scale.0 == scale.1);
     // Around the content's centre: the button's, as the padding is even.
     assert!((pivot.0 - (over.x + over.width / 2.0)).abs() < 1.0);
     assert!(matches!(cmds.last(), Some(DrawCmd::PopLayer)));

@@ -179,7 +179,7 @@ fn a_pressed_filled_button_shrinks_on_ios_and_springs_back() {
     let (x, y) = (rect.x + 1.0, rect.y + 1.0);
     let layer = |list: &DisplayList| {
         list.commands().iter().find_map(|cmd| match cmd {
-            DrawCmd::PushLayer { opacity, scale, .. } => Some((*opacity, *scale)),
+            DrawCmd::PushLayer { opacity, scale, .. } => Some((*opacity, scale.0)),
             _ => None,
         })
     };

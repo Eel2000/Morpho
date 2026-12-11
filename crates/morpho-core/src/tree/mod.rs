@@ -340,6 +340,16 @@ struct Node {
     /// can be (content length minus viewport length, from the last layout).
     scroll: f32,
     max_scroll: f32,
+    /// `Kind::Scroll` only: how far the content is pulled past an edge
+    /// (polish.md §15), logical pixels along the axis, below zero past the
+    /// start. In the Cupertino look it moves the content (the bounce); in
+    /// Material's it stretches the content from that edge, so that the far
+    /// side of the viewport moves by it. Painting and hit testing only; the
+    /// offset stays in its range.
+    overscroll: f32,
+    /// When it overscrolls, and the look it was built in.
+    overscroll_mode: crate::view::Overscroll,
+    overscroll_look: crate::env::Look,
     /// Moves the node and its subtree from where layout placed it, for
     /// painting and hit testing; layout ignores it. Presented layers slide
     /// with it.
@@ -418,6 +428,9 @@ pub struct Tree {
     transitions: Vec<NodeId>,
     /// Scroll nodes whose offset a state mirrors.
     bound_scrolls: Vec<NodeId>,
+    /// Scrolls whose overscroll went when the app set their offset; the
+    /// app forgets their pull or spring.
+    dropped_overscrolls: Vec<NodeId>,
 }
 
 /// What `.scroll_effect(..)` computes from a view's place in its scroll.
@@ -466,6 +479,9 @@ impl Tree {
             content: None,
             scroll: 0.0,
             max_scroll: 0.0,
+            overscroll: 0.0,
+            overscroll_mode: crate::view::Overscroll::Automatic,
+            overscroll_look: crate::env::Look::Material,
             translation: (0.0, 0.0),
             hidden: false,
             inert: false,
@@ -565,17 +581,22 @@ impl Tree {
     }
 
     /// Where a node's children are placed from, relative to its outer origin:
-    /// its content origin, moved back by the scroll offset in a scroll node.
+    /// its content origin, moved back by the scroll offset in a scroll node
+    /// (and by a bounce past its edge; a stretch moves nothing).
     pub(crate) fn child_origin(&self, id: NodeId) -> (f32, f32) {
         let n = self.node(id);
         let (x, y) = n.layout.content_offset;
+        let back = match n.overscroll_look {
+            crate::env::Look::Cupertino => n.scroll + n.overscroll,
+            crate::env::Look::Material => n.scroll,
+        };
         match n.kind {
             Kind::Scroll {
                 axis: Axis::Vertical,
-            } => (x, y - n.scroll),
+            } => (x, y - back),
             Kind::Scroll {
                 axis: Axis::Horizontal,
-            } => (x - n.scroll, y),
+            } => (x - back, y),
             _ => (x, y),
         }
     }
@@ -652,6 +673,54 @@ impl Tree {
         let moved = n.scroll - old;
         self.mirror_field_scroll(id);
         moved
+    }
+
+    /// How far a scroll's content is pulled past an edge: logical pixels
+    /// along its axis, below zero past the start, 0 when it is not.
+    pub fn overscroll(&self, id: NodeId) -> f32 {
+        self.node(id).overscroll
+    }
+
+    /// Shows a scroll's content `amount` past an edge (below zero: past
+    /// the start), moved or stretched by its look. Only painting changes.
+    pub(crate) fn set_overscroll(&mut self, id: NodeId, amount: f32) {
+        self.node_mut(id).overscroll = amount;
+    }
+
+    /// Scrolls whose overscroll the app dropped by setting their offset.
+    pub(crate) fn take_dropped_overscrolls(&mut self) -> Vec<NodeId> {
+        std::mem::take(&mut self.dropped_overscrolls)
+    }
+
+    /// When a scroll node overscrolls, and the look its view was built in.
+    /// `None` for other nodes, text areas included.
+    pub(crate) fn overscroll_style(
+        &self,
+        id: NodeId,
+    ) -> Option<(crate::view::Overscroll, crate::env::Look)> {
+        let n = self.node(id);
+        matches!(n.kind, Kind::Scroll { .. }).then_some((n.overscroll_mode, n.overscroll_look))
+    }
+
+    pub(crate) fn set_overscroll_style(
+        &mut self,
+        id: NodeId,
+        mode: crate::view::Overscroll,
+        look: crate::env::Look,
+    ) {
+        let n = self.node_mut(id);
+        n.overscroll_mode = mode;
+        n.overscroll_look = look;
+    }
+
+    /// The length of a scroll's viewport along its axis, from the last
+    /// layout.
+    pub(crate) fn viewport_length(&self, id: NodeId) -> f32 {
+        let viewport = self.content_box(id);
+        match self.scroll_axis(id) {
+            Some(Axis::Horizontal) => viewport.width,
+            _ => viewport.height,
+        }
     }
 
     /// A text area scrolls its own text: it reads the offset from a copy.
@@ -943,7 +1012,12 @@ impl Tree {
                 return false;
             };
             if wanted != b.last {
-                // The app set it: scroll there (clamped to the content).
+                // The app set it: scroll there (clamped to the content),
+                // dropping any overscroll.
+                if self.node(id).overscroll != 0.0 {
+                    self.set_overscroll(id, 0.0);
+                    self.dropped_overscrolls.push(id);
+                }
                 let offset = self.scroll_offset(id);
                 self.scroll_by(id, wanted - offset);
                 b.last = self.scroll_offset(id);
@@ -981,6 +1055,7 @@ impl Tree {
                 return Some(crate::view::ScrollPhase {
                     axis,
                     scroll: self.node(p).scroll,
+                    overscroll: self.node(p).overscroll,
                     position,
                     size: length,
                     viewport: extent,

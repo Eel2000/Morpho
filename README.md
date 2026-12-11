@@ -100,7 +100,7 @@ More, including the desktop preview and the press ripple, in [docs/demo/images](
 | Async | `spawn`, `.task`, `.task_id`, `compute`, `sleep`, `StateSender` |
 | Navigation | `navigation_stack`, `use_navigator` (push, pop, pop to root), titles, toolbars, platform bars and transitions |
 | Presentation | `.sheet` with detents and drag to close, `.sheet_item`, `.full_screen_cover`, `.alert`, `.confirmation_dialog` |
-| Input | Taps with the press ripple, drag and fling scrolling, Android back (Android 16 included), the iOS edge swipe |
+| Input | Taps with the press ripple, drag and fling scrolling with Android's stretch and iOS's bounce past the edges, Android back (Android 16 included), the iOS edge swipe |
 | Text | The platform keyboard, IME composition, caret, selection handles, magnifier, cut / copy / paste, hardware-keyboard shortcuts, keyboard avoidance |
 | Platforms | Android (tested on Samsung Galaxy A15 and Note20); iOS simulator. The desktop window is a development preview |
 

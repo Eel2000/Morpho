@@ -619,13 +619,13 @@ impl Renderer {
                     if *offset != (0.0, 0.0) {
                         canvas.translate(*offset);
                     }
-                    if *scale != 1.0 || *rotation != 0.0 {
+                    if *scale != (1.0, 1.0) || *rotation != 0.0 {
                         canvas.translate(*pivot);
                         if *rotation != 0.0 {
                             canvas.rotate(*rotation, None);
                         }
-                        if *scale != 1.0 {
-                            canvas.scale((*scale, *scale));
+                        if *scale != (1.0, 1.0) {
+                            canvas.scale(*scale);
                         }
                         canvas.translate((-pivot.0, -pivot.1));
                     }
@@ -829,7 +829,7 @@ mod tests {
         list.push(DrawCmd::Clear(Color::WHITE))
             .push(DrawCmd::PushLayer {
                 opacity: 0.5,
-                scale: 0.5,
+                scale: (0.5, 0.5),
                 rotation: 0.0,
                 offset: (0.0, 0.0),
                 pivot: (20.0, 20.0),
@@ -859,6 +859,33 @@ mod tests {
             [255, 0, 0, 255],
             "after the group, unaffected"
         );
+    }
+
+    #[test]
+    fn a_layer_group_scaled_along_one_axis_stretches_from_its_pivot() {
+        // Material's overscroll: a red band 10 high at the top of a 40x40
+        // window, scaled 2x vertically from the top edge, covers 20 rows
+        // and keeps its width.
+        let mut list = DisplayList::new();
+        list.push(DrawCmd::Clear(Color::WHITE))
+            .push(DrawCmd::PushLayer {
+                opacity: 1.0,
+                scale: (1.0, 2.0),
+                rotation: 0.0,
+                offset: (0.0, 0.0),
+                pivot: (0.0, 0.0),
+            })
+            .push(DrawCmd::FillRect {
+                rect: Rect::new(10.0, 0.0, 20.0, 10.0),
+                color: Color::rgb(255, 0, 0),
+            })
+            .push(DrawCmd::PopLayer);
+        let buf = Renderer::new()
+            .render_bgra(&list, 40, 40, 1.0)
+            .expect("render");
+        assert_eq!(pixel(&buf, 40, 20, 15), [0, 0, 255, 255], "stretched down");
+        assert_eq!(pixel(&buf, 40, 20, 25), [255, 255, 255, 255], "not past 20");
+        assert_eq!(pixel(&buf, 40, 5, 5), [255, 255, 255, 255], "not wider");
     }
 
     #[test]

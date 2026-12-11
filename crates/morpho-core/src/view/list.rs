@@ -14,7 +14,9 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
-use super::{lazy_vstack, scroll, text, zstack, Button, Cx, Role, Scroll, View, ViewExt};
+use super::{
+    lazy_vstack, scroll, text, zstack, Button, Cx, Overscroll, Role, Scroll, View, ViewExt,
+};
 use crate::env::{look, Look};
 use crate::layer::Transition;
 use crate::layout::{Alignment, Constraints, Insets, Modifier};
@@ -93,6 +95,7 @@ pub struct List<K, T, V> {
     actions: Option<Actions<T>>,
     separators: Option<bool>,
     refresh: Option<RefreshFn>,
+    overscroll: Overscroll,
 }
 
 /// Rows one above the other in a vertical scroll, built only while they
@@ -130,6 +133,7 @@ where
         actions: None,
         separators: None,
         refresh: None,
+        overscroll: Overscroll::Automatic,
     }
 }
 
@@ -151,6 +155,13 @@ impl<K, T, V> List<K, T, V> {
     /// not under the last row), as on iOS; Material lists have none.
     pub fn separators(mut self, on: bool) -> Self {
         self.separators = Some(on);
+        self
+    }
+
+    /// When the list can be pulled past its ends, as for `scroll`:
+    /// [`Overscroll::Automatic`] by default.
+    pub fn overscroll(mut self, overscroll: Overscroll) -> Self {
+        self.overscroll = overscroll;
         self
     }
 
@@ -199,7 +210,7 @@ where
             },
         );
         Refreshable {
-            inner: scroll(rows),
+            inner: scroll(rows).overscroll(self.overscroll),
             refresh: self.refresh.clone(),
             look,
         }
@@ -476,6 +487,16 @@ impl<V: View> Scroll<V> {
             refresh: Some(Rc::new(move || Box::pin(refresh()))),
             look: look(),
         }
+    }
+}
+
+impl<V> Refreshable<Scroll<V>> {
+    /// When the scroll can be pulled past its edges: see
+    /// [`Scroll::overscroll`]. A Cupertino pull to refresh moves the
+    /// content down at the top even with [`Overscroll::Never`].
+    pub fn overscroll(mut self, overscroll: Overscroll) -> Self {
+        self.inner = self.inner.overscroll(overscroll);
+        self
     }
 }
 

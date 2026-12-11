@@ -127,7 +127,7 @@ fn a_scale_and_a_dim_combine() {
         .commands()
         .iter()
         .find_map(|c| match c {
-            DrawCmd::PushLayer { opacity, scale, .. } => Some((*opacity, *scale)),
+            DrawCmd::PushLayer { opacity, scale, .. } => Some((*opacity, scale.0)),
             _ => None,
         })
         .expect("a layer");

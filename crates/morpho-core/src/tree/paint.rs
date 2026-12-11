@@ -1,6 +1,7 @@
 //! Paint pass: turns a laid-out tree into a display list.
 
-use super::{Content, Kind, NodeId, Tree};
+use super::{Axis, Content, Kind, NodeId, Tree};
+use crate::env::Look;
 use crate::layout::Modifier;
 use crate::view::{RippleKind, Shadow};
 use crate::{Color, DisplayList, DrawCmd, Rect, Size};
@@ -104,7 +105,7 @@ impl Tree {
         if opacity < 1.0 || scale != 1.0 || rotation != 0.0 || offset != (0.0, 0.0) {
             list.push(DrawCmd::PushLayer {
                 opacity,
-                scale,
+                scale: (scale, scale),
                 rotation,
                 offset,
                 pivot: (x + size.width / 2.0, y + size.height / 2.0),
@@ -134,7 +135,7 @@ impl Tree {
         let f = ghost.frame;
         list.push(DrawCmd::PushLayer {
             opacity,
-            scale,
+            scale: (scale, scale),
             rotation: 0.0,
             offset: (now.x - ghost.parent.x + dx, now.y - ghost.parent.y + dy),
             pivot: (f.x + f.width / 2.0, f.y + f.height / 2.0),
@@ -312,9 +313,26 @@ impl Tree {
         // Children are positioned inside the content origin.
         let (ox, oy) = self.child_origin(id);
         let (cx, cy) = (x + ox, y + oy);
+        // Material's overscroll: the content stretched along the axis from
+        // the edge it is pulled past.
+        let stretch = match node.kind {
+            Kind::Scroll { axis }
+                if node.overscroll != 0.0 && node.overscroll_look == Look::Material =>
+            {
+                Some(stretch_layer(axis, content_box, node.overscroll))
+            }
+            _ => None,
+        };
+        let stretched = stretch.is_some();
+        if let Some(layer) = stretch {
+            list.push(layer);
+        }
         for &child in &node.children {
             let (px, py) = self.placed(child);
             self.paint_node(child, cx + px, cy + py, clip, list);
+        }
+        if stretched {
+            list.push(DrawCmd::PopLayer);
         }
         if scrolls {
             list.push(DrawCmd::PopClip);
@@ -460,6 +478,50 @@ impl Tree {
 
 /// A Material ripple: starts at 30% of the box's longer side around the
 /// touch, grows to cover the box while its centre moves to the middle.
+/// Material's overscroll: the content scaled along `axis` from the edge it
+/// is pulled past (below zero: the start edge), so that the viewport's far
+/// side moves by `amount`. Android warps the content instead (polish.md
+/// §15).
+fn stretch_layer(axis: Axis, viewport: Rect, amount: f32) -> DrawCmd {
+    let length = match axis {
+        Axis::Vertical => viewport.height,
+        Axis::Horizontal => viewport.width,
+    };
+    let factor = 1.0 + amount.abs() / length.max(1.0);
+    let start = amount < 0.0;
+    let (scale, pivot) = match axis {
+        Axis::Vertical => (
+            (1.0, factor),
+            (
+                viewport.x,
+                if start {
+                    viewport.y
+                } else {
+                    viewport.y + viewport.height
+                },
+            ),
+        ),
+        Axis::Horizontal => (
+            (factor, 1.0),
+            (
+                if start {
+                    viewport.x
+                } else {
+                    viewport.x + viewport.width
+                },
+                viewport.y,
+            ),
+        ),
+    };
+    DrawCmd::PushLayer {
+        opacity: 1.0,
+        scale,
+        rotation: 0.0,
+        offset: (0.0, 0.0),
+        pivot,
+    }
+}
+
 fn paint_ink(
     ink: &Ink,
     bounds: Rect,

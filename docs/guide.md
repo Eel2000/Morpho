@@ -231,6 +231,7 @@ scroll(
 
 - The viewport takes all the space it is given. Its content gets unbounded space along the scroll axis, so `fill_max_height()` inside a vertical scroll is a layout error, reported on stderr.
 - Drags past an 8 px touch slop scroll the innermost scroll container that can move that way, and cancel the tap. A fast release flings, and the fling slows down until it stops. The mouse wheel scrolls whatever is under the cursor.
+- Dragged past an edge, a scroll stretches in the Material look (as Android 12 and later do) and bounces in the Cupertino look (as iOS does), then springs back; a fling that reaches an edge carries on into it. By default it does what the platform's own lists do: Material when the content is longer than the scroll, Cupertino vertical scrolls always. `.overscroll(Overscroll::WhenScrollable | Always | Never)` changes that. The offset itself never leaves its range.
 - Content outside the viewport is clipped and skipped when painting.
 
 For long lists, put a **lazy stack** in the scroll. It builds only the rows near the visible area:
@@ -385,7 +386,7 @@ Add `morpho_android::main!(app);` under `#[cfg(target_os = "android")]` in your 
 | `spacer()` | Weight 1 by default |
 | `vstack` / `hstack` | `.spacing`, `.arrangement`, `.alignment` |
 | `zstack` | `.alignment(Alignment)`. Children can override it with `.align(..)` |
-| `scroll(content)` | `.axis(Axis::Horizontal)` for sideways |
+| `scroll(content)` | `.axis(Axis::Horizontal)` for sideways; `.overscroll(Overscroll::..)` for when it stretches or bounces past its edges |
 | `for_each(items, key, row)` | Rows are components. Items `Clone + PartialEq`, keys `Eq + Hash + Clone` |
 | `lazy_vstack` / `lazy_hstack(items, key, row)` | Like `for_each`, but builds only the rows near the visible area. `.spacing` |
 | `key(id, \|\| view)` | Returns `Keyed`. A `Vec<Keyed>` is matched by key |

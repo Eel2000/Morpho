@@ -28,8 +28,8 @@ This is the list of controls and control-level modifiers Morpho V1 ships, what e
 | `vstack`, `hstack`, `zstack` | `vstack((a, b, ..)).spacing(8.0)` | Compose `Column` / `Row` / `Box` rules (architecture.md §7); `.alignment(..)` | ✅ | Stay Morpho layout; children may be native |
 | `spacer` | `spacer()` | Weighted empty child | ✅ | — |
 | `flow` | `flow((..))` | Wraps children onto new lines (chips) | ✅ | — |
-| `scroll` | `scroll(content).axis(Axis::Horizontal)` | Flings; `.scroll_offset(state)` reads the offset; `.refreshable(..)`; scroll effects (§7). Platform overscroll (stretch, bounce) and indicators: ○ | ◐ | `ScrollView` / `UIScrollView` |
-| `list` | `list(items, key, row)` | Lazy and keyed; `.swipe_actions(..)`, `.refreshable(..)`, `.separators(..)` | ✅ | `RecyclerView` / `UICollectionView` |
+| `scroll` | `scroll(content).axis(Axis::Horizontal)` | Flings; `.scroll_offset(state)` reads the offset; `.refreshable(..)`; scroll effects (§7). Past an edge it stretches (Material) or bounces (Cupertino), `.overscroll(Overscroll::Automatic \| WhenScrollable \| Always \| Never)` (polish.md §15). Scroll indicators: ○ | ◐ | `ScrollView` / `UIScrollView` |
+| `list` | `list(items, key, row)` | Lazy and keyed; `.swipe_actions(..)`, `.refreshable(..)`, `.separators(..)`, `.overscroll(..)` | ✅ | `RecyclerView` / `UICollectionView` |
 | `lazy_vstack`, `lazy_hstack` | `lazy_vstack(items, key, row)` | Lazy stacks; only what is near the screen is built | ✅ | same |
 | `lazy_vgrid` | `lazy_vgrid(items, key, cell).columns(Columns::Adaptive(120.0))` | Lazy grid; `.spacing(..)`, `.spacing_xy(..)` | ✅ | `RecyclerView` + `GridLayoutManager` / `UICollectionView` |
 | `for_each` | `for_each(items, key, view)` | Eager; for short collections inside stacks | ✅ | — |
