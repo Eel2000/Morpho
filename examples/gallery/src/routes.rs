@@ -18,6 +18,7 @@ pub enum Page {
     Lists,
     Presented,
     Moving,
+    Motion,
     Services,
     Background,
     Http,
@@ -28,7 +29,7 @@ pub enum Page {
 
 impl Page {
     /// The sections, in the order the home screen lists them.
-    pub const SECTIONS: [Page; 19] = [
+    pub const SECTIONS: [Page; 20] = [
         Page::Text,
         Page::Buttons,
         Page::Fields,
@@ -43,6 +44,7 @@ impl Page {
         Page::Lists,
         Page::Presented,
         Page::Moving,
+        Page::Motion,
         Page::Services,
         Page::Background,
         Page::Http,
@@ -67,6 +69,7 @@ impl Page {
             Page::Lists => "Lists",
             Page::Presented => "Sheets and dialogs",
             Page::Moving => "Sheets that move",
+            Page::Motion => "Animations",
             Page::Services => "Services and files",
             Page::Background => "Background work",
             Page::Http => "HTTP",
@@ -93,6 +96,7 @@ impl Page {
             Page::Lists => "Swipe a row for its actions, pull down to refresh",
             Page::Presented => "A sheet, an alert and a confirmation dialog over the screen",
             Page::Moving => "Detents, drag to close, a sheet per item and a full-screen cover",
+            Page::Motion => "animate, a spring nudged with a speed, and a view that fades and slides in and out",
             Page::Services => "A service the app provides, read with use_ctx, and a note saved to the app's data folder",
             Page::Background => "A job and a stream on the I/O thread, awaited on the UI thread",
             Page::Http => "JSON from a real API over HTTPS, and certificates the phone rejects",

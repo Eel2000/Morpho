@@ -140,6 +140,7 @@ impl App {
                     opacity,
                     scale,
                     rotation: 0.0,
+                    offset: (0.0, 0.0),
                     pivot,
                 });
             }

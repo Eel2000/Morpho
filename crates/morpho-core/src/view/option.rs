@@ -55,12 +55,26 @@ impl<V: View> View for Option<V> {
         }
         // The branch changed: tear down the old one and put a new node in its place.
         let old_id = Self::node(state);
+        // A view with a transition leaves as a picture, drawn while it goes.
+        let leaving = prev
+            .as_ref()
+            .and_then(|old| old.view_transition())
+            .map(|t| (cx.tree.picture(old_id), t));
         let (new_id, new_state) = self.build(cx);
         let old_state = std::mem::replace(state, new_state);
         if let (Some(old), Branch::Some(s)) = (prev, old_state.branch) {
             old.teardown(s, cx);
         }
         cx.tree.replace_inside(old_id, old_state.marker, new_id);
+        match (self, leaving) {
+            (Some(new), _) => {
+                if let Some(t) = new.view_transition() {
+                    cx.tree.transition_in(new_id, t);
+                }
+            }
+            (None, Some((ghost, t))) => cx.tree.transition_out(new_id, ghost, t),
+            (None, None) => {}
+        }
     }
 
     fn teardown(&self, state: Self::State, cx: &mut Cx) {

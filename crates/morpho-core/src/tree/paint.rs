@@ -2,7 +2,7 @@
 
 use super::{Content, Kind, NodeId, Tree};
 use crate::layout::Modifier;
-use crate::{Color, DisplayList, DrawCmd, Rect};
+use crate::{Color, DisplayList, DrawCmd, Rect, Size};
 
 /// Opacity of the pressed ripple (Material 3 pressed state layer).
 const PRESSED_ALPHA: f32 = 0.10;
@@ -37,8 +37,21 @@ impl Tree {
     fn paint_node(&self, id: NodeId, x: f32, y: f32, clip: Option<Rect>, list: &mut DisplayList) {
         let node = self.node(id);
         let size = node.layout.size;
+        if let (Some(ghost), Some(run)) = (&node.ghost, &node.transition) {
+            if !node.hidden {
+                self.paint_ghost(node.parent, ghost, run, list);
+            }
+            return;
+        }
         // `.opacity/.scale/.rotation` multiply with what the app set.
         let (mut opacity, mut scale, mut rotation) = (node.opacity, node.scale, 0.0);
+        let mut offset = (0.0, 0.0);
+        if let Some(run) = &node.transition {
+            let (o, s, d) = run.effect(size);
+            opacity *= o;
+            scale *= s;
+            offset = d;
+        }
         for m in &node.modifiers {
             match *m {
                 Modifier::Opacity(o) => opacity *= o.clamp(0.0, 1.0),
@@ -54,11 +67,12 @@ impl Tree {
         {
             return;
         }
-        if opacity < 1.0 || scale != 1.0 || rotation != 0.0 {
+        if opacity < 1.0 || scale != 1.0 || rotation != 0.0 || offset != (0.0, 0.0) {
             list.push(DrawCmd::PushLayer {
                 opacity,
                 scale,
                 rotation,
+                offset,
                 pivot: (x + size.width / 2.0, y + size.height / 2.0),
             });
             self.paint_contents(id, x, y, clip, list);
@@ -66,6 +80,35 @@ impl Tree {
         } else {
             self.paint_contents(id, x, y, clip, list);
         }
+    }
+
+    /// A view that went out, drawn where it was (moved along with its
+    /// parent) with its transition's effect.
+    fn paint_ghost(
+        &self,
+        parent: Option<NodeId>,
+        ghost: &super::Ghost,
+        run: &crate::animation::TransitionRun,
+        list: &mut DisplayList,
+    ) {
+        let now = parent.map_or(ghost.parent, |p| self.frame(p));
+        let (opacity, scale, (dx, dy)) =
+            run.effect(Size::new(ghost.frame.width, ghost.frame.height));
+        if opacity <= 0.0 || scale <= 0.0 {
+            return;
+        }
+        let f = ghost.frame;
+        list.push(DrawCmd::PushLayer {
+            opacity,
+            scale,
+            rotation: 0.0,
+            offset: (now.x - ghost.parent.x + dx, now.y - ghost.parent.y + dy),
+            pivot: (f.x + f.width / 2.0, f.y + f.height / 2.0),
+        });
+        for cmd in ghost.list.commands() {
+            list.push(cmd.clone());
+        }
+        list.push(DrawCmd::PopLayer);
     }
 
     fn paint_contents(

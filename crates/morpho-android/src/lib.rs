@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 8;
+pub const PROTOCOL_VERSION: i32 = 9;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -109,10 +109,13 @@ macro_rules! main {
                 dark: jboolean,
                 palettes: jintArray,
                 font_scale: jfloat,
+                reduce_motion: jboolean,
             ) {
                 // SAFETY: `env` is the live JNI env of this call and
                 // `palettes` a Java int array or null.
-                unsafe { $crate::appearance(env, dark != 0, palettes, font_scale) }
+                unsafe {
+                    $crate::appearance(env, dark != 0, palettes, font_scale, reduce_motion != 0)
+                }
             }
 
             #[unsafe(no_mangle)]
@@ -526,6 +529,7 @@ mod host {
         dark: bool,
         palettes: jni_sys::jintArray,
         font_scale: f32,
+        reduce_motion: bool,
     ) {
         let colors = if palettes.is_null() {
             None
@@ -548,6 +552,7 @@ mod host {
             });
             host.ui.set_dynamic_palettes(colors);
             host.ui.set_font_scale(font_scale);
+            host.ui.set_reduce_motion(reduce_motion);
         });
         invalidate();
     }

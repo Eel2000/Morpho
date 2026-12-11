@@ -32,7 +32,10 @@ pub use geometry::{Color, Rect, Size};
 
 /// Everything an app needs: `use morpho_core::prelude::*;`
 pub mod prelude {
-    pub use crate::animation::{animate, frame_time, reduce_motion, Animatable, Animation, Repeat};
+    pub use crate::animation::{
+        animate, animation_controller, frame_time, reduce_motion, Animatable, Animation,
+        AnimationController, Edge, Repeat, Transition,
+    };
     pub use crate::app::App;
     pub use crate::edit::{Capitalization, Keyboard, Submit};
     pub use crate::env::{look, safe_area, Look};

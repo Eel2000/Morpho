@@ -37,6 +37,7 @@ pub(crate) mod symbols;
 mod tabs;
 mod task;
 mod text_field;
+mod transitioned;
 mod url_image;
 
 use std::cell::RefCell;
@@ -90,6 +91,7 @@ pub use tabs::{tab, tab_view, Badge, Tab, TabSeq, TabView};
 pub use task::{TaskExt, WithTask, WithTaskId};
 pub(crate) use text_field::Field;
 pub use text_field::{secure_field, text_field, FieldPaint, TextField, TextFieldState};
+pub use transitioned::Transitioned;
 pub use url_image::ImageLoader;
 
 pub(crate) use component::apply_pending;
@@ -198,4 +200,9 @@ pub trait View: 'static {
     fn teardown(&self, state: Self::State, cx: &mut Cx);
     /// The view's current root node.
     fn node(state: &Self::State) -> NodeId;
+    /// How the view comes in and goes out when an optional view around it
+    /// changes, if it has a [`ViewExt::transition`].
+    fn view_transition(&self) -> Option<crate::animation::Transition> {
+        None
+    }
 }

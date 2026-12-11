@@ -184,6 +184,23 @@ pub(crate) fn font_scale(scale: f32) {
     invalidate();
 }
 
+#[link(name = "UIKit", kind = "framework")]
+extern "C" {
+    fn UIAccessibilityIsReduceMotionEnabled() -> objc2::runtime::Bool;
+}
+
+/// Reads Settings > Accessibility > Motion > Reduce Motion and passes it to
+/// the app (it changes no trait, so it is read again when the scene
+/// becomes active).
+pub(crate) fn report_reduce_motion() {
+    // SAFETY: a plain UIKit query without arguments, on the main thread.
+    let reduce = unsafe { UIAccessibilityIsReduceMotionEnabled() }.as_bool();
+    if reduce != morpho_core::animation::reduce_motion() {
+        with_host(|h| h.ui.set_reduce_motion(reduce));
+        invalidate();
+    }
+}
+
 /// Whether the app is dark: the system's appearance unless the app's theme
 /// forces one.
 pub(crate) fn dark() -> bool {
