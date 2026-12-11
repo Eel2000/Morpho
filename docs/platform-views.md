@@ -1,10 +1,10 @@
 # Platform views and the camera: design
 
-**Status: accepted (2026-12-09); synchronisation revised (proposed 2026-12-11, §14).** Nothing here is built yet. The decisions in §13 are settled, except decision 2, which §14 proposes to replace. This design is milestone **M5** ([architecture.md](architecture.md) §17).
+**Status: accepted (2026-12-09); synchronisation revised and the camera moved to M6 (proposed 2026-12-11, §10, §14).** Nothing here is built yet. The decisions in §13 are settled, except decision 2, which §14 proposes to replace. This design is milestone **M5** ([architecture.md](architecture.md) §17).
 
-Morpho draws every control with Skia into a single surface. Some features can't be drawn that way, because the platform owns the pixels: a live camera preview, a map, a web page, video. This document designs a **platform view**: a native view (an Android `View` or an iOS `UIView`) that sits inside Morpho's layout, follows it, and stays below Morpho's own drawing. The camera is the first plugin built on it.
+Morpho draws every control with Skia into a single surface. Some features can't be drawn that way, because the platform owns the pixels: a live camera preview, a map, a web page, video. This document designs a **platform view**: a native view (an Android `View` or an iOS `UIView`) that sits inside Morpho's layout, follows it, and stays below Morpho's own drawing. The first plugin built on it is a web view (§12, M5e).
 
-This is approach **A** from the camera discussion: the native view sits under the Skia surface, and Morpho leaves a transparent hole where it goes. The other approach, **B** (copying camera frames into Skia), is kept only for scanning and is out of scope here.
+This is approach **A** from the camera discussion: the native view sits under the Skia surface, and Morpho leaves a transparent hole where it goes. The camera itself takes approach **B** in milestone M6: once Skia draws on the GPU, camera frames become GPU textures that Morpho draws like an image, with no copy and no hole (§10). Views that are not a stream of frames (web pages, maps, ads, payment buttons) stay platform views.
 
 **Contents**
 
@@ -17,7 +17,7 @@ This is approach **A** from the camera discussion: the native view sits under th
 7. [Desktop preview and tests](#7-desktop-preview-and-tests)
 8. [Plugins: how a crate adds a platform view](#8-plugins-how-a-crate-adds-a-platform-view)
 9. [Permissions](#9-permissions)
-10. [The camera plugin](#10-the-camera-plugin)
+10. [The camera plugin (milestone M6)](#10-the-camera-plugin-milestone-m6)
 11. [Limits](#11-limits)
 12. [Phases](#12-phases)
 13. [Decisions](#13-decisions)
@@ -28,18 +28,18 @@ This is approach **A** from the camera discussion: the native view sits under th
 **Goals**
 
 - A native view placed by Morpho's layout like any other view: padding, `frame`, stacks, scrolling and sheets all apply to it.
-- Morpho controls can be drawn **on top** of it: a shutter button, a scan frame or a toolbar over the camera.
-- Touches reach the native view where nothing in Morpho takes them (pinch to zoom on the preview, tap to focus).
+- Morpho controls can be drawn **on top** of it: a toolbar or a floating button over a web page or a map.
+- Touches reach the native view where nothing in Morpho takes them (scrolling a web page, panning a map).
 - Apps that use no platform view pay nothing: the surface stays opaque and nothing changes in the frame loop.
 - `morpho-core` stays free of platform crates. It only knows that "a platform view of kind K goes in this rectangle".
-- The same mechanism serves the camera, and later maps, web views and video. It is also the first real test of the native-control seam ([architecture.md](architecture.md) §6, milestone M2.5).
+- The same mechanism serves web views first (M5e), then maps, ads and payment buttons. Camera and video don't need it from M6, where their frames are drawn as GPU textures (§10). It is also the first real test of the native-control seam ([architecture.md](architecture.md) §6, milestone M2.5).
 
 **Non-goals (for this design)**
 
 - Morpho content drawn **under** a platform view and showing through it (the native view is always opaque in its rectangle).
 - Rotations, skews and 3D transforms of a platform view. Translation and clipping are supported, and so are opacity and scale on iOS (§11).
 - Replacing Morpho's controls with native ones. That is the wider M2.5 / handlers work; this design does not need it.
-- Camera frame analysis (QR codes, ML). That is approach B, a later plugin.
+- The camera and its frame analysis (QR codes, ML): milestone M6, with GPU textures (§10).
 
 ## 2. What app code looks like
 
@@ -52,7 +52,7 @@ fn scan_page() -> impl View {
     let last = state(None::<Photo>);
 
     zstack((
-        camera_preview(&camera)                     // the platform view
+        camera_preview(&camera)                     // drawn by Morpho (M6, §10)
             .fill_max_size()
             .ignores_safe_area(),
         vstack((
@@ -75,7 +75,7 @@ fn scan_page() -> impl View {
 }
 ```
 
-Under the hood, `camera_preview` is a `platform_view("morpho.camera.preview", ..)`. Apps never write that line themselves; plugins do.
+This app code shows the plugin API with the camera, which ships in M6 (§10). There, `camera_preview` is a node that draws the camera's latest frame as a GPU texture; app code is the same either way. A plugin whose view stays native, such as `morpho-webview`'s `web_view`, is a `platform_view("morpho.webview", ..)` under the hood. Apps never write that line themselves; plugins do.
 
 ## 3. How it works: the hole
 
@@ -85,8 +85,8 @@ Under the hood, `camera_preview` is a `platform_view("morpho.camera.preview", ..
  │   Morpho toolbar  │          3. Morpho's surface, translucent:
  │ ┌───────────────┐ │             draws everything, and clears to
  │ │               │ │             transparent where a platform view is
- │ │ camera preview│ │          2. native views, positioned by Morpho
- │ │      (O)      │ │             (the camera preview)
+ │ │   web page    │ │          2. native views, positioned by Morpho
+ │ │               │ │             (the web view)
  │ └───────────────┘ │          1. the window background
  └───────────────────┘
 ```
@@ -98,7 +98,7 @@ Under the hood, `camera_preview` is a `platform_view("morpho.camera.preview", ..
 5. Morpho's surface switches to a **translucent** format only while at least one platform view exists. Otherwise it stays opaque, as today.
 6. Morpho's frame and the native views' new positions reach the screen **in the same displayed frame** (§14). Without that, the hole and the view drift apart by a frame while scrolling.
 
-This is the same idea as Flutter's "hybrid composition" and Android's media-overlay surfaces. It keeps the native view fully native: the camera stack renders straight to the screen with no copying.
+This is the same idea as Flutter's "hybrid composition" and Android's media-overlay surfaces. It keeps the native view fully native: a web page or a map renders straight to the screen with no copying.
 
 ## 4. Core: the platform view node
 
@@ -109,7 +109,7 @@ This is the same idea as Flutter's "hybrid composition" and Android's media-over
 pub fn platform_view(kind: &'static str, params: PlatformParams) -> PlatformView;
 ```
 
-- `kind` names a factory the host knows (§8), for example `"morpho.camera.preview"`.
+- `kind` names a factory the host knows (§8), for example `"morpho.webview"`.
 - `params` is a small key/value map (`PlatformParams`, values are strings, numbers or booleans) sent to the native side on creation and whenever it changes. The camera uses it for the controller's id.
 - Size: a platform view has no intrinsic size. It takes the constraints' minimum unless `frame` or `fill_max_*` says otherwise, and its own `aspect_ratio(..)` hint if it has one (the camera gives its sensor ratio).
 
@@ -141,7 +141,7 @@ pub enum PlatformViewOp {
 
 - A platform view node is **hit-transparent** in Morpho: if a touch lands on it and no Morpho node above it takes the touch, `App::pointer_down` returns `Unhandled`.
 - The host then lets the touch fall through to the native view below (§5, §6). Morpho never forwards touches itself.
-- A scroll that contains a platform view still scrolls when the drag starts on the view. The drag starts in Morpho only if the native view doesn't take it, which matches how Android and iOS nest native scrolling. A camera preview takes pinches, not one-finger drags, so a scroll still works over it.
+- A scroll that contains a platform view still scrolls when the drag starts on the view. The drag starts in Morpho only if the native view doesn't take it, which matches how Android and iOS nest native scrolling. A native view that takes only pinches, not one-finger drags, leaves the scroll working over it.
 
 ## 5. Android
 
@@ -202,21 +202,21 @@ UIView (root)
 
 ## 7. Desktop preview and tests
 
-- **Desktop preview:** there is no native view. The node paints a placeholder instead of a hole: a grey rectangle with the kind's name, for example "camera preview". Layout is unchanged, so a camera screen can still be laid out in the preview.
+- **Desktop preview:** there is no native view. The node paints a placeholder instead of a hole: a grey rectangle with the kind's name, for example "web view". Layout is unchanged, so a screen with a web view can still be laid out in the preview.
 - **Test host:** it records `PlatformViewOp`s like it records other host requests. Tests can check that a view is created once, is placed at the right rectangle and clip, is hidden under a sheet's scrim, and is disposed with its node. They can also check that touches over it are reported as unhandled while a button drawn over it still takes taps, and that a frame's ops are delivered with that frame (§14).
 - **Sync check on phones:** a gallery page and an xtask command measure whether native views and Morpho's drawing stay in the same displayed frame while scrolling (§14).
 
 ## 8. Plugins: how a crate adds a platform view
 
-A plugin is an ordinary crate: `morpho-camera`, and later `morpho-maps` or `morpho-webview`. It has three parts:
+A plugin is an ordinary crate: `morpho-webview` first, later `morpho-maps`, and `morpho-camera` in M6 (which uses `host_call` and textures rather than a platform view). It has three parts:
 
 | Part | Where | What |
 |---|---|---|
-| Rust API | `src/` | The public view (`camera_preview`) and controller, built on `platform_view` and `host_call` |
+| Rust API | `src/` | The public view (`web_view`) and controller, built on `platform_view` and `host_call` |
 | Android | `android/` folder: Kotlin, a Gradle library module like `morpho-android`'s | A `PlatformViewFactory` and the call handlers |
 | iOS | Rust with `objc2`, behind `cfg(target_os = "ios")` | The same factory and handlers, in Rust |
 
-**Registering.** Plugins register on startup, from the app builder M3b adds: `app(root).plugin(morpho_camera::plugin())`. On Android, the plugin's Kotlin class registers its factory with `MorphoPlatformViews.register("morpho.camera.preview", factory)`. Rust tells the host which plugin classes to load by name, so the activity never needs editing. On iOS, the plugin's `objc2` factory registers directly.
+**Registering.** Plugins register on startup, from the app builder M3b adds: `app(root).plugin(morpho_webview::plugin())`. On Android, the plugin's Kotlin class registers its factory with `MorphoPlatformViews.register("morpho.webview", factory)`. Rust tells the host which plugin classes to load by name, so the activity never needs editing. On iOS, the plugin's `objc2` factory registers directly.
 
 **Calling the platform: `host_call`.** Plugins need request/response calls too (take a photo, switch the lens):
 
@@ -227,7 +227,7 @@ pub async fn host_call(plugin: &'static str, method: &'static str, args: Platfor
 
 On Android, the call goes through JNI to the plugin's Kotlin handler, which answers later from any thread. The answer comes back to the UI thread through the same path `StateSender` uses. On iOS, Rust calls the plugin's Rust code directly, and the `host_call` wrapper only adds the async boundary. Values are deliberately simple (strings, numbers, booleans, file paths). Large data, such as a photo, is passed as a file in `paths::cache_dir()`, never as bytes through JNI.
 
-**Building.** The `cargo xtask android` fast path finds each plugin's `android/` folder with `cargo metadata`, as it already does for `morpho-android`, and compiles it with kotlinc. Plugins with Maven dependencies, such as CameraX, need the Gradle path or a cached-jar step in xtask (§13). `morpho new` will add the plugin module to `settings.gradle.kts`.
+**Building.** The `cargo xtask android` fast path finds each plugin's `android/` folder with `cargo metadata`, as it already does for `morpho-android`, and compiles it with kotlinc. Plugins with Maven dependencies, such as CameraX in M6, need the Gradle path or a cached-jar step in xtask (§13). `morpho new` will add the plugin module to `settings.gradle.kts`.
 
 ## 9. Permissions
 
@@ -247,7 +247,9 @@ pub fn open_settings();                                    // the app's page in 
 - **Declarations:** the app lists what it uses in its `Cargo.toml`, under `[package.metadata.morpho]`: `permissions = ["camera"]`, with an iOS reason text such as `camera_reason = ".."`. xtask writes `<uses-permission>` into the Android manifest and the `NS*UsageDescription` keys into `Info.plist`. On iOS, a missing reason makes the system kill the app, so the build fails if one is missing.
 - Desktop and the test host answer `Granted`. A test can set any answer.
 
-## 10. The camera plugin
+## 10. The camera plugin (milestone M6)
+
+**Moved to M6 on 2026-12-11.** The camera is a stream of frames. Once Skia draws on the GPU (M6), Morpho can draw those frames itself as textures: no copy, no hole, no synchronisation, and the preview gets rounded corners, scrims, blur and filters like any image. M5 builds the platform-view seam for the views that can't work that way. The app API below is unchanged; only the implementation moved.
 
 **API**
 
@@ -261,8 +263,10 @@ impl CameraController {
     pub fn set_lens(&self, lens: Lens);       // Back, Front
     pub fn set_flash(&self, flash: Flash);    // Off, On, Auto
     pub fn set_zoom(&self, ratio: f32);
+    pub fn focus_at(&self, point: Point);     // tap to focus, in the preview's coordinates
     pub fn state(&self) -> State<CameraState>;          // Starting, Running, Error(..)
     pub async fn take_photo(&self) -> Result<Photo, CameraError>;
+    pub fn frames(&self, format: FrameFormat, size: (u32, u32)) -> Frames;  // analysis, latest frame only
 }
 
 pub fn camera_preview(camera: &CameraController) -> impl View;
@@ -270,18 +274,25 @@ pub fn camera_preview(camera: &CameraController) -> impl View;
 pub struct Photo { path: PathBuf, width: u32, height: u32 }  // a JPEG in cache_dir()
 ```
 
-**Android: CameraX**
+**The preview: frames as GPU textures**
 
-- `PreviewView` (in `PERFORMANCE` mode, which uses a `SurfaceView`) is the platform view. `Preview`, `ImageCapture` and the lifecycle are bound to `MorphoActivity`, so the camera closes in the background and reopens on return by itself.
-- `take_photo` calls `ImageCapture.takePicture` to a file in the cache folder and answers through `host_call` when it is saved.
-- Pinch to zoom and tap to focus are handled by the native view (§4, hit testing).
+- **Android (CameraX):** the `Preview` use case writes into a `SurfaceTexture` that Morpho owns. On the raster thread, each new frame is latched into an OpenGL external texture and wrapped as a Skia image; the GPU's sampler converts YUV to RGB. The camera's transform (rotation, mirroring for the front lens, crop) comes with each frame and is applied when drawing.
+- **iOS (AVFoundation):** an `AVCaptureVideoDataOutput` delivers `CVPixelBuffer`s, which `CVMetalTextureCache` turns into Metal textures without a copy. Skia draws them, converting YUV on the GPU.
+- **Pacing:** a new camera frame marks the preview node dirty, so Morpho redraws at the camera's rate (usually 30 fps), and only that node's area when nothing else changed.
+- **Touches:** pinch to zoom and tap to focus are Morpho gestures on the preview node, which call `set_zoom` and `focus_at`.
 
-**iOS: AVFoundation**
+**Photos.** `take_photo` uses `ImageCapture.takePicture` (Android) and `AVCapturePhotoOutput` (iOS) to write a file in the cache folder, and answers through `host_call` when it is saved. The camera closes in the background and reopens on return, from the lifecycle events the hosts already send. On iOS the session starts and stops on its own queue, never on the main thread.
 
-- An `AVCaptureSession` with an `AVCaptureVideoPreviewLayer` in a `UIView` is the platform view, and `AVCapturePhotoOutput` takes photos. All of this is system frameworks, so nothing is downloaded.
-- The session starts and stops on its own queue, never on the main thread. It stops when the app goes to the background, using the lifecycle events the host already sends.
+**Analysis: `frames()`.** For QR codes and ML, a separate small stream (for example 640x480, luma only) goes to a worker thread, not the UI thread:
 
-**Gallery.** A "Camera" page: the preview filling the screen under a Morpho toolbar, a lens switch and a shutter button over it, and the last photo shown with `image(photo.path)`. It also covers the "permission denied" state with a button to `open_settings()`.
+- **Latest frame only:** a one-slot channel where a new frame replaces an unread one, so analysis never builds up latency or memory.
+- **Buffers returned quickly:** each frame is copied into a reused buffer and the camera's image is released at once, because CameraX stalls while an image is held.
+- **No JNI per frame on Android:** Rust reads the analysis frames directly with the NDK's `AImageReader`.
+- Results go back to the UI with `StateSender`.
+
+**Gallery.** A "Camera" page: the preview filling the screen with rounded corners under a Morpho toolbar, a lens switch and a shutter button over it, the last photo shown with `image(photo.path)`, and a QR scan mode using `frames()`. It also covers the "permission denied" state with a button to `open_settings()`.
+
+**Why not a platform view.** The version accepted on 2026-12-09 put CameraX's `PreviewView` and an `AVCaptureVideoPreviewLayer` in the hole. That works, but it brings the hole's limits (no scrim, no rounded clip on Android, the synchronisation of §14) to the one plugin that doesn't need them, and it would have been rebuilt with textures right after M6.
 
 ## 11. Limits
 
@@ -302,7 +313,9 @@ These are milestone **M5**. Each phase is its own branch and pull request into `
 2. **M5b, Android host.** `MorphoRootLayout` with input moved into it, `MorphoPlatformViews`, the image path and the switch to it, the Android 8 and 9 fallback, touch fall-through (next JNI protocol version). Checked with a plain coloured Android `View` and a `TextView` as a test factory in the gallery: scroll it, clip it, draw a button over it, put a sheet over it. The sync check passes on the A15 and the Note20.
 3. **M5c, iOS host.** The same on the simulator, with `presentsWithTransaction`. The sync check passes on the simulator.
 4. **M5d, plugins and permissions.** `app(..).plugin(..)`, `host_call`, the permissions API, manifest declarations in xtask.
-5. **M5e, `morpho-camera`.** CameraX and AVFoundation, the gallery Camera page, checked on the A15 and the Note20. iOS is checked on an iPhone once the iPhone host runs, because the simulator has no camera.
+5. **M5e, `morpho-webview`, the first plugin.** Android's `WebView` and iOS's `WKWebView`, both system components, so nothing is downloaded. `web_view(&controller)` with `load(url)`, `go_back()` and a `state()` with the title, progress and whether it can go back. The gallery's Web page shows a page under a Morpho toolbar, with a floating button over it and a sheet opened over it. Checked on the A15, the Note20 and the iOS simulator.
+
+The camera is not in M5: it moves to M6, after GPU rendering (§10).
 
 M5a to M5c are M2.5 in practice: they prove the native seam with a real use instead of throwaway handlers.
 
@@ -310,7 +323,7 @@ M5a to M5c are M2.5 in practice: they prove the native seam with a real use inst
 
 These were open questions; all were settled on 2026-12-09 as recommended.
 
-1. **CameraX and other Maven dependencies:** xtask downloads the jars/AARs a plugin lists once and caches them, as it does for kotlinc, so the fast build path keeps working without Gradle. The download is part of phase 5.
+1. **CameraX and other Maven dependencies:** xtask downloads the jars/AARs a plugin lists once and caches them, as it does for kotlinc, so the fast build path keeps working without Gradle. The download is part of phase 5. *With the camera in M6, this moves to M6; `morpho-webview` needs no download.*
 2. **One-frame lag on Android:** accepted for V1. If it shows on a phone, the surface post will wait for the UI thread to apply that frame's ops. *Proposed on 2026-12-11 to be replaced by §14: no lag on Android 10+, and this decision only for Android 8 and 9. Waiting before the post would not have helped: the `SurfaceView`'s buffer and the window reach the screen separately.*
 3. **Where plugins live:** in this repository (`crates/morpho-camera`) until the API settles.
 4. **Where permissions are declared:** `[package.metadata.morpho]` in the app's `Cargo.toml`; no new file.
@@ -350,7 +363,7 @@ While platform views exist, Morpho draws into an `ImageReader` that `MorphoImage
 
 **Buffers.** The reader has 3 images: one Rust draws into, one the render thread may still be sampling, one on screen. An image is closed only after a later window frame has been committed (`registerFrameCommitCallback`), never while the render thread could still read it.
 
-**Native views that are `SurfaceView`s** (CameraX's `PreviewView` in `PERFORMANCE` mode, video players): their content is theirs and needs no sync, and Android moves their surface with the window frame that moved the view. To confirm on the A15 and the Note20 with the sync check. If one trails, the plugin uses its `TextureView` mode (`PreviewView`'s `COMPATIBLE` mode).
+**Native views that are `SurfaceView`s** (some map and video SDKs): their content is theirs and needs no sync, and Android moves their surface with the window frame that moved the view. To confirm on the A15 and the Note20 with the sync check, using a `SurfaceView` test factory. If one trails, the plugin uses the SDK's `TextureView` mode where it has one.
 
 **Cost.** While a platform view is on screen, the window's renderer draws one full-screen textured quad per frame: no copy and no upload. Morpho's frame reaches the screen through the window, like any Android view, instead of through its own layer. The `SurfaceView`'s buffers are released in this mode, so memory stays about the same.
 
@@ -379,7 +392,7 @@ While platform views exist, the host sets `layer.setPresentsWithTransaction(true
 
 ### When the raster thread arrives
 
-architecture.md §8 plans a GPU raster thread. Frames will then be presented off the main thread, and both hosts need another way to keep the rule:
+architecture.md §8 plans a GPU raster thread, built in milestone M6. Frames will then be presented off the main thread, and both hosts need another way to keep the rule:
 
 - **Android:** the raster thread puts Morpho's buffer in a `SurfaceControl` transaction, and the main thread applies it with the window's next draw (`applyTransactionOnDraw`, Android 12+), next to the view moves. Older versions wait for the raster thread while platform views are on screen.
 - **iOS:** frames are presented from the main thread while platform views exist, or through a layer that can present with a transaction from another thread, as Flutter's `FlutterMetalLayer` does.
@@ -403,3 +416,4 @@ Answer by number; each has a recommendation.
 3. **The rule in core** (ops travel with their frame and are applied in the same turn) is fixed now; how each host keeps it with a raster thread is decided with the raster thread. *Recommended.*
 4. **Input moves to `MorphoRootLayout` for every app,** not only while platform views exist, so there is one input path. *Recommended.*
 5. **The sync check** as xtask commands using `ffmpeg` when installed, and part of M5b's and M5c's checks. *Recommended.*
+6. **The camera moves to M6** with GPU textures (§10), and **`morpho-webview` is M5's first plugin** (§12): it needs no download and proves platform views where they are really needed. *Recommended.*
