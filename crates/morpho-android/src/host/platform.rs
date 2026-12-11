@@ -71,12 +71,22 @@ pub unsafe fn platform_callback(env: *mut JNIEnv, id: jlong, code: jint, data: j
 
 /// Calls static `method` (JNI signature `sig`) of Kotlin class `class`
 /// (dots: `dev.morpho.MorphoPermissions`), returning nothing.
-pub fn call_static_void(class: &str, method: &str, sig: &str, args: &[Arg<'_>]) -> Result<(), String> {
+pub fn call_static_void(
+    class: &str,
+    method: &str,
+    sig: &str,
+    args: &[Arg<'_>],
+) -> Result<(), String> {
     call(class, method, sig, args, false).map(drop)
 }
 
 /// The same, for a method returning an `int`.
-pub fn call_static_int(class: &str, method: &str, sig: &str, args: &[Arg<'_>]) -> Result<i32, String> {
+pub fn call_static_int(
+    class: &str,
+    method: &str,
+    sig: &str,
+    args: &[Arg<'_>],
+) -> Result<i32, String> {
     call(class, method, sig, args, true)
 }
 
