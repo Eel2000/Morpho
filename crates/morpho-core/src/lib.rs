@@ -34,7 +34,7 @@ pub use geometry::{Color, Rect, Size};
 pub mod prelude {
     pub use crate::animation::{
         animate, animation_controller, frame_time, reduce_motion, Animatable, Animation,
-        AnimationController, Edge, Repeat, Transition,
+        AnimationController, Edge, MotionScheme, MotionSpeed, Repeat, Transition,
     };
     pub use crate::app::App;
     pub use crate::edit::{Capitalization, Keyboard, Submit};
@@ -55,8 +55,8 @@ pub mod prelude {
         lazy_vgrid, lazy_vstack, list, menu, navigation_stack, picker, progress, progress_value,
         radio_group, scroll, secure_field, slider, spacer, tab, tab_view, text, text_field, toggle,
         try_use_ctx, use_ctx, use_navigator, vstack, zstack, ButtonSize, ButtonStyle, Columns,
-        Detent, Glyph, Icon, Image, ImageLoader, Navigator, PickerStyle, Role, TaskExt,
-        ToggleStyle, View, ViewExt,
+        Detent, Glyph, Icon, Image, ImageLoader, Navigator, PickerStyle, Role, ScrollPhase,
+        TaskExt, ToggleStyle, View, ViewExt, VisualEffect,
     };
     pub use crate::{Color, Size};
 }

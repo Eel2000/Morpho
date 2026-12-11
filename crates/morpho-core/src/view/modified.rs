@@ -1,7 +1,10 @@
 //! Modifiers on views: `.padding(16).background(Color::WHITE).corner_radius(12)`.
 
 use super::navigation::{BarAction, BarEdit, BarPref};
-use super::{AnyView, Button, Clickable, Cx, Dialog, Present, Provide, SheetFrame, View};
+use super::{
+    AnyView, Button, Clickable, Cx, Dialog, Present, Provide, ScrollEffect, ScrollPhase,
+    SheetFrame, View, VisualEffect,
+};
 use crate::layout::{Alignment, Insets, Modifier};
 use crate::runtime::State;
 use crate::tree::{NodeId, SegmentId};
@@ -172,6 +175,25 @@ macro_rules! modifier_methods {
             /// Cupertino) stays the app's.
             fn theme(self, theme: crate::theme::Theme) -> Provide<Self> {
                 Provide::new(self, theme)
+            }
+            /// Inside a scroll, draws the view according to where it sits
+            /// in the visible area: `effect` gets a [`ScrollPhase`] and
+            /// returns a [`VisualEffect`] (opacity, scale, rotation,
+            /// offset). It runs as the view is painted, so scrolling never
+            /// runs a body. Rows that fade as they leave:
+            /// `.scroll_effect(|p| VisualEffect::IDENTITY.opacity(1.0 - p.progress().abs()))`.
+            /// Drawing only: layout and taps keep the view's place.
+            fn scroll_effect(
+                self,
+                effect: impl Fn(ScrollPhase) -> VisualEffect + 'static,
+            ) -> ScrollEffect<Self> {
+                ScrollEffect::new(self, effect)
+            }
+            /// Inside a scroll, moves the view at `speed` times the
+            /// scroll's speed: 1 scrolls normally, 0.5 at half speed (a
+            /// header image behind the content), 0 stays put. Drawing only.
+            fn parallax(self, speed: f32) -> ScrollEffect<Self> {
+                ScrollEffect::parallax(self, speed)
             }
             $(
                 $(#[$doc])*

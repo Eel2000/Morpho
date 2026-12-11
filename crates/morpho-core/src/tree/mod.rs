@@ -341,6 +341,12 @@ struct Node {
     scale: f32,
     /// A view coming in, or (with `ghost`) the picture of one going out.
     transition: Option<Box<crate::animation::TransitionRun>>,
+    /// `.scroll_effect(..)`: how it is drawn for where it sits in the
+    /// scroll it is in.
+    scroll_effect: Option<ScrollEffectFn>,
+    /// `scroll(..).scroll_offset(state)`: the state that mirrors this
+    /// scroll node's offset.
+    scroll_binding: Option<Box<ScrollBinding>>,
     /// What a view that went out looked like, drawn in its old place while
     /// it leaves. Only on the empty node that took its place.
     ghost: Option<Box<Ghost>>,
@@ -392,6 +398,18 @@ pub struct Tree {
     pub(crate) ink: Vec<paint::Ink>,
     /// Nodes with a transition running.
     transitions: Vec<NodeId>,
+    /// Scroll nodes whose offset a state mirrors.
+    bound_scrolls: Vec<NodeId>,
+}
+
+/// What `.scroll_effect(..)` computes from a view's place in its scroll.
+pub(crate) type ScrollEffectFn =
+    std::rc::Rc<dyn Fn(crate::view::ScrollPhase) -> crate::view::VisualEffect>;
+
+/// A state mirroring a scroll node's offset, and the offset it last held.
+pub(crate) struct ScrollBinding {
+    state: crate::runtime::State<f32>,
+    last: f32,
 }
 
 /// A view that went out: its drawing when it left, where it was then.
@@ -436,6 +454,8 @@ impl Tree {
             opacity: 1.0,
             scale: 1.0,
             transition: None,
+            scroll_effect: None,
+            scroll_binding: None,
             ghost: None,
             dirty: true,
             child_dirty: false,
@@ -815,6 +835,87 @@ impl Tree {
     }
 
     /// Starts `transition` on a view that just came in.
+    /// Draws `id` with `effect`, given its place in the scroll it is in
+    /// (`None` removes it).
+    pub(crate) fn set_scroll_effect(&mut self, id: NodeId, effect: Option<ScrollEffectFn>) {
+        self.node_mut(id).scroll_effect = effect;
+    }
+
+    /// Mirrors the offset of scroll node `id` in `state` (`None` stops).
+    pub(crate) fn bind_scroll(&mut self, id: NodeId, state: Option<crate::runtime::State<f32>>) {
+        let node = self.node_mut(id);
+        let last = node.scroll;
+        node.scroll_binding = state.map(|state| Box::new(ScrollBinding { state, last }));
+        if state.is_some() && !self.bound_scrolls.contains(&id) {
+            self.bound_scrolls.push(id);
+        }
+    }
+
+    /// After layout: a scroll offset that moved is written to its state;
+    /// a state the app changed scrolls its node there. True if anything
+    /// changed (the app then needs another frame).
+    pub(crate) fn sync_scroll_states(&mut self) -> bool {
+        let mut changed = false;
+        let mut ids = std::mem::take(&mut self.bound_scrolls);
+        ids.retain(|&id| {
+            if !self.contains(id) {
+                return false;
+            }
+            let Some(mut b) = self.node_mut(id).scroll_binding.take() else {
+                return false;
+            };
+            let Some(wanted) = b.state.try_get() else {
+                return false;
+            };
+            if wanted != b.last {
+                // The app set it: scroll there (clamped to the content).
+                let offset = self.scroll_offset(id);
+                self.scroll_by(id, wanted - offset);
+                b.last = self.scroll_offset(id);
+                if b.last != wanted {
+                    b.state.set(b.last);
+                }
+                changed = true;
+            } else {
+                let offset = self.scroll_offset(id);
+                if offset != b.last {
+                    b.last = offset;
+                    b.state.set(offset);
+                    changed = true;
+                }
+            }
+            self.node_mut(id).scroll_binding = Some(b);
+            true
+        });
+        self.bound_scrolls = ids;
+        changed
+    }
+
+    /// Where `id`, painted at (`x`, `y`), sits in the nearest scroll above
+    /// it, if there is one.
+    fn scroll_phase(&self, id: NodeId, x: f32, y: f32) -> Option<crate::view::ScrollPhase> {
+        let mut cur = self.node(id).parent;
+        while let Some(p) = cur {
+            if let Kind::Scroll { axis } = self.node(p).kind {
+                let viewport = self.content_box(p);
+                let size = self.node(id).layout.size;
+                let (position, length, extent) = match axis {
+                    Axis::Vertical => (y - viewport.y, size.height, viewport.height),
+                    Axis::Horizontal => (x - viewport.x, size.width, viewport.width),
+                };
+                return Some(crate::view::ScrollPhase {
+                    axis,
+                    scroll: self.node(p).scroll,
+                    position,
+                    size: length,
+                    viewport: extent,
+                });
+            }
+            cur = self.node(p).parent;
+        }
+        None
+    }
+
     pub(crate) fn transition_in(&mut self, id: NodeId, transition: crate::animation::Transition) {
         let run =
             crate::animation::TransitionRun::new(transition, false, crate::animation::frame_time());

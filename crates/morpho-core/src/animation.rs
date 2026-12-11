@@ -83,6 +83,27 @@ impl Animatable for Color {
     }
 }
 
+/// The speed of a motion token: by the size of what moves or how far.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MotionSpeed {
+    /// Small things, short distances (a switch's thumb).
+    Fast,
+    #[default]
+    Default,
+    /// Large things, long distances (a sheet, a screen).
+    Slow,
+}
+
+/// Material's two motion schemes. Android 16's Material 3 Expressive uses
+/// `Expressive` for prominent elements; `Standard` is the calmer,
+/// utilitarian one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MotionScheme {
+    Standard,
+    #[default]
+    Expressive,
+}
+
 /// How many times an animation runs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Repeat {
@@ -130,6 +151,42 @@ impl Animation {
             },
             ..Self::tween(0.0)
         }
+    }
+
+    /// Material's spring for things that move on screen (position, size,
+    /// shape), in the app's [`MotionScheme`]: Material 3 Expressive's
+    /// motion physics. Expressive springs overshoot a little. On iOS a
+    /// critically damped spring like SwiftUI's `.smooth`.
+    pub fn spatial(speed: MotionSpeed) -> Self {
+        use MotionSpeed::*;
+        let (stiffness, damping) = match (crate::env::look(), motion_scheme()) {
+            (crate::env::Look::Cupertino, _) => (ios_stiffness(speed), 1.0),
+            (_, MotionScheme::Expressive) => match speed {
+                Fast => (800.0, 0.6),
+                Default => (380.0, 0.8),
+                Slow => (200.0, 0.8),
+            },
+            (_, MotionScheme::Standard) => match speed {
+                Fast => (1400.0, 0.9),
+                Default => (700.0, 0.9),
+                Slow => (300.0, 0.9),
+            },
+        };
+        Self::spring().stiffness(stiffness).damping(damping)
+    }
+
+    /// Material's spring for colour and opacity: never overshoots (the same
+    /// in both schemes). On iOS like [`Animation::spatial`].
+    pub fn effects(speed: MotionSpeed) -> Self {
+        let stiffness = match crate::env::look() {
+            crate::env::Look::Cupertino => ios_stiffness(speed),
+            crate::env::Look::Material => match speed {
+                MotionSpeed::Fast => 3800.0,
+                MotionSpeed::Default => 1600.0,
+                MotionSpeed::Slow => 800.0,
+            },
+        };
+        Self::spring().stiffness(stiffness).damping(1.0)
     }
 
     /// The curve of a tween.
@@ -191,7 +248,32 @@ mod tls {
         pub(super) static MOVING: RefCell<Vec<State<u64>>> = const { RefCell::new(Vec::new()) };
         /// The user asked for less motion.
         pub(super) static REDUCE: Cell<bool> = const { Cell::new(false) };
+        /// The motion scheme of `Animation::spatial`.
+        pub(super) static SCHEME: Cell<super::MotionScheme> =
+            const { Cell::new(super::MotionScheme::Expressive) };
     }
+}
+
+/// SwiftUI's spring responses (0.3, 0.5 and 0.7 s) as stiffness, for a
+/// mass of 1: (2π / response)².
+fn ios_stiffness(speed: MotionSpeed) -> f32 {
+    let response: f32 = match speed {
+        MotionSpeed::Fast => 0.3,
+        MotionSpeed::Default => 0.5,
+        MotionSpeed::Slow => 0.7,
+    };
+    (std::f32::consts::TAU / response).powi(2)
+}
+
+/// The scheme [`Animation::spatial`] follows (`Expressive` unless the app
+/// set another).
+pub fn motion_scheme() -> MotionScheme {
+    tls::SCHEME.get()
+}
+
+/// Sets the app's [`MotionScheme`].
+pub fn set_motion_scheme(scheme: MotionScheme) {
+    tls::SCHEME.set(scheme);
 }
 
 /// The time of the frame being made, in seconds of the app's clock.
