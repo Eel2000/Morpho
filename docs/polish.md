@@ -420,3 +420,30 @@ Two plugin crates, each optional behind a `morpho-ui` feature: an app that uses 
   - telling "not asked" from "denied" on Android (`shouldShowRequestPermissionRationale`);
   - permissions in an app's own Gradle project (its manifest is the app's to edit);
   - checks on devices: the code was built in CI, not yet run on a phone.
+
+## 14. Watch mode: a hot restart (added 2026-12-11)
+
+`--watch` on `morpho preview`, `morpho android run` and `morpho ios run` rebuilds and restarts the app each time a source file is saved.
+
+It is a hot **restart**, not Flutter's hot reload: the app starts again from its first screen and its state is lost. A real hot reload would need to swap code inside a running process and keep the state of every component. Rust has no supported way to do that today, so it stays out of scope for M4.
+
+**Built** (`crates/morpho-cli/src/watch.rs`):
+
+- **What is watched:** the app's folder and every path package. That includes Morpho's crates in the repository, or with `morpho new --morpho-path`.
+  - Files counted: `.rs`, `.toml`, images, fonts, `.json`, `.kt`, `.swift`, `.plist`, `.xml`, `.h`.
+  - `target`, `build` and hidden folders are skipped.
+- **How changes are found:** the files are polled every 300 ms. This works the same on Windows, macOS and Linux and needs no extra crate. After a change, the loop waits until the files stop changing, so saving several files rebuilds once.
+- **Desktop:** `morpho preview --watch` stops the window, then runs `cargo run` again.
+- **Android:** `morpho android run --watch` runs the normal `run` each time.
+  - When only Rust changed, that is the hot-swap: the new library is pushed and the app restarted, without a reinstall.
+  - Logcat follows each new process.
+- **iOS:** `morpho ios run --watch` builds, reinstalls and relaunches on the simulator.
+  - The unified log is streamed by subsystem, so it outlives each relaunch.
+- **Errors:** a compile error is printed and the loop waits for the next save.
+- **CI:** checks that `preview --watch` in a new app notices a saved file.
+
+**Still to come:**
+
+- keeping the navigation stack across a restart (the route is plain data, so it could be saved and restored);
+- file-system events instead of polling, if the poll proves slow on big projects;
+- measuring the Android cycle on a device (save to visible change).

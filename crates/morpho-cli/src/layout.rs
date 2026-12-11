@@ -21,6 +21,9 @@ pub struct Layout {
     packages: Vec<(String, PathBuf)>,
     /// Each package's `[package.metadata.morpho]`.
     metadata: Vec<(String, serde_json::Value)>,
+    /// The folders of path packages: workspace members and path
+    /// dependencies, not crates from a registry or git.
+    local: Vec<PathBuf>,
 }
 
 static LAYOUT: OnceLock<Layout> = OnceLock::new();
@@ -97,6 +100,21 @@ impl Layout {
                     .collect()
             })
             .unwrap_or_default();
+        let local = json["packages"]
+            .as_array()
+            .map(|all| {
+                all.iter()
+                    .filter(|p| p["source"].is_null())
+                    .filter_map(|p| {
+                        Some(
+                            Path::new(p["manifest_path"].as_str()?)
+                                .parent()?
+                                .to_path_buf(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         // `resolve.root` is the package of the folder cargo ran in; a
         // virtual workspace has none.
         let root_id = json["resolve"]["root"].as_str();
@@ -114,6 +132,7 @@ impl Layout {
             current,
             packages,
             metadata,
+            local,
         })
     }
 
@@ -133,6 +152,13 @@ impl Layout {
             .find(|(n, _)| n == name)
             .map(|(_, m)| m.clone())
             .unwrap_or_default()
+    }
+
+    /// The folders of the path packages: the workspace's members and their
+    /// path dependencies (Morpho's crates in the repository, or with
+    /// `morpho new --morpho-path`), not crates from a registry.
+    pub fn local_package_dirs(&self) -> Vec<&Path> {
+        self.local.iter().map(PathBuf::as_path).collect()
     }
 
     /// The app's folder: its package, or `examples/<app>` in the repository.

@@ -31,6 +31,7 @@ const FRAMEWORKS: [&str; 9] = [
 
 const MIN_IOS: &str = "15.0";
 
+#[derive(Clone)]
 pub struct Options {
     app: String,
     device: Option<String>,
@@ -39,18 +40,21 @@ pub struct Options {
     debug: bool,
     /// Return once the app starts instead of showing its output.
     detach: bool,
+    /// Rebuild, reinstall and relaunch on each change (`run --watch`).
+    watch: bool,
 }
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let ([release, debug, detach], args) =
-            take_switches(args, ["--release", "--debug", "--detach"]);
+        let ([release, debug, detach, watch], args) =
+            take_switches(args, ["--release", "--debug", "--detach", "--watch"]);
         let mut opts = Options {
             app: crate::layout::default_app(),
             device: None,
             release,
             debug,
             detach,
+            watch,
         };
         for (flag, value) in parse_flags(&args, &["--app", "--device"])? {
             match flag {
@@ -60,6 +64,35 @@ impl Options {
         }
         Ok(opts)
     }
+}
+
+/// `run --watch`: builds, installs and launches, then does it again on
+/// each change, showing the app's unified log throughout.
+fn watch(opts: &Options) -> Result {
+    if opts.debug {
+        bail!("--watch and --debug do not go together");
+    }
+    let mut once = opts.clone();
+    once.watch = false;
+    once.detach = true;
+    let mut log: Option<std::process::Child> = None;
+    crate::watch::run(&opts.app, || {
+        run(&once)?;
+        if log.is_none() {
+            // By subsystem, so it outlives each relaunch.
+            let subsystem = format!("subsystem == \"{}\"", bundle_id(&opts.app));
+            log = Some(
+                cmd("xcrun")
+                    .args([
+                        "simctl", "spawn", "booted", "log", "stream", "--style", "compact",
+                    ])
+                    .args(["--level", "debug", "--predicate"])
+                    .arg(subsystem)
+                    .spawn()?,
+            );
+        }
+        Ok(())
+    })
 }
 
 /// An app crate and what the bundle needs to know about it.
@@ -232,6 +265,9 @@ fn compile_assets(assets: &Path, bundle: &Path, out: &Path, plist: &Path) -> Res
 
 pub fn run(opts: &Options) -> Result {
     require_mac()?;
+    if opts.watch {
+        return watch(opts);
+    }
     let app = build(opts)?;
     let devices = simulators()?;
     let device = match &opts.device {

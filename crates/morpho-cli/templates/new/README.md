@@ -9,6 +9,15 @@ morpho ios run            # the iOS simulator (macOS)
 morpho doctor             # what each platform still needs
 ```
 
+Add `--watch` to `morpho preview`, `morpho android run` or `morpho ios run` to rebuild and restart the app each time you save. It is a hot restart: the app starts again from its first screen.
+
+Permissions the app asks for (with `morpho-ui`'s `permissions` feature) are declared in `Cargo.toml`, with the sentence iOS shows:
+
+```toml
+[package.metadata.morpho.permissions]
+camera = "Scan receipts with the camera."
+```
+
 ## Layout
 
 | Path | Holds |
