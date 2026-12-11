@@ -217,6 +217,19 @@ controls.md §1 asks for the full platform look on the controls people touch mos
   - large titles and toolbar icons;
   - icon and label buttons, and custom `ButtonStyle`.
 
+### Text areas that stop growing (added 2026-12-10)
+
+A multiline field grew with every line and pushed the page down. Android (`maxLines`) and iOS (`lineLimit(2...6)`) both let a text area grow to a limit and then scroll its text inside.
+
+**Built:**
+
+- `text_field(..).multiline(min).max_lines(max)` grows from `min` to `max` lines, then stops. Without `max_lines` it still grows with all its text, as in Compose and SwiftUI.
+- **How the tree handles it:**
+  - The field measures how much of its text does not fit. The tree then treats the field's node as a vertical scroll of that length: it shows up in `scrolls_at`, wheels and drags scroll it, and its offset is mirrored to the field for drawing, taps and the caret.
+- **Caret:** the caret is revealed from the inside out. The text area scrolls first, then each scroll around it, so typing on the last line keeps that line in view.
+- **Drag hand-off:** a drag picks the innermost scroll that can still move that way, so a text area at its end hands the drag to the page. A pull to refresh at the top still takes it.
+- **Examples:** the gallery's note grows from three to six lines; the todo description from three to eight.
+
 ## 7. Date and time pickers
 
 Drawn by Morpho in each look, like the other controls (native pickers are the "native later" column of controls.md).

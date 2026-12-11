@@ -695,12 +695,30 @@ impl App {
                 Axis::Horizontal
             };
             let tree = &self.cx.tree;
-            let target = p.scrolls.iter().copied().find(|&s| {
+            let can_scroll = |s: NodeId| {
                 tree.scroll_axis(s) == Some(axis)
                     && (tree.max_scroll(s) > 0.0
                             // A pull to refresh, even when the content fits.
                             || (axis == Axis::Vertical && dy > 0.0 && refreshable.contains(&s)))
-            });
+            };
+            // The innermost that can still move this way (a text area at
+            // its end hands the drag to the page), else the innermost.
+            let forward = if axis == Axis::Vertical { dy } else { dx } < 0.0;
+            let can_move = |s: NodeId| {
+                let at = tree.scroll_offset(s);
+                if forward {
+                    at < tree.max_scroll(s)
+                } else {
+                    // At the top, a pull to refresh still takes it.
+                    at > 0.0 || (axis == Axis::Vertical && refreshable.contains(&s))
+                }
+            };
+            let target = p
+                .scrolls
+                .iter()
+                .copied()
+                .find(|&s| can_scroll(s) && can_move(s))
+                .or_else(|| p.scrolls.iter().copied().find(|&s| can_scroll(s)));
             let Some(node) = target else {
                 return;
             };

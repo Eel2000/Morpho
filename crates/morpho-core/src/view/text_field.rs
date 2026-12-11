@@ -53,6 +53,9 @@ struct FieldProps {
     filter: Option<TextFilter>,
     /// Lines a multiline field is tall at least.
     lines: usize,
+    /// Lines a multiline field grows to at most; past them its text
+    /// scrolls inside it.
+    max_lines: Option<usize>,
 }
 
 impl PartialEq for FieldProps {
@@ -62,6 +65,7 @@ impl PartialEq for FieldProps {
             && self.input == other.input
             && self.max_length == other.max_length
             && self.lines == other.lines
+            && self.max_lines == other.max_lines
             && match (&self.filter, &other.filter) {
                 (None, None) => true,
                 (Some(a), Some(b)) => Rc::ptr_eq(a, b),
@@ -84,6 +88,7 @@ pub fn text_field(binding: State<String>) -> TextField {
             max_length: None,
             filter: None,
             lines: 1,
+            max_lines: None,
         },
         on_submit: RefCell::new(None),
     }
@@ -116,6 +121,19 @@ impl TextField {
     pub fn multiline(mut self, lines: usize) -> Self {
         self.props.input.multiline = true;
         self.props.lines = lines.max(1);
+        self
+    }
+
+    /// A multiline field grows with its text up to `lines` lines; past
+    /// them it stops growing and its text scrolls inside it (a drag on it,
+    /// or the caret moving, scrolls it). Without this it grows with all
+    /// its text.
+    ///
+    /// ```ignore
+    /// text_field(note).multiline(3).max_lines(8)
+    /// ```
+    pub fn max_lines(mut self, lines: usize) -> Self {
+        self.props.max_lines = Some(lines.max(1));
         self
     }
 
@@ -193,6 +211,11 @@ pub(crate) struct Field {
     pub(crate) caret_on: Cell<bool>,
     /// Horizontal scroll of a single-line field, keeping the caret in view.
     scroll_x: Cell<f32>,
+    /// Vertical scroll of a multiline field taller than its `max_lines`:
+    /// the tree's offset for its node, mirrored here by the tree.
+    pub(crate) scroll_y: Cell<f32>,
+    /// How much taller its text is than the field shows (0 when it fits).
+    pub(crate) overflow: Cell<f32>,
     /// A value the app set, applied after `recompose`.
     pending: RefCell<Option<String>>,
     scope: RefCell<Option<Scope>>,
@@ -267,14 +290,22 @@ impl Field {
             DEFAULT_WIDTH.max(c.min_w)
         };
         let line = self.line_height();
-        let height = if props.input.multiline {
+        let (height, text_h) = if props.input.multiline {
             let (shown, _) = self.shown();
             let text_h = self.text.measure(&shown, &props.style, width).height;
-            text_h.max(line * props.lines as f32)
+            let grown = text_h.max(line * props.lines as f32);
+            let height = match props.max_lines {
+                Some(max) => grown.min(line * max.max(props.lines) as f32),
+                None => grown,
+            };
+            (height, text_h)
         } else {
-            line
+            (line, 0.0)
         };
-        c.constrain(Size::new(width, height))
+        let size = c.constrain(Size::new(width, height));
+        // What does not fit scrolls (the tree reads this after measuring).
+        self.overflow.set((text_h - size.height).max(0.0));
+        size
     }
 
     /// The text drawn and measured (bullets in a secure field), and whether
@@ -312,6 +343,7 @@ impl Field {
         let (shown, secure) = self.shown();
         let style = self.props.borrow().style;
         let x = x + self.scroll_x.get();
+        let y = y + self.scroll_y.get();
         let offset = self
             .text
             .hit_test(&shown, &style, self.layout_width(content.width), x, y);
@@ -338,7 +370,12 @@ impl Field {
         let r = self
             .text
             .caret_rect(&shown, &style, self.layout_width(content.width), offset);
-        Rect::new(r.x - self.scroll_x.get(), r.y, r.width, r.height)
+        Rect::new(
+            r.x - self.scroll_x.get(),
+            r.y - self.scroll_y.get(),
+            r.width,
+            r.height,
+        )
     }
 
     /// Scrolls a single-line field so the caret shows.
@@ -387,7 +424,7 @@ impl Field {
             (editor.selection(), editor.composing())
         };
         let scroll = self.scroll_x.get();
-        let origin = (content.x - scroll, content.y);
+        let origin = (content.x - scroll, content.y - self.scroll_y.get());
         let at = |r: Rect| Rect::new(r.x + origin.0, r.y + origin.1, r.width, r.height);
 
         list.push(DrawCmd::PushClip {
@@ -602,6 +639,8 @@ impl View for TextField {
             focused: Cell::new(false),
             caret_on: Cell::new(true),
             scroll_x: Cell::new(0.0),
+            scroll_y: Cell::new(0.0),
+            overflow: Cell::new(0.0),
             pending: RefCell::new(None),
             scope: RefCell::new(None),
         });
@@ -664,3 +703,7 @@ fn start_binding_scope(field: &Rc<Field>) {
     });
     *field.scope.borrow_mut() = Some(scope);
 }
+
+#[cfg(test)]
+#[path = "../app/text_area_tests.rs"]
+mod text_area_tests;

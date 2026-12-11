@@ -433,7 +433,7 @@ impl Tree {
         if node.hidden || node.inert || !frame.contains(x, y) {
             return;
         }
-        if matches!(node.kind, Kind::Scroll { .. }) {
+        if matches!(node.kind, Kind::Scroll { .. }) || self.scrolls_itself(id) {
             out.push(id);
         }
         let (ox, oy) = self.child_origin(id);

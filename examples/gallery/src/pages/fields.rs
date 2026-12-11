@@ -42,8 +42,9 @@ pub fn fields() -> impl View {
                 .submit_label(Submit::Next)
                 .fill_max_width(),
             text_field(notes)
-                .placeholder("Notes: three lines, then it scrolls")
+                .placeholder("Notes: grows from three to six lines, then scrolls")
                 .multiline(3)
+                .max_lines(6)
                 .fill_max_width(),
         ))
         .spacing(8.0),
