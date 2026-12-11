@@ -3,7 +3,10 @@
 //! refresh, and its indicator shows until the refresh's future completes.
 //!
 //! Material: a disc with an arc slides down over the content. Cupertino:
-//! the content moves down, uncovering the spokes above it.
+//! the pull is the scroll's bounce (`overscroll.rs`): the content moves
+//! down on the rubber band, uncovering the spokes above it, and the
+//! threshold and resting place are measured on what shows, as with
+//! `UIRefreshControl`.
 
 use std::rc::Rc;
 
@@ -14,9 +17,9 @@ use crate::runtime;
 use crate::tree::{Content, NodeId};
 use crate::view::{spinner_size, RefreshCtl, Spinner};
 
-/// How far (points of pull) starts a refresh.
+/// How far (points of pull, or of bounce on Cupertino) starts a refresh.
 const THRESHOLD: f32 = 64.0;
-/// Points of pull per point the finger moves.
+/// Material: points of pull per point the finger moves.
 const RESISTANCE: f32 = 0.5;
 
 /// Where the pull rests while a refresh runs.
@@ -55,11 +58,15 @@ impl App {
 
     /// The finger drags `node` by `delta` (positive moves the content up).
     /// At the top, a drag down pulls, and a drag back up undoes the pull
-    /// before it scrolls. True if the pull took the movement.
+    /// before it scrolls. True if the pull took the movement. Material
+    /// only: Cupertino's pull is the bounce.
     pub(super) fn refresh_drag(&mut self, node: NodeId, delta: f32) -> bool {
         let Some(ctl) = self.refresher(node) else {
             return false;
         };
+        if ctl.look == Look::Cupertino {
+            return false;
+        }
         let pull = ctl.pull.get();
         if pull <= 0.0 && !(delta < 0.0 && self.cx.tree.scroll_offset(node) <= 0.0) {
             return false;
@@ -78,11 +85,14 @@ impl App {
 
     /// The finger lifted from `node`. True if it was pulled: past the
     /// threshold the refresh starts and the indicator stays; else it goes
-    /// back. Either way, no fling.
+    /// back. Either way, no fling. Material only, as for `refresh_drag`.
     pub(super) fn refresh_release(&mut self, node: NodeId) -> bool {
         let Some(ctl) = self.refresher(node) else {
             return false;
         };
+        if ctl.look == Look::Cupertino {
+            return false;
+        }
         let pull = ctl.pull.get();
         if pull <= 0.0 {
             return false;
@@ -98,6 +108,34 @@ impl App {
         };
         self.settle_pull(&ctl, to);
         true
+    }
+
+    /// Where a bounce on `node` comes to rest, as what shows (below zero:
+    /// past the top): the refresh's resting place while a Cupertino refresh
+    /// runs, else the edge. `top` is the edge it is past, `shown` what
+    /// shows now. On `release`, a Cupertino pull past the threshold starts
+    /// the refresh.
+    pub(super) fn refresh_rest(
+        &mut self,
+        node: NodeId,
+        top: bool,
+        shown: f32,
+        release: bool,
+    ) -> f32 {
+        let Some(ctl) = self.refresher(node) else {
+            return 0.0;
+        };
+        if ctl.look != Look::Cupertino || !top {
+            return 0.0;
+        }
+        if release && ctl.refreshing.get().is_none() && -shown >= THRESHOLD {
+            self.start_refresh(&ctl);
+        }
+        if ctl.refreshing.get().is_some() {
+            -rest(ctl.look)
+        } else {
+            0.0
+        }
     }
 
     fn start_refresh(&mut self, ctl: &RefreshCtl) {
@@ -133,8 +171,16 @@ impl App {
             if ctl.finished.take() {
                 ctl.refreshing.set(None);
                 if self.pointer.is_none() {
-                    self.settle_pull(&ctl, 0.0);
+                    match ctl.look {
+                        Look::Material => self.settle_pull(&ctl, 0.0),
+                        Look::Cupertino => self.overscroll_settle(ctl.scroll),
+                    }
                 }
+            }
+            if ctl.look == Look::Cupertino {
+                // The pull is what the bounce shows at the top.
+                ctl.pull
+                    .set((-self.cx.tree.overscroll(ctl.scroll)).max(0.0));
             }
             if let Some(settle) = ctl.settle.get() {
                 ctl.pull.set(settle.value(now));
@@ -163,7 +209,7 @@ impl App {
                 tree.set_opacity(ctl.indicator, (pull / size).min(1.0));
             }
             Look::Cupertino => {
-                tree.set_translation(ctl.scroll, (0.0, pull));
+                // In the gap the bounce leaves above the content.
                 tree.set_translation(ctl.indicator, (0.0, ((pull - size) / 2.0).max(0.0)));
                 tree.set_opacity(ctl.indicator, (pull / size).min(1.0));
             }

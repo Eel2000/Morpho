@@ -16,29 +16,64 @@ use crate::tree::NodeId;
 use crate::Color;
 
 mod material {
+    use crate::theme::colors;
     use crate::Color;
     pub const SCRIM: Color = Color::rgba(0, 0, 0, 82); // 32 %
-    pub const SHEET: Color = Color::rgb(0xF7, 0xF2, 0xFA); // surface container low
-    pub const DIALOG: Color = Color::rgb(0xEC, 0xE6, 0xF0); // surface container high
-    pub const HANDLE: Color = Color::rgba(0x49, 0x45, 0x4F, 102); // on surface variant, 40 %
-    pub const ON_SURFACE: Color = Color::rgb(0x1D, 0x1B, 0x20);
-    pub const ON_SURFACE_VARIANT: Color = Color::rgb(0x49, 0x45, 0x4F);
-    pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);
-    pub const ERROR: Color = Color::rgb(0xB3, 0x26, 0x1E);
+    pub fn sheet() -> Color {
+        // surface container low
+        colors().surface_container_low
+    }
+    pub fn dialog() -> Color {
+        // surface container high
+        colors().surface_container_high
+    }
+    pub fn handle() -> Color {
+        // on surface variant, 40 %
+        colors().on_surface_variant.with_alpha(102)
+    }
+    pub fn on_surface() -> Color {
+        colors().on_surface
+    }
+    pub fn on_surface_variant() -> Color {
+        colors().on_surface_variant
+    }
+    pub fn primary() -> Color {
+        colors().primary
+    }
+    pub fn error() -> Color {
+        colors().error
+    }
 }
 
 mod cupertino {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
     pub const SHEET_SCRIM: Color = Color::rgba(0, 0, 0, 64); // 25 %
     pub const ALERT_SCRIM: Color = Color::rgba(0, 0, 0, 102); // 40 %
-    pub const SHEET: Color = Color::WHITE;
-    pub const GROUP: Color = Color::rgb(0xF2, 0xF2, 0xF7);
-    pub const GRABBER: Color = Color::rgb(0xC7, 0xC7, 0xCC);
-    pub const SEPARATOR: Color = Color::rgb(0xD1, 0xD1, 0xD6);
-    pub const LABEL: Color = Color::BLACK;
-    pub const SECONDARY: Color = Color::rgb(0x8A, 0x8A, 0x8E);
-    pub const BLUE: Color = Color::rgb(0x00, 0x7A, 0xFF);
-    pub const RED: Color = Color::rgb(0xFF, 0x3B, 0x30);
+    pub fn sheet() -> Color {
+        colors().surface
+    }
+    pub fn group() -> Color {
+        colors().grouped_background
+    }
+    pub fn grabber() -> Color {
+        light_dark(Color::rgb(0xC7, 0xC7, 0xCC), Color::rgb(0x48, 0x48, 0x4A))
+    }
+    pub fn separator() -> Color {
+        light_dark(Color::rgb(0xD1, 0xD1, 0xD6), Color::rgb(0x38, 0x38, 0x3A))
+    }
+    pub fn label() -> Color {
+        colors().on_surface
+    }
+    pub fn secondary() -> Color {
+        light_dark(Color::rgb(0x8A, 0x8A, 0x8E), Color::rgb(0x8D, 0x8D, 0x93))
+    }
+    pub fn blue() -> Color {
+        colors().primary
+    }
+    pub fn red() -> Color {
+        colors().error
+    }
 }
 
 /// An empty box filled with `color`.
@@ -84,17 +119,17 @@ fn sheet_style(look: Look) -> LayerStyle {
 fn sheet_chrome<W: View>(content: W, look: Look) -> SheetFrame<W> {
     let (surface, radius, handle) = match look {
         Look::Material => (
-            material::SHEET,
+            material::sheet(),
             28.0,
-            block(material::HANDLE)
+            block(material::handle())
                 .size(32.0, 4.0)
                 .corner_radius(2.0)
                 .padding_insets(Insets::symmetric(0.0, 22.0)),
         ),
         Look::Cupertino => (
-            cupertino::SHEET,
+            cupertino::sheet(),
             10.0,
-            block(cupertino::GRABBER)
+            block(cupertino::grabber())
                 .size(36.0, 5.0)
                 .corner_radius(2.5)
                 .padding_insets(Insets::new(0.0, 5.0, 0.0, 8.0)),
@@ -150,8 +185,8 @@ pub(super) fn full_screen_cover<V: View, W: View>(
         // content stays inside the safe area.
         let insets = safe_area();
         let surface = match look {
-            Look::Material => Color::WHITE,
-            Look::Cupertino => cupertino::SHEET,
+            Look::Material => crate::theme::colors().surface,
+            Look::Cupertino => cupertino::sheet(),
         };
         zstack((
             block(surface)
@@ -195,6 +230,17 @@ pub struct Dialog {
     actions: Vec<Action>,
     look: Look,
     show: State<bool>,
+}
+
+impl std::fmt::Debug for Dialog {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Dialog")
+            .field("title", &self.title)
+            .field("message", &self.message)
+            .field("look", &self.look)
+            .field("show", &self.show)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<V> Present<V, Dialog> {
@@ -318,14 +364,14 @@ impl Dialog {
     fn material_alert(&self) -> AnyView {
         let mut column: Vec<AnyView> = vec![text(self.title.clone())
             .font_size(24.0)
-            .color(material::ON_SURFACE)
+            .color(material::on_surface())
             .fill_max_width()
             .any()];
         if let Some(message) = &self.message {
             column.push(
                 text(message.clone())
                     .font_size(14.0)
-                    .color(material::ON_SURFACE_VARIANT)
+                    .color(material::on_surface_variant())
                     .fill_max_width()
                     .padding_insets(Insets::new(0.0, 16.0, 0.0, 0.0))
                     .any(),
@@ -338,8 +384,8 @@ impl Dialog {
             .into_iter()
             .map(|a| {
                 let color = match a.role {
-                    Role::Destructive => material::ERROR,
-                    _ => material::PRIMARY,
+                    Role::Destructive => material::error(),
+                    _ => material::primary(),
                 };
                 text(a.label.clone())
                     .font_size(14.0)
@@ -361,7 +407,7 @@ impl Dialog {
         vstack(column)
             .alignment(Align::End)
             .padding(24.0)
-            .background(material::DIALOG)
+            .background(material::dialog())
             .corner_radius(28.0)
             .modifier(Modifier::SizeIn {
                 min_w: Some(280.0),
@@ -376,8 +422,8 @@ impl Dialog {
     /// One tappable row of an iOS alert or action sheet.
     fn cupertino_row(&self, action: &Action, size: f32, height: f32) -> AnyView {
         let color = match action.role {
-            Role::Destructive => cupertino::RED,
-            _ => cupertino::BLUE,
+            Role::Destructive => cupertino::red(),
+            _ => cupertino::blue(),
         };
         let label = text(action.label.clone())
             .font_size(size)
@@ -419,12 +465,12 @@ impl Dialog {
 
     fn cupertino_alert(&self) -> AnyView {
         let separator = || {
-            block(cupertino::SEPARATOR)
+            block(cupertino::separator())
                 .fill_max_width()
                 .height(0.5)
                 .any()
         };
-        let mut column = vec![vstack(self.header(17.0, true, 13.0, cupertino::LABEL))
+        let mut column = vec![vstack(self.header(17.0, true, 13.0, cupertino::label()))
             .padding_insets(Insets::new(16.0, 19.0, 16.0, 19.0))
             .any()];
         if self.actions.len() == 2 {
@@ -435,7 +481,7 @@ impl Dialog {
             column.push(
                 super::hstack((
                     self.cupertino_row(pair[0], 17.0, 44.0).weight(1.0),
-                    block(cupertino::SEPARATOR).size(0.5, 44.0),
+                    block(cupertino::separator()).size(0.5, 44.0),
                     self.cupertino_row(pair[1], 17.0, 44.0).weight(1.0),
                 ))
                 .any(),
@@ -448,7 +494,7 @@ impl Dialog {
         }
         vstack(column)
             .width(270.0)
-            .background(cupertino::GROUP)
+            .background(cupertino::group())
             .corner_radius(14.0)
             .any()
     }
@@ -456,7 +502,7 @@ impl Dialog {
     fn material_actions(&self) -> AnyView {
         let mut column = vec![text(self.title.clone())
             .font_size(14.0)
-            .color(material::ON_SURFACE_VARIANT)
+            .color(material::on_surface_variant())
             .fill_max_width()
             .padding_insets(Insets::new(24.0, 0.0, 24.0, 8.0))
             .any()];
@@ -464,7 +510,7 @@ impl Dialog {
             column.push(
                 text(message.clone())
                     .font_size(14.0)
-                    .color(material::ON_SURFACE_VARIANT)
+                    .color(material::on_surface_variant())
                     .fill_max_width()
                     .padding_insets(Insets::new(24.0, 0.0, 24.0, 8.0))
                     .any(),
@@ -472,8 +518,8 @@ impl Dialog {
         }
         for action in &self.actions {
             let color = match action.role {
-                Role::Destructive => material::ERROR,
-                _ => material::ON_SURFACE,
+                Role::Destructive => material::error(),
+                _ => material::on_surface(),
             };
             column.push(
                 text(action.label.clone())
@@ -494,14 +540,16 @@ impl Dialog {
 
     fn action_sheet(&self) -> AnyView {
         let separator = || {
-            block(cupertino::SEPARATOR)
+            block(cupertino::separator())
                 .fill_max_width()
                 .height(0.5)
                 .any()
         };
-        let mut group = vec![vstack(self.header(13.0, true, 13.0, cupertino::SECONDARY))
-            .padding_insets(Insets::symmetric(16.0, 14.0))
-            .any()];
+        let mut group = vec![
+            vstack(self.header(13.0, true, 13.0, cupertino::secondary()))
+                .padding_insets(Insets::symmetric(16.0, 14.0))
+                .any(),
+        ];
         let mut cancel = None;
         for action in &self.actions {
             if action.role == Role::Cancel {
@@ -512,13 +560,16 @@ impl Dialog {
             group.push(self.cupertino_row(action, 20.0, 57.0));
         }
         let mut column = vec![vstack(group)
-            .background(cupertino::GROUP)
+            .background(cupertino::group())
             .corner_radius(14.0)
             .any()];
         if let Some(cancel) = cancel {
             column.push(
                 self.cupertino_row(cancel, 20.0, 57.0)
-                    .background(Color::WHITE)
+                    .background(crate::theme::light_dark(
+                        Color::WHITE,
+                        Color::rgb(0x2C, 0x2C, 0x2E),
+                    ))
                     .corner_radius(14.0)
                     .any(),
             );

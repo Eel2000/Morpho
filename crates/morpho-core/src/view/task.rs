@@ -15,6 +15,14 @@ pub struct WithTask<V> {
     future: RefCell<Option<Pin<Box<dyn Future<Output = ()>>>>>,
 }
 
+impl<V: std::fmt::Debug> std::fmt::Debug for WithTask<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WithTask")
+            .field("view", &self.view)
+            .finish_non_exhaustive()
+    }
+}
+
 /// `.task(..)` on any view.
 pub trait TaskExt: View + Sized {
     /// Runs `future` on the UI executor from the frame this view appears in
@@ -95,6 +103,15 @@ pub struct WithTaskId<V, I> {
     view: V,
     id: I,
     future: RefCell<Option<Pin<Box<dyn Future<Output = ()>>>>>,
+}
+
+impl<V: std::fmt::Debug, I: std::fmt::Debug> std::fmt::Debug for WithTaskId<V, I> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WithTaskId")
+            .field("view", &self.view)
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<V: View, I: PartialEq + 'static> View for WithTaskId<V, I> {

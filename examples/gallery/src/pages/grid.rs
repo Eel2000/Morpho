@@ -1,7 +1,7 @@
 use morpho_core::prelude::*;
 
 use crate::routes::Page;
-use crate::theme::{MUTED, TILES};
+use crate::theme::{muted, TILES};
 
 /// 2,000 tiles in as many columns as fit at least 96 wide: only the rows
 /// near the screen are built. Turn the phone to see the columns change.
@@ -9,7 +9,7 @@ use crate::theme::{MUTED, TILES};
 pub fn grid() -> impl View {
     scroll(
         vstack((
-            text(Page::Grid.note()).font_size(14.0).color(MUTED),
+            text(Page::Grid.note()).font_size(14.0).color(muted()),
             lazy_vgrid(1..=2000u32, |n| *n, tile)
                 .columns(Columns::Adaptive(96.0))
                 .spacing(8.0),

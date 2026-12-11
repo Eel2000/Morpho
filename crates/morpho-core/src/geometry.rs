@@ -1,11 +1,14 @@
 /// A size in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Size {
+    /// The width.
     pub width: f32,
+    /// The height.
     pub height: f32,
 }
 
 impl Size {
+    /// A size `width` by `height`.
     pub const fn new(width: f32, height: f32) -> Self {
         Self { width, height }
     }
@@ -14,9 +17,13 @@ impl Size {
 /// A rectangle in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Rect {
+    /// The left edge.
     pub x: f32,
+    /// The top edge.
     pub y: f32,
+    /// The width.
     pub width: f32,
+    /// The height.
     pub height: f32,
 }
 
@@ -30,6 +37,7 @@ impl Rect {
         Rect::new(x0, y0, x1 - x0, y1 - y0)
     }
 
+    /// A rectangle from its top-left corner and size.
     pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             x,
@@ -75,27 +83,39 @@ impl Rect {
 /// A non-premultiplied sRGB colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Color {
+    /// Red, 0 to 255.
     pub r: u8,
+    /// Green, 0 to 255.
     pub g: u8,
+    /// Blue, 0 to 255.
     pub b: u8,
+    /// Alpha (opacity), 0 transparent to 255 opaque.
     pub a: u8,
 }
 
 impl Color {
+    /// An opaque colour.
     pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b, a: 255 }
     }
 
+    /// A colour with alpha.
     pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }
     }
 
+    /// White.
     pub const WHITE: Color = Color::rgb(255, 255, 255);
+    /// Morpho's orange.
     pub const ORANGE: Color = Color::rgb(0xF7, 0x6B, 0x1C);
+    /// Morpho's violet.
     pub const VIOLET: Color = Color::rgb(0x7B, 0x3F, 0xF2);
+    /// Black.
     pub const BLACK: Color = Color::rgb(0, 0, 0);
+    /// Fully transparent.
     pub const TRANSPARENT: Color = Color::rgba(0, 0, 0, 0);
-    /// Default text colour (Material 3 "on surface").
+    /// The theme's text colour: text in this colour (the default) is drawn
+    /// in `colors().on_surface` of the app's theme, light or dark.
     pub const TEXT: Color = Color::rgb(0x1C, 0x1B, 0x1F);
     /// Default accent for buttons (Material 3 baseline primary).
     pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);

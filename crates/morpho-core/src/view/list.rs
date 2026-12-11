@@ -14,7 +14,9 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
-use super::{lazy_vstack, scroll, text, zstack, Button, Cx, Role, Scroll, View, ViewExt};
+use super::{
+    lazy_vstack, scroll, text, zstack, Button, Cx, Overscroll, Role, Scroll, View, ViewExt,
+};
 use crate::env::{look, Look};
 use crate::layer::Transition;
 use crate::layout::{Alignment, Constraints, Insets, Modifier};
@@ -22,20 +24,40 @@ use crate::tree::{Content, Kind, LayoutChildren, LayoutPolicy, NodeId};
 use crate::{Color, DisplayList, DrawCmd, Rect, Size};
 
 mod material {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const SURFACE: Color = Color::WHITE;
-    pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);
-    pub const ERROR: Color = Color::rgb(0xB3, 0x26, 0x1E);
-    pub const OUTLINE: Color = Color::rgb(0xE0, 0xDC, 0xE6);
+    pub fn surface() -> Color {
+        colors().surface
+    }
+    pub fn primary() -> Color {
+        colors().primary
+    }
+    pub fn error() -> Color {
+        colors().error
+    }
+    pub fn outline() -> Color {
+        light_dark(Color::rgb(0xE0, 0xDC, 0xE6), Color::rgb(0x49, 0x45, 0x4F))
+    }
 }
 
 mod cupertino {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const SURFACE: Color = Color::WHITE;
-    pub const SEPARATOR: Color = Color::rgb(0xC6, 0xC6, 0xC8);
-    pub const RED: Color = Color::rgb(0xFF, 0x3B, 0x30);
-    pub const GRAY: Color = Color::rgb(0x8E, 0x8E, 0x93);
-    pub const SPINNER: Color = Color::rgb(0x8A, 0x8A, 0x8E);
+    pub fn surface() -> Color {
+        colors().surface
+    }
+    pub fn separator() -> Color {
+        colors().outline
+    }
+    pub fn red() -> Color {
+        colors().error
+    }
+    pub fn gray() -> Color {
+        colors().secondary
+    }
+    pub fn spinner() -> Color {
+        light_dark(Color::rgb(0x8A, 0x8A, 0x8E), Color::rgb(0x98, 0x98, 0x9D))
+    }
 }
 
 /// What an action runs, shared by its button and a full swipe.
@@ -55,10 +77,10 @@ pub(crate) struct SwipeAction {
 impl SwipeAction {
     fn color(&self, look: Look) -> Color {
         match (self.role, look) {
-            (Role::Destructive, Look::Material) => material::ERROR,
-            (Role::Destructive, Look::Cupertino) => cupertino::RED,
-            (_, Look::Material) => material::PRIMARY,
-            (_, Look::Cupertino) => cupertino::GRAY,
+            (Role::Destructive, Look::Material) => material::error(),
+            (Role::Destructive, Look::Cupertino) => cupertino::red(),
+            (_, Look::Material) => material::primary(),
+            (_, Look::Cupertino) => cupertino::gray(),
         }
     }
 }
@@ -73,6 +95,17 @@ pub struct List<K, T, V> {
     actions: Option<Actions<T>>,
     separators: Option<bool>,
     refresh: Option<RefreshFn>,
+    overscroll: Overscroll,
+}
+
+impl<K, T, V> std::fmt::Debug for List<K, T, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("List")
+            .field("items", &self.items.len())
+            .field("separators", &self.separators)
+            .field("overscroll", &self.overscroll)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Rows one above the other in a vertical scroll, built only while they
@@ -110,6 +143,7 @@ where
         actions: None,
         separators: None,
         refresh: None,
+        overscroll: Overscroll::Automatic,
     }
 }
 
@@ -131,6 +165,13 @@ impl<K, T, V> List<K, T, V> {
     /// not under the last row), as on iOS; Material lists have none.
     pub fn separators(mut self, on: bool) -> Self {
         self.separators = Some(on);
+        self
+    }
+
+    /// When the list can be pulled past its ends, as for `scroll`:
+    /// [`Overscroll::Automatic`] by default.
+    pub fn overscroll(mut self, overscroll: Overscroll) -> Self {
+        self.overscroll = overscroll;
         self
     }
 
@@ -179,7 +220,7 @@ where
             },
         );
         Refreshable {
-            inner: scroll(rows),
+            inner: scroll(rows).overscroll(self.overscroll),
             refresh: self.refresh.clone(),
             look,
         }
@@ -316,8 +357,8 @@ impl<V> SwipeRow<V> {
 
     fn content_modifiers(&self) -> Vec<Modifier> {
         vec![Modifier::Background(match self.look {
-            Look::Material => material::SURFACE,
-            Look::Cupertino => cupertino::SURFACE,
+            Look::Material => material::surface(),
+            Look::Cupertino => cupertino::surface(),
         })]
     }
 
@@ -327,7 +368,11 @@ impl<V> SwipeRow<V> {
             vec![
                 Modifier::fill_max_width(),
                 Modifier::height(0.5),
-                Modifier::Background(cupertino::SEPARATOR),
+                // Material's divider colour, or iOS's opaque separator.
+                Modifier::Background(match self.look {
+                    Look::Material => crate::theme::colors().outline_variant,
+                    Look::Cupertino => cupertino::separator(),
+                }),
                 Modifier::Padding(Insets {
                     left: 16.0,
                     ..Insets::default()
@@ -439,6 +484,15 @@ pub struct Refreshable<V> {
     look: Look,
 }
 
+impl<V: std::fmt::Debug> std::fmt::Debug for Refreshable<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Refreshable")
+            .field("inner", &self.inner)
+            .field("look", &self.look)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<V: View> Scroll<V> {
     /// Pulling the scroll down at its top past a threshold runs `refresh`;
     /// an indicator shows until its future completes. Each pull calls
@@ -452,6 +506,16 @@ impl<V: View> Scroll<V> {
             refresh: Some(Rc::new(move || Box::pin(refresh()))),
             look: look(),
         }
+    }
+}
+
+impl<V> Refreshable<Scroll<V>> {
+    /// When the scroll can be pulled past its edges: see
+    /// [`Scroll::overscroll`]. A Cupertino pull to refresh moves the
+    /// content down at the top even with [`Overscroll::Never`].
+    pub fn overscroll(mut self, overscroll: Overscroll) -> Self {
+        self.inner = self.inner.overscroll(overscroll);
+        self
     }
 }
 
@@ -473,10 +537,20 @@ pub(crate) struct RefreshCtl {
     pub finished: Rc<Cell<bool>>,
 }
 
+/// What a [`Refreshable`] keeps between builds.
 pub struct RefreshableState<S> {
     ctl: Rc<RefreshCtl>,
     outer: NodeId,
     inner: S,
+}
+
+impl<S: std::fmt::Debug> std::fmt::Debug for RefreshableState<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RefreshableState")
+            .field("outer", &self.outer)
+            .field("inner", &self.inner)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The indicator's size: Material's disc, iOS's activity indicator.
@@ -589,13 +663,13 @@ impl Spinner {
                         x: cx,
                         y: cy,
                         radius: r,
-                        color: material::OUTLINE,
+                        color: material::outline(),
                     });
                     list.push(DrawCmd::FillCircle {
                         x: cx,
                         y: cy,
                         radius: r - 1.0,
-                        color: material::SURFACE,
+                        color: material::surface(),
                     });
                 }
                 // While pulled, the arc grows with the pull; while
@@ -615,7 +689,7 @@ impl Spinner {
                 list.push(DrawCmd::StrokePath {
                     paths: vec![path],
                     width: if self.framed { 3.0 } else { 4.0 },
-                    color: material::PRIMARY,
+                    color: material::primary(),
                     round: false,
                 });
             }
@@ -634,7 +708,7 @@ impl Spinner {
                     };
                     let a = (i as f32 / spokes as f32 - 0.25) * TAU;
                     let (inner, outer) = (r * 0.4, r * 0.9);
-                    let mut color = cupertino::SPINNER;
+                    let mut color = cupertino::spinner();
                     color.a = (alpha * 255.0) as u8;
                     list.push(DrawCmd::StrokePath {
                         paths: vec![vec![

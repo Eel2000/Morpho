@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Eel2000/Morpho/actions/workflows/ci.yml"><img src="https://github.com/Eel2000/Morpho/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="MIT or Apache-2.0 license"></a>
   <img src="https://img.shields.io/badge/platforms-Android%20%7C%20iOS-green.svg" alt="Android and iOS">
   <img src="https://img.shields.io/badge/status-pre--alpha-orange.svg" alt="Pre-alpha">
 </p>
@@ -64,6 +64,10 @@ cargo xtask android run --app gallery     # a plugged-in phone or an emulator
 cargo xtask ios run --app gallery         # the iOS simulator (macOS)
 ```
 
+Add `--watch` to rebuild and restart the app each time you save (a hot restart: the app starts again from its first screen).
+
+In VS Code, the [Morpho extension](editors/vscode) docks a live preview of each component beside the code: put `#[preview]` above a function that returns a view.
+
 **Next:** [create your own app](docs/getting-started.md#5-create-your-own-app), then follow the [guide](docs/guide.md) from a first view to lists, async work and text fields.
 
 ## Why Morpho
@@ -84,7 +88,7 @@ cargo xtask ios run --app gallery         # the iOS simulator (macOS)
 |---|---|---|---|
 | <img src="docs/demo/images/android-gallery-home.png" width="200" alt="The gallery home screen on an Android phone: a list of sections"> | <img src="docs/demo/images/android-gallery-chips.png" width="200" alt="Topic chips wrapped over several lines with three picked"> | <img src="docs/demo/images/android-gallery-sheet.png" width="200" alt="A sheet at the bottom of a dimmed screen with a star rating"> | <img src="docs/demo/images/ios-todo-sample.png" width="200" alt="The todo sample on the iPhone 16 Pro simulator"> |
 
-More, including the desktop preview and the press ripple, in [docs/demo/images](docs/demo/images). The M3 check on the iOS simulator, screen by screen: [docs/demo/ios-m3.md](docs/demo/ios-m3.md).
+More, including the desktop preview and the press ripple, in [docs/demo/images](docs/demo/images). The M3 check on the iOS simulator, screen by screen: [docs/demo/ios-m3.md](docs/demo/ios-m3.md); M4, light and dark: [docs/demo/ios-m4.md](docs/demo/ios-m4.md).
 
 ## What works today
 
@@ -96,7 +100,7 @@ More, including the desktop preview and the press ripple, in [docs/demo/images](
 | Async | `spawn`, `.task`, `.task_id`, `compute`, `sleep`, `StateSender` |
 | Navigation | `navigation_stack`, `use_navigator` (push, pop, pop to root), titles, toolbars, platform bars and transitions |
 | Presentation | `.sheet` with detents and drag to close, `.sheet_item`, `.full_screen_cover`, `.alert`, `.confirmation_dialog` |
-| Input | Taps with the press ripple, drag and fling scrolling, Android back (Android 16 included), the iOS edge swipe |
+| Input | Taps with the press ripple, drag and fling scrolling with Android's stretch and iOS's bounce past the edges, Android back (Android 16 included), the iOS edge swipe |
 | Text | The platform keyboard, IME composition, caret, selection handles, magnifier, cut / copy / paste, hardware-keyboard shortcuts, keyboard avoidance |
 | Platforms | Android (tested on Samsung Galaxy A15 and Note20); iOS simulator. The desktop window is a development preview |
 
@@ -126,6 +130,8 @@ Every pull request is tracked in [docs/progress.md](docs/progress.md); the full 
 | [`morpho-io`](crates/morpho-io) | The I/O thread: a Tokio runtime, `background` and `background_stream` |
 | [`morpho-http`](crates/morpho-http) | An HTTP client on the I/O thread, with certificates checked by the platform |
 | [`morpho-sqlite`](crates/morpho-sqlite) | SQLite on a thread per database, with migrations |
+| [`morpho-permissions`](crates/morpho-permissions) | Runtime permissions (camera, microphone, location, notifications, photos, contacts) on Android and iOS |
+| [`morpho-notifications`](crates/morpho-notifications) | Local notifications, shown now or scheduled |
 | [`xtask`](xtask) | `cargo xtask android\|ios build\|run\|release` |
 | [`examples/`](examples) | `counter`, `clickable`, `todo`, and `gallery` (every control, and the reference layout for an app) |
 
@@ -155,4 +161,11 @@ Contributions are welcome, and feedback on the API is the most useful one right 
 
 ## License
 
-Morpho is released under the [MIT License](LICENSE).
+Morpho is dual-licensed under either of
+
+- the [MIT License](LICENSE-MIT), or
+- the [Apache License, Version 2.0](LICENSE-APACHE),
+
+at your option, like Rust itself and most of its ecosystem. The Apache License adds an explicit patent grant, which some companies require.
+
+The Material Symbols in `crates/morpho-core/icons` are Google's, under the Apache License 2.0 ([their licence](crates/morpho-core/icons/LICENSE-material-symbols)).

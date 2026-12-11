@@ -6,6 +6,7 @@
 //! *rebuilt* against the previous one: both have the same concrete type, so
 //! each property is compared and only changes reach the tree.
 
+mod accessible;
 mod any;
 mod clickable;
 mod component;
@@ -27,21 +28,26 @@ mod navigation;
 mod option;
 mod picker;
 mod present;
+mod press;
 mod provide;
 mod reactive;
 mod scroll;
 mod seq;
+mod shadow;
 mod sheet;
 mod stack;
+pub(crate) mod symbols;
 mod tabs;
 mod task;
 mod text_field;
+mod transitioned;
 mod url_image;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+pub use accessible::Accessible;
 pub use any::{AnyView, AnyViewState};
 pub use clickable::{Clickable, ClickableState};
 #[doc(hidden)]
@@ -55,14 +61,17 @@ pub(crate) use controls::{slider_thumb, SliderCtl, SpinnerCtl};
 pub use dialog::Dialog;
 pub use for_each::{for_each, ForEach, Row};
 pub use grid::{lazy_vgrid, Columns, LazyGrid};
-pub(crate) use icon::icon;
-pub use icon::Glyph;
+pub(crate) use icon::{glyph_icon, tinted};
+pub use icon::{icon, Glyph, IconView};
 pub use keyed::Keyed;
 pub use label::{label, Label};
 pub use layout::{flow, layout, CustomLayout};
 pub(crate) use lazy::LazyHost;
 pub use lazy::{lazy_hstack, lazy_vstack, LazyStack};
-pub use leaf::{button, image, spacer, text, Button, Image, ImageSource, Role, Spacer, Text};
+pub use leaf::{
+    button, image, spacer, text, Button, ButtonSize, ButtonStyle, Image, ImageSource, Role, Spacer,
+    Text,
+};
 pub use list::{list, List, Refreshable, RefreshableState, Spinner};
 pub(crate) use list::{spinner_size, RefreshCtl, SwipeCtl};
 pub(crate) use menu::PopupCtl;
@@ -77,18 +86,25 @@ pub(crate) use navigation::{NavHost, EDGE_SWIPE_WIDTH};
 pub use option::OptionState;
 pub use picker::{picker, Picker, PickerStyle};
 pub use present::{Present, PresentState};
+pub use press::PressEffect;
+pub(crate) use press::RippleKind;
 pub use provide::{app, try_use_ctx, use_ctx, AppBuilder, IntoRoot, Provide};
 pub use reactive::{IntoReactive, Reactive};
-pub use scroll::{scroll, Scroll};
+pub use scroll::{scroll, Overscroll, Scroll, ScrollEffect, ScrollPhase, VisualEffect};
 pub use seq::ViewSeq;
+pub use shadow::Shadow;
 pub(crate) use sheet::SheetCtl;
 pub use sheet::{Detent, SheetFrame, SheetFrameState};
 pub use stack::{hstack, vstack, zstack, HStack, VStack, ZStack};
+pub use symbols::Icon;
 pub use tabs::{tab, tab_view, Badge, Tab, TabSeq, TabView};
 pub use task::{TaskExt, WithTask, WithTaskId};
 pub(crate) use text_field::Field;
-pub use text_field::{secure_field, text_field, FieldPaint, TextField, TextFieldState};
-pub use url_image::ImageLoader;
+pub use text_field::{
+    secure_field, text_field, FieldPaint, TextField, TextFieldState, TextFieldStyle,
+};
+pub use transitioned::Transitioned;
+pub use url_image::{ImageLoadError, ImageLoader};
 
 pub(crate) use component::apply_pending;
 
@@ -133,7 +149,16 @@ pub struct Cx {
     pub(crate) popups: Vec<std::rc::Weak<PopupCtl>>,
 }
 
+impl std::fmt::Debug for Cx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cx")
+            .field("tree", &self.tree)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Cx {
+    /// A context measuring text with `text`.
     pub fn new(text: Rc<dyn TextSystem>) -> Self {
         Self {
             tree: Tree::new(),
@@ -165,10 +190,12 @@ impl Cx {
             .or_else(|| self.taps.get(&node))
     }
 
+    /// The control tree being built.
     pub fn tree(&self) -> &Tree {
         &self.tree
     }
 
+    /// The control tree, to change.
     pub fn tree_mut(&mut self) -> &mut Tree {
         &mut self.tree
     }
@@ -187,13 +214,22 @@ impl Cx {
 ///   the inner view's `node`.
 /// - `teardown` releases what the view registered (handlers, scopes). Tree
 ///   nodes are removed by whoever removes the subtree.
+#[must_use = "a view shows nothing until it is placed in a parent or returned"]
 pub trait View: 'static {
     /// Per-instance data kept between passes.
     type State: 'static;
 
+    /// Builds the view's nodes for the first time; returns its root node and its state.
     fn build(&self, cx: &mut Cx) -> (NodeId, Self::State);
+    /// Updates the nodes built from `prev` to show `self` instead.
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx);
+    /// Releases what the view registered (handlers, scopes).
     fn teardown(&self, state: Self::State, cx: &mut Cx);
     /// The view's current root node.
     fn node(state: &Self::State) -> NodeId;
+    /// How the view comes in and goes out when an optional view around it
+    /// changes, if it has a [`ViewExt::transition`].
+    fn view_transition(&self) -> Option<crate::animation::Transition> {
+        None
+    }
 }

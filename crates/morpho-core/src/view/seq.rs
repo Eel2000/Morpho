@@ -8,6 +8,7 @@ use crate::tree::NodeId;
 /// Tuples nest and flatten, so `(title, for_each(..))` puts the title and
 /// every row side by side in the same stack.
 pub trait ViewSeq: 'static {
+    /// What the views keep between builds.
     type State: 'static;
 
     /// Builds every child as a detached node.
@@ -15,6 +16,7 @@ pub trait ViewSeq: 'static {
     /// Updates the children. It may add, remove and reorder nodes; the stack
     /// then takes the new list from [`ViewSeq::nodes`].
     fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx);
+    /// Releases what the views registered.
     fn teardown(&self, state: Self::State, cx: &mut Cx);
     /// The children's root nodes, in order.
     fn nodes(state: &Self::State, out: &mut Vec<NodeId>);

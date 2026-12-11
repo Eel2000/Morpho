@@ -8,7 +8,9 @@ use std::fmt;
 /// An axis of the layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {
+    /// Left to right.
     Horizontal,
+    /// Top to bottom.
     Vertical,
 }
 
@@ -18,11 +20,21 @@ pub enum Axis {
 pub enum LayoutError {
     /// `fill_max_*` was used on an axis with infinite space, for example
     /// `fill_max_height()` inside a vertical scroll container.
-    FillMaxOnUnboundedAxis { node: NodeId, axis: Axis },
+    FillMaxOnUnboundedAxis {
+        /// The node with the modifier.
+        node: NodeId,
+        /// The unbounded axis.
+        axis: Axis,
+    },
     /// `weight` was used in a stack with unbounded space along its axis,
     /// for example inside a vertical scroll: there is no leftover space to
     /// share, so the view gets none.
-    WeightOnUnboundedAxis { node: NodeId, axis: Axis },
+    WeightOnUnboundedAxis {
+        /// The node with the modifier.
+        node: NodeId,
+        /// The unbounded axis.
+        axis: Axis,
+    },
 }
 
 impl fmt::Display for LayoutError {
@@ -203,17 +215,37 @@ impl Tree {
             | Modifier::MatchParentSize
             | Modifier::Background(_)
             | Modifier::Border { .. }
-            | Modifier::Shadow { .. }
             | Modifier::CornerRadius(_)
             | Modifier::IgnoresSafeArea
-            | Modifier::Ripple(_) => self.measure_layer(id, layer - 1, c),
+            | Modifier::Ripple(_)
+            | Modifier::Press(_)
+            | Modifier::Elevation(_)
+            | Modifier::Shadow(_)
+            | Modifier::PressTarget
+            | Modifier::Opacity(_)
+            | Modifier::Scale(_)
+            | Modifier::Rotation(_) => self.measure_layer(id, layer - 1, c),
         };
         (size, offset, (0.0, 0.0))
     }
 
     fn measure_content(&mut self, id: NodeId, c: Constraints) -> Size {
         match &self.node(id).kind {
-            Kind::Leaf(m) => c.constrain(m.measure(c)),
+            Kind::Leaf(m) => {
+                let size = c.constrain(m.measure(c));
+                // A text area taller than it shows scrolls itself.
+                let overflow = match &self.node(id).content {
+                    Some(super::Content::Field(f)) => Some(f.0.overflow.get()),
+                    _ => None,
+                };
+                if let Some(max) = overflow {
+                    let n = self.node_mut(id);
+                    n.max_scroll = max;
+                    n.scroll = n.scroll.min(max);
+                    self.mirror_field_scroll(id);
+                }
+                size
+            }
             Kind::Spacer => c.constrain(Size::default()),
             Kind::VStack(p) => {
                 let p = *p;

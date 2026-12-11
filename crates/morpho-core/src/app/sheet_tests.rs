@@ -307,7 +307,9 @@ fn a_full_screen_cover_fills_the_window_and_back_closes_it() {
     assert_eq!(scrim_alpha(&list), 0, "no scrim");
     // The page under it takes no taps; the cover reaches the top edge.
     let surface = list.commands().iter().any(|c| match c {
-        DrawCmd::FillRect { rect, color } => *color == Color::WHITE && rect.y <= 0.5,
+        DrawCmd::FillRect { rect, color } => {
+            *color == crate::theme::colors().surface && rect.y <= 0.5
+        }
         _ => false,
     });
     assert!(surface, "the surface reaches under the status bar");

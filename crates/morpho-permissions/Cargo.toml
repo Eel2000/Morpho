@@ -1,0 +1,27 @@
+[package]
+name = "morpho-permissions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["gui", "mobile", "permissions", "android", "ios"]
+categories = ["gui", "os"]
+description = "Morpho's runtime permissions: camera, microphone, location, notifications, photos and contacts on Android and iOS"
+
+# Warnings when the platform says no: only the mobile backends log.
+[target.'cfg(target_os = "android")'.dependencies]
+morpho-android.workspace = true
+log = "0.4"
+
+# The frameworks are loaded at run time (dlopen) and called through the
+# Objective-C runtime: an app that never asks for a permission links none.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+block2 = "0.6"
+log = "0.4"
+
+[lints]
+workspace = true

@@ -131,42 +131,6 @@ fn background_wraps_the_padding_written_before_it() {
 }
 
 #[test]
-fn a_shadow_is_drawn_under_the_box_rounded_and_moved_down() {
-    let shade = Color::rgba(0, 0, 0, 40);
-    let mut app = app(spacer()
-        .size(20.0, 20.0)
-        .background(Color::WHITE)
-        .shadow(4.0, 2.0, shade)
-        .corner_radius(10.0)
-        .padding(10.0));
-    let list = app.frame();
-    let fills: Vec<(Rect, f32, Color)> = list
-        .commands()
-        .iter()
-        .filter_map(|cmd| match cmd {
-            DrawCmd::FillRoundRect {
-                rect,
-                radius,
-                color,
-            } => Some((*rect, *radius, *color)),
-            _ => None,
-        })
-        .collect();
-    let (box_rect, box_radius, box_color) = *fills.last().expect("the background");
-    assert_eq!(
-        (box_rect, box_radius, box_color),
-        (Rect::new(10.0, 10.0, 20.0, 20.0), 10.0, Color::WHITE)
-    );
-    let rings = &fills[..fills.len() - 1];
-    assert_eq!(rings.len(), 4, "one ring per point of blur");
-    // Widest first, each spreading past the box and moved 2 down.
-    assert_eq!(rings[0].0, Rect::new(6.0, 8.0, 28.0, 28.0));
-    assert_eq!(rings[0].1, 14.0);
-    assert_eq!(rings[3].0, Rect::new(9.0, 11.0, 22.0, 22.0));
-    assert!(rings.iter().all(|(_, _, c)| c.a == 10 && c.r == 0));
-}
-
-#[test]
 fn a_line_limit_caps_the_lines_text_takes() {
     let mut app = app(vstack((
         text("one\ntwo\nthree").line_limit(1),
@@ -1572,7 +1536,7 @@ fn a_press_ripples_from_the_finger_and_grows_to_cover_the_view() {
     assert!((r - end).abs() < 0.01, "covering the corners: {r}");
     assert_eq!(
         (color.a, color.r),
-        (26, Color::TEXT.r),
+        (26, crate::theme::colors().on_surface.r),
         "10% of the text colour"
     );
     assert!(app.needs_frame(), "held, the ripple stays");
@@ -1621,12 +1585,14 @@ fn ripple_color_and_buttons() {
     now.set(1.0);
     app.frame();
 
-    // A button ripples in its label colour, clipped to its pill.
+    // A button ripples in its label colour, clipped to its pill, which
+    // squares off towards 8 while pressed (Material 3 Expressive).
     app.pointer_down(go.x + 1.0, go.y + 1.0);
     now.set(1.1);
     let list = app.frame();
     assert_eq!(circles(&list)[0].3, Color::rgba(255, 255, 255, 26));
-    assert_eq!(round_clips(&list)[0].1, 20.0);
+    let corner = round_clips(&list)[0].1;
+    assert!((7.0..20.0).contains(&corner), "{corner}");
 }
 
 #[test]

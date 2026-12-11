@@ -2,7 +2,7 @@ use morpho_core::prelude::*;
 
 use crate::components::{nav_row, primary_button, screen, tonal_button};
 use crate::routes::Page;
-use crate::theme::MUTED;
+use crate::theme::muted;
 
 /// Fruit for the "sheet per item" demo.
 const FRUIT: [&str; 4] = ["Apples", "Mangoes", "Passion fruit", "Bananas"];
@@ -31,11 +31,11 @@ pub fn moving() -> impl View {
             primary_button("Medium and large", move || detents.set(true)).fill_max_width(),
             text("Opens at half height. Drag it up to full height, down to half, or down again to close it; a quick flick goes one step.")
                 .font_size(14.0)
-                .color(MUTED),
+                .color(muted()),
             tonal_button("A sheet that stays", move || form.set(true)).fill_max_width(),
             text("A drag down springs back, and a tap outside or back does nothing: only its buttons close it.")
                 .font_size(14.0)
-                .color(MUTED),
+                .color(muted()),
             tonal_button("Full-screen cover", move || cover.set(true)).fill_max_width(),
             text("A sheet per item").font_size(17.0).bold(),
             vstack(rows).spacing(8.0),
@@ -75,7 +75,7 @@ fn staying_form(open: State<bool>) -> impl View {
     let name = state(String::new());
     vstack((
         text("A sheet that stays").font_size(20.0).bold(),
-        text("Try to swipe it away.").font_size(15.0).color(MUTED),
+        text("Try to swipe it away.").font_size(15.0).color(muted()),
         text_field(name).placeholder("Your name").fill_max_width(),
         hstack((
             tonal_button("Cancel", move || open.set(false)),
@@ -95,7 +95,7 @@ fn item_sheet(name: &'static str, picked: State<Option<usize>>) -> impl View {
         text(name).font_size(22.0).bold(),
         text("Built from the item that was tapped. Closing it sets the item back to None.")
             .font_size(15.0)
-            .color(MUTED),
+            .color(muted()),
         primary_button("Done", move || picked.set(None)).fill_max_width(),
     ))
     .spacing(12.0)
@@ -109,7 +109,7 @@ fn cover_page(open: State<bool>) -> impl View {
         text("Full-screen cover").font_size(28.0).bold(),
         text("It slides up over everything, with no scrim. Back closes it, or this button.")
             .font_size(15.0)
-            .color(MUTED),
+            .color(muted()),
         spacer(),
         primary_button("Close", move || open.set(false)).fill_max_width(),
     ))

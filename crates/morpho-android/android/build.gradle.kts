@@ -20,9 +20,10 @@ android {
 // The rustls platform verifier's Kotlin component, when the app's Rust code
 // uses it. The app's settings script reads its version from `cargo tree` and
 // adds rustls's Maven repository (examples/counter/android/settings.gradle.kts).
-val rustlsVerifier = gradle.extensions.extraProperties.let {
-    if (it.has("morpho.rustlsVerifier")) it.get("morpho.rustlsVerifier") as String? else null
-}
+val rustlsVerifier =
+    gradle.extensions.extraProperties.let {
+        if (it.has("morpho.rustlsVerifier")) it.get("morpho.rustlsVerifier") as String? else null
+    }
 dependencies {
     if (rustlsVerifier != null) {
         implementation("org.rustls:rustls-platform-verifier:$rustlsVerifier")

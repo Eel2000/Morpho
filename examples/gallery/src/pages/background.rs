@@ -5,7 +5,7 @@ use morpho_io::{background as on_io_thread, background_stream, stream, tokio};
 
 use crate::components::{heading, primary_button, progress_bar, screen, tonal_button};
 use crate::routes::Page;
-use crate::theme::{ACCENT, MUTED};
+use crate::theme::{accent, muted};
 
 /// How many ticks the stream sends.
 const TICKS: u32 = 50;
@@ -26,7 +26,7 @@ pub fn background() -> impl View {
     let job_view =
         text(result.get())
             .font_size(14.0)
-            .color(ACCENT)
+            .color(accent())
             .task_id(job.get(), async move {
                 if job.get() == 0 {
                     return;
@@ -84,7 +84,7 @@ pub fn background() -> impl View {
                 ticker,
                 text(format!("Tick {} of {TICKS}", tick.get()))
                     .font_size(14.0)
-                    .color(MUTED),
+                    .color(muted()),
                 hstack((
                     primary_button("Start", move || {
                         run.update(|r| *r += 1);
@@ -102,5 +102,5 @@ pub fn background() -> impl View {
 }
 
 fn note(label: &str) -> impl View {
-    text(label).font_size(14.0).color(MUTED)
+    text(label).font_size(14.0).color(muted())
 }

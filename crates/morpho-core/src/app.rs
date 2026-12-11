@@ -10,7 +10,7 @@ use crate::layout::{Alignment, Constraints, Insets, Modifier};
 use crate::text::TextSystem;
 use crate::tree::{Axis, Ink, Kind, NodeId};
 use crate::view::{apply_pending, Cx, View};
-use crate::{env, runtime, Color, DisplayList, DrawCmd, Size};
+use crate::{env, runtime, DisplayList, DrawCmd, Size};
 
 /// How far (logical pixels) a pointer moves before it is a drag, not a tap.
 const TOUCH_SLOP: f32 = 8.0;
@@ -59,11 +59,35 @@ struct PendingPress {
 /// A ripple on screen.
 struct Ripple {
     node: NodeId,
-    /// Touch point from the node's top-left corner.
+    /// Where the effect draws: the node, or a part of it marked with
+    /// `.press_target()`.
+    target: NodeId,
+    /// Touch point from the target's top-left corner.
     origin: (f32, f32),
     start: f64,
     /// When the finger lifted (or the press was cancelled).
     released: Option<f64>,
+    effect: crate::view::PressEffect,
+    color: crate::Color,
+    /// How far the press has gone in, on a spring (0 out, 1 in; it
+    /// overshoots on the way back).
+    amount: f32,
+    velocity: f32,
+    stepped: f64,
+}
+
+/// The springs a press moves on: quick and firm going in, bouncy coming
+/// back (Material 3 Expressive's fast spatial spring; on iOS a spring with
+/// a little bounce, like an interactive glass control).
+fn press_spring(look: crate::env::Look, released: bool) -> (f32, f32) {
+    match (released, look) {
+        (false, _) => (1600.0, 1.0),
+        (true, crate::env::Look::Material) => match crate::animation::motion_scheme() {
+            crate::animation::MotionScheme::Expressive => (800.0, 0.6),
+            crate::animation::MotionScheme::Standard => (1400.0, 0.9),
+        },
+        (true, crate::env::Look::Cupertino) => (320.0, 0.7),
+    }
 }
 
 /// A scroll still moving after a fast release.
@@ -76,6 +100,8 @@ struct Fling {
 
 type Teardown = Box<dyn FnOnce(&mut Cx)>;
 
+/// A running app: its views, their tree and what the host feeds it (size, input, appearance). Hosts
+/// own one, call [`App::frame`] for each frame and pass the events they receive.
 pub struct App {
     cx: Cx,
     /// The window: a `zstack` holding `base`, then each presented layer's
@@ -90,12 +116,13 @@ pub struct App {
     /// Device pixels per logical pixel, for pixel snapping.
     scale: f32,
     safe_area: Insets,
-    background: Color,
     needs_frame: Rc<Cell<bool>>,
     /// Node under the pointer when it went down, if it has a tap handler.
     pressed: Option<NodeId>,
     pointer: Option<Pointer>,
     fling: Option<Fling>,
+    /// Scrolls pulled past an edge, or springing back (`overscroll.rs`).
+    overscrolls: Vec<overscroll::Pull>,
     pending_press: Option<PendingPress>,
     ripples: Vec<Ripple>,
     /// Seconds since some fixed point; replaced in tests.
@@ -116,6 +143,16 @@ pub struct App {
     /// date (a second tap on a row that already pushed a screen would push
     /// it again). Fingers are never that fast unless a frame is slow.
     tapped: bool,
+}
+
+impl std::fmt::Debug for App {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("App")
+            .field("size", &self.size)
+            .field("scale", &self.scale)
+            .field("safe_area", &self.safe_area)
+            .finish_non_exhaustive()
+    }
 }
 
 impl App {
@@ -145,11 +182,11 @@ impl App {
             size: Size::default(),
             scale: 1.0,
             safe_area: Insets::default(),
-            background: Color::WHITE,
             needs_frame,
             pressed: None,
             pointer: None,
             fling: None,
+            overscrolls: Vec::new(),
             pending_press: None,
             ripples: Vec::new(),
             clock: {
@@ -187,6 +224,36 @@ impl App {
     /// The window area covered by system bars and cutouts, logical pixels.
     /// The root view is laid out inside it unless it uses `.ignores_safe_area()`;
     /// components read it with [`crate::env::safe_area`].
+    /// Light or dark, as the system is set; hosts report it at start and
+    /// when it changes. Components reading [`crate::theme::colors`] rebuild.
+    pub fn set_appearance(&mut self, appearance: crate::theme::Appearance) {
+        crate::theme::set_system_appearance(appearance);
+        // The window's colour changes even if no component reads the theme.
+        self.needs_frame.set(true);
+    }
+
+    /// The wallpaper's palettes (Android 12+), for themes with
+    /// `dynamic_color(true)`; `None` where the system has none.
+    pub fn set_dynamic_palettes(&mut self, palettes: Option<crate::theme::Palettes>) {
+        crate::theme::set_dynamic_palettes(palettes);
+        self.needs_frame.set(true);
+    }
+
+    /// How much larger the user wants text (Android's font scale, iOS's
+    /// Dynamic Type as a factor); `Font` styles follow it.
+    pub fn set_font_scale(&mut self, scale: f32) {
+        crate::font::set_font_scale(scale);
+        self.needs_frame.set(true);
+    }
+
+    /// The system's "reduce motion" setting: animations jump to their end.
+    pub fn set_reduce_motion(&mut self, reduce: bool) {
+        crate::animation::set_reduce_motion(reduce);
+        self.needs_frame.set(true);
+    }
+
+    /// The system bars and cutouts, in logical pixels: content stays inside them unless the root
+    /// view ignores the safe area.
     pub fn set_safe_area(&mut self, insets: Insets) {
         if insets != self.safe_area {
             self.safe_area = insets;
@@ -253,6 +320,8 @@ impl App {
     /// Recomposes what changed, lays out and paints. Logical pixels.
     pub fn frame(&mut self) -> DisplayList {
         self.needs_frame.set(false);
+        // Values that are still animating move to this frame's time.
+        crate::animation::begin_frame((self.clock)());
         self.run_work();
         // Layers that finished leaving go; new ones start moving.
         self.step_layers();
@@ -277,18 +346,29 @@ impl App {
             apply_pending(&mut self.cx);
             self.layout();
         }
+        // `scroll(..).scroll_offset(state)`: the state follows the offset,
+        // and an offset the app set scrolls there.
+        let offsets_moved = self.cx.tree.sync_scroll_states();
         self.place_layers();
         // Menus next to their buttons, now that both are laid out.
         self.place_popups();
         // After layout, which gives the actions' widths.
         let swipes_moving = self.step_swipes();
+        // Before the refresh, whose Cupertino indicator sits in the bounce.
+        let overscroll_moving = self.step_overscroll();
         let refresh_moving = self.step_refresh();
         let spinners_turning = self.step_spinners();
+        // Views coming in and pictures of views going out.
+        let transitions_moving = self
+            .cx
+            .tree
+            .step_transitions(crate::animation::frame_time());
         self.fire_long_press();
         self.step_ripples();
         self.blink_caret();
         let mut list = DisplayList::new();
-        list.push(DrawCmd::Clear(self.background));
+        // The theme's surface, light or dark.
+        list.push(DrawCmd::Clear(crate::theme::app_colors().surface));
         self.paint_layers(&mut list);
         self.paint_magnifier(&mut list);
         self.paint_handles(&mut list);
@@ -305,7 +385,11 @@ impl App {
             || sheets_moving
             || swipes_moving
             || refresh_moving
+            || overscroll_moving
             || spinners_turning
+            || offsets_moved
+            || crate::animation::any_moving()
+            || transitions_moving
         {
             runtime::request_frame();
         }
@@ -322,11 +406,36 @@ impl App {
                 self.start_ripple(p.node, p.origin, None);
             }
         }
+        let look = crate::env::look();
+        for r in &mut self.ripples {
+            // Held at least as long as the ripple grows, so a quick tap
+            // still shows.
+            let out = r
+                .released
+                .is_some_and(|up| now >= fade_out_start(r.start, up));
+            let (k, z) = press_spring(look, out);
+            let goal = if out { 0.0 } else { 1.0 };
+            let c = 2.0 * z * k.sqrt();
+            // A long gap (no frames while nothing showed) is caught up, up to 1 s.
+            let mut dt = (now - r.stepped).clamp(0.0, 1.0) as f32;
+            while dt > 0.0 {
+                let h = dt.min(1.0 / 240.0);
+                r.velocity += (-k * (r.amount - goal) - c * r.velocity) * h;
+                r.amount += r.velocity * h;
+                dt -= h;
+            }
+            r.stepped = now;
+        }
         let tree = &self.cx.tree;
         self.ripples.retain(|r| {
-            tree.contains(r.node)
-                && r.released
-                    .is_none_or(|up| now < fade_out_start(r.start, up) + RIPPLE_FADE_OUT)
+            let fading = r
+                .released
+                .is_none_or(|up| now < fade_out_start(r.start, up) + RIPPLE_FADE_OUT);
+            // Only scales and shapes move on the spring.
+            let springs =
+                r.effect.scale.is_some() || r.effect.corner.is_some() || r.effect.lift.is_some();
+            let springing = springs && (r.amount.abs() > 0.002 || r.velocity.abs() > 0.02);
+            tree.contains(r.node) && tree.contains(r.target) && (fading || springing)
         });
         self.cx.tree.ink = self
             .ripples
@@ -340,11 +449,14 @@ impl App {
                         as f32
                 });
                 Ink {
-                    node: r.node,
+                    target: r.target,
                     origin: r.origin,
                     grow: fast_out_slow_in(grown),
                     travel: grown,
                     alpha: fade_in.min(fade_out),
+                    amount: r.amount,
+                    effect: r.effect,
+                    color: r.color,
                 }
             })
             .collect();
@@ -352,11 +464,39 @@ impl App {
 
     fn start_ripple(&mut self, node: NodeId, origin: (f32, f32), released: Option<f64>) {
         let now = (self.clock)();
+        let tree = &self.cx.tree;
+        let modifiers = tree.modifiers(node);
+        let color = modifiers
+            .iter()
+            .rev()
+            .find_map(|m| match *m {
+                Modifier::Ripple(c) => Some(c),
+                _ => None,
+            })
+            .unwrap_or(crate::theme::colors().on_surface);
+        let effect = modifiers
+            .iter()
+            .rev()
+            .find_map(|m| match *m {
+                Modifier::Press(e) => Some(e),
+                _ => None,
+            })
+            .unwrap_or_else(|| crate::view::PressEffect::platform(crate::env::look()));
+        // The finger, from the target's corner rather than the node's.
+        let target = tree.press_target(node).unwrap_or(node);
+        let (f, t) = (tree.frame(node), tree.frame(target));
+        let origin = (origin.0 + f.x - t.x, origin.1 + f.y - t.y);
         self.ripples.push(Ripple {
             node,
+            target,
             origin,
             start: now,
             released,
+            effect,
+            color: effect.ripple_color.unwrap_or(color),
+            amount: 0.0,
+            velocity: 0.0,
+            stepped: now,
         });
         self.repaint();
     }
@@ -445,10 +585,18 @@ impl App {
         let decay = (-dt / FLING_TIME_CONSTANT).exp();
         let want = fling.velocity * FLING_TIME_CONSTANT * (1.0 - decay);
         let moved = self.cx.tree.scroll_by(fling.node, want);
+        let hit_end = (moved - want).abs() > 0.01;
+        if hit_end {
+            // Its speed when it reached the edge carries it past and back,
+            // from then: `moved` = v T (1 - e^(-t/T)) gives that moment.
+            let left = (1.0 - moved / (fling.velocity * FLING_TIME_CONSTANT)).max(1e-6);
+            let reached = fling.time - (FLING_TIME_CONSTANT * left.ln()) as f64;
+            self.overscroll_absorb(fling.node, fling.velocity * left, reached);
+            return;
+        }
         fling.velocity *= decay;
         fling.time = now;
-        let hit_end = (moved - want).abs() > 0.01;
-        if !hit_end && fling.velocity.abs() > FLING_STOP_SPEED {
+        if fling.velocity.abs() > FLING_STOP_SPEED {
             self.fling = Some(fling);
         }
     }
@@ -493,7 +641,9 @@ impl App {
         // A missed release: the sheet it held settles.
         self.sheet_drag_cancel();
         self.scrim_press = self.scrim_at(x, y);
-        let stopped_fling = self.fling.take().is_some();
+        // A scroll springing back stops where it is, as a fling does.
+        let caught = self.catch_overscroll(x, y);
+        let stopped_fling = self.fling.take().is_some() || caught;
         self.pressed = if stopped_fling || self.tapped {
             None
         } else {
@@ -560,6 +710,22 @@ impl App {
         }
         let refreshable = self.refreshable_scrolls();
         let now = (self.clock)();
+        // Before a drag starts: which scrolls under the finger can be
+        // pulled past their start and their end.
+        let overscrollable: Vec<(NodeId, bool, bool)> = match &self.pointer {
+            Some(p) if p.drag.is_none() => p
+                .scrolls
+                .iter()
+                .map(|&s| {
+                    (
+                        s,
+                        self.can_overscroll(s, true),
+                        self.can_overscroll(s, false),
+                    )
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         let Some(p) = &mut self.pointer else {
             return;
         };
@@ -575,12 +741,39 @@ impl App {
                 Axis::Horizontal
             };
             let tree = &self.cx.tree;
-            let target = p.scrolls.iter().copied().find(|&s| {
+            let can_scroll = |s: NodeId| {
                 tree.scroll_axis(s) == Some(axis)
                     && (tree.max_scroll(s) > 0.0
                             // A pull to refresh, even when the content fits.
                             || (axis == Axis::Vertical && dy > 0.0 && refreshable.contains(&s)))
-            });
+            };
+            // The innermost that can still move this way (a text area at
+            // its end hands the drag to the page), else the innermost that
+            // can be pulled past its edge this way, else the innermost.
+            let forward = if axis == Axis::Vertical { dy } else { dx } < 0.0;
+            let can_move = |s: NodeId| {
+                let at = tree.scroll_offset(s);
+                if forward {
+                    at < tree.max_scroll(s)
+                } else {
+                    // At the top, a pull to refresh still takes it.
+                    at > 0.0 || (axis == Axis::Vertical && refreshable.contains(&s))
+                }
+            };
+            let target = p
+                .scrolls
+                .iter()
+                .copied()
+                .find(|&s| can_scroll(s) && can_move(s))
+                .or_else(|| {
+                    overscrollable
+                        .iter()
+                        .find(|&&(s, start, end)| {
+                            tree.scroll_axis(s) == Some(axis) && if forward { end } else { start }
+                        })
+                        .map(|&(s, _, _)| s)
+                })
+                .or_else(|| p.scrolls.iter().copied().find(|&s| can_scroll(s)));
             let Some(node) = target else {
                 return;
             };
@@ -607,12 +800,12 @@ impl App {
         p.last = (x, y);
         p.samples.push((now, along((x, y))));
         p.samples.retain(|(t, _)| now - t <= VELOCITY_WINDOW);
-        if axis == Axis::Vertical && self.refresh_drag(node, delta) {
+        // Material's pull to refresh takes the top, unless the scroll is
+        // already pulled past an edge.
+        if axis == Axis::Vertical && !self.pulled(node) && self.refresh_drag(node, delta) {
             return;
         }
-        if self.cx.tree.scroll_by(node, delta) != 0.0 {
-            self.repaint();
-        }
+        self.overscroll_drag(node, delta);
     }
 
     /// The pointer was released. A tap fires when it is released over the
@@ -627,6 +820,14 @@ impl App {
             }
             return;
         }
+        // Whatever the touch became, what it pulled past an edge or caught
+        // springs back; a drag that pulled does not fling.
+        let held = self
+            .pointer
+            .as_ref()
+            .and_then(|p| p.drag)
+            .map(|(node, _)| node);
+        let pulled = self.overscroll_release(held);
         if self.edge_swipe_up(x) {
             return;
         }
@@ -662,7 +863,7 @@ impl App {
             slid = p.slid;
             if let Some((node, _)) = p.drag {
                 dragged = true;
-                if !self.refresh_release(node) {
+                if !self.refresh_release(node) && !pulled {
                     self.start_fling(node, &p.samples);
                 }
             }
@@ -702,6 +903,7 @@ impl App {
     /// The system took the pointer (a gesture elsewhere). A drag stops where
     /// it is.
     pub fn pointer_cancel(&mut self) {
+        self.overscroll_release(None);
         self.edge_swipe_cancel();
         self.swipe_cancel();
         self.slider_cancel();
@@ -805,11 +1007,13 @@ impl Drop for App {
     }
 }
 
+mod accessibility;
 mod ime;
 mod layers;
 mod magnifier;
 mod menu;
 mod navigate;
+mod overscroll;
 mod popup;
 mod refresh;
 mod select;
@@ -832,6 +1036,8 @@ mod layer_tests;
 mod list_tests;
 #[cfg(test)]
 mod menu_tests;
+#[cfg(test)]
+mod overscroll_tests;
 #[cfg(test)]
 mod picker_tests;
 #[cfg(test)]

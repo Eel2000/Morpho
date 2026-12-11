@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
 use super::{
-    component, hstack, icon, spacer, text, vstack, zstack, Cx, Glyph, Text, View, ViewExt,
+    component, hstack, spacer, text, tinted, vstack, zstack, Cx, Icon, Text, View, ViewExt,
 };
 use crate::env::{look, safe_area, Look};
 use crate::layout::{Align, Alignment, Insets, Modifier};
@@ -29,24 +29,48 @@ use crate::tree::{Kind, NodeId};
 use crate::Color;
 
 mod material {
+    use crate::theme::colors;
     use crate::Color;
-    pub const CONTAINER: Color = Color::rgb(0xF3, 0xED, 0xF7);
-    pub const INDICATOR: Color = Color::rgb(0xE8, 0xDE, 0xF8);
-    pub const ON_INDICATOR: Color = Color::rgb(0x1D, 0x19, 0x2B);
-    pub const ON_SURFACE: Color = Color::rgb(0x1D, 0x1B, 0x20);
-    pub const ON_SURFACE_VARIANT: Color = Color::rgb(0x49, 0x45, 0x4F);
-    pub const ERROR: Color = Color::rgb(0xB3, 0x26, 0x1E);
+    pub fn container() -> Color {
+        colors().surface_container
+    }
+    pub fn indicator() -> Color {
+        colors().secondary_container
+    }
+    pub fn on_indicator() -> Color {
+        colors().on_secondary_container
+    }
+    pub fn on_surface() -> Color {
+        colors().on_surface
+    }
+    pub fn on_surface_variant() -> Color {
+        colors().on_surface_variant
+    }
+    pub fn error() -> Color {
+        colors().error
+    }
     /// Material 3's navigation bar.
     pub const BAR_HEIGHT: f32 = 80.0;
 }
 
 mod cupertino {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const BAR: Color = Color::rgb(0xF9, 0xF9, 0xF9);
-    pub const SEPARATOR: Color = Color::rgba(0, 0, 0, 77);
-    pub const BLUE: Color = Color::rgb(0x00, 0x7A, 0xFF);
-    pub const GRAY: Color = Color::rgb(0x99, 0x99, 0x99);
-    pub const RED: Color = Color::rgb(0xFF, 0x3B, 0x30);
+    pub fn bar() -> Color {
+        light_dark(Color::rgb(0xF9, 0xF9, 0xF9), Color::rgb(0x16, 0x16, 0x16))
+    }
+    pub fn separator() -> Color {
+        colors().separator
+    }
+    pub fn blue() -> Color {
+        colors().primary
+    }
+    pub fn gray() -> Color {
+        light_dark(Color::rgb(0x99, 0x99, 0x99), Color::rgb(0x8E, 0x8E, 0x93))
+    }
+    pub fn red() -> Color {
+        colors().error
+    }
     /// `UITabBar` without the home indicator.
     pub const BAR_HEIGHT: f32 = 49.0;
 }
@@ -105,16 +129,25 @@ type BadgeFn = Rc<dyn Fn() -> Option<String>>;
 /// One tab of a [`tab_view`]: see [`tab`].
 pub struct Tab {
     label: String,
-    icon: Glyph,
+    icon: Icon,
     content: AnyView,
     badge: Option<BadgeFn>,
 }
 
+impl std::fmt::Debug for Tab {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tab")
+            .field("label", &self.label)
+            .field("icon", &self.icon)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A tab with its label and icon in the bar, showing `content` when picked.
-pub fn tab(label: impl Into<String>, icon: Glyph, content: impl View) -> Tab {
+pub fn tab(label: impl Into<String>, icon: impl Into<Icon>, content: impl View) -> Tab {
     Tab {
         label: label.into(),
-        icon,
+        icon: icon.into(),
         content: content.any(),
         badge: None,
     }
@@ -135,6 +168,7 @@ impl Tab {
 
 /// The tabs of a [`tab_view`]: a tuple of [`Tab`]s, an array or a `Vec`.
 pub trait TabSeq {
+    /// The tabs, in order.
     fn into_tabs(self) -> Vec<Tab>;
 }
 
@@ -177,7 +211,7 @@ tab_tuple!(a, b, c, d, e, f);
 /// A tab's bar item.
 struct TabItem {
     label: String,
-    icon: Glyph,
+    icon: Icon,
     badge: Option<BadgeFn>,
 }
 
@@ -186,6 +220,15 @@ pub struct TabView {
     pages: Rc<Vec<AnyView>>,
     items: Rc<Vec<TabItem>>,
     selection: Option<State<usize>>,
+}
+
+impl std::fmt::Debug for TabView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TabView")
+            .field("pages", &self.pages.len())
+            .field("selection", &self.selection)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Tabs with a bar at the bottom: Material 3's navigation bar, or the iOS
@@ -363,8 +406,8 @@ fn bar(
     bottom: f32,
 ) -> AnyView {
     let (color, height) = match look {
-        Look::Material => (material::CONTAINER, material::BAR_HEIGHT),
-        Look::Cupertino => (cupertino::BAR, cupertino::BAR_HEIGHT),
+        Look::Material => (material::container(), material::BAR_HEIGHT),
+        Look::Cupertino => (cupertino::bar(), cupertino::BAR_HEIGHT),
     };
     let row: Vec<AnyView> = items
         .iter()
@@ -383,6 +426,8 @@ fn bar(
                         selection.set(i);
                     }
                 })
+                .accessibility_role(crate::accessibility::AccessibilityRole::Tab)
+                .accessibility_selected(picked)
                 .any()
         })
         .collect();
@@ -390,7 +435,7 @@ fn bar(
     let column = match look {
         Look::Material => vstack((row,)).any(),
         Look::Cupertino => vstack((
-            block(cupertino::SEPARATOR).height(0.5).fill_max_width(),
+            block(cupertino::separator()).height(0.5).fill_max_width(),
             row,
         ))
         .any(),
@@ -411,38 +456,54 @@ fn bar(
 /// Material 3: the icon in a pill when selected, the label under it.
 fn material_item(item: &TabItem, picked: bool, badge: Option<String>) -> AnyView {
     let (tint, label) = if picked {
-        (material::ON_INDICATOR, material::ON_SURFACE)
+        (material::on_indicator(), material::on_surface())
     } else {
-        (material::ON_SURFACE_VARIANT, material::ON_SURFACE_VARIANT)
+        (
+            material::on_surface_variant(),
+            material::on_surface_variant(),
+        )
     };
-    let pill = spacer().size(64.0, 32.0).corner_radius(16.0);
-    let pill = if picked {
-        pill.background(material::INDICATOR).any()
-    } else {
-        pill.any()
-    };
+    // The press ripples in the pill's place, not over the whole tab, and
+    // the selected pill grows in from the middle on a spring.
+    let pill = spacer().size(64.0, 32.0).corner_radius(16.0).press_target();
+    let selected_pill = picked.then(|| {
+        block(material::indicator())
+            .size(64.0, 32.0)
+            .corner_radius(16.0)
+            .transition(
+                crate::animation::Transition::scale(0.4)
+                    .and(crate::animation::Transition::fade())
+                    .animation(crate::animation::Animation::spatial(
+                        crate::animation::MotionSpeed::Fast,
+                    )),
+            )
+    });
     let badge = badge.map(|b| match b.is_empty() {
         // Small: a 6 dp dot at the icon's top end.
         true => zstack(
             spacer()
                 .size(6.0, 6.0)
-                .background(material::ERROR)
+                .background(material::error())
                 .corner_radius(3.0),
         )
         .offset(40.0, 4.0)
         .any(),
         // Large: 16 dp tall, from the icon's centre plus 4 dp.
-        false => zstack(text(b).font_size(11.0).color(Color::WHITE))
-            .alignment(Alignment::CENTER)
-            .padding_insets(Insets::symmetric(4.0, 0.0))
-            .modifier(min_size(16.0, 16.0))
-            .background(material::ERROR)
-            .corner_radius(8.0)
-            .offset(36.0, 0.0)
-            .any(),
+        false => zstack(
+            text(b)
+                .font_size(11.0)
+                .color(crate::theme::colors().on_error),
+        )
+        .alignment(Alignment::CENTER)
+        .padding_insets(Insets::symmetric(4.0, 0.0))
+        .modifier(min_size(16.0, 16.0))
+        .background(material::error())
+        .corner_radius(8.0)
+        .offset(36.0, 0.0)
+        .any(),
     });
     let indicator = zstack((
-        zstack((pill, icon(item.icon.clone().color(tint), 24.0))).alignment(Alignment::CENTER),
+        zstack((pill, selected_pill, tinted(&item.icon, tint, 24.0))).alignment(Alignment::CENTER),
         badge,
     ));
     vstack((
@@ -458,9 +519,9 @@ fn material_item(item: &TabItem, picked: bool, badge: Option<String>) -> AnyView
 /// iOS: the icon over a small label, both tinted blue when selected.
 fn cupertino_item(item: &TabItem, picked: bool, badge: Option<String>) -> AnyView {
     let tint = if picked {
-        cupertino::BLUE
+        cupertino::blue()
     } else {
-        cupertino::GRAY
+        cupertino::gray()
     };
     let badge = badge.map(|b| {
         let dot = b.is_empty();
@@ -472,11 +533,11 @@ fn cupertino_item(item: &TabItem, picked: bool, badge: Option<String>) -> AnyVie
             } else {
                 min_size(18.0, 18.0)
             })
-            .background(cupertino::RED)
+            .background(cupertino::red())
             .corner_radius(9.0)
             .offset(15.0, -4.0)
     });
-    let glyph = zstack((icon(item.icon.clone().color(tint), 25.0), badge));
+    let glyph = zstack((tinted(&item.icon, tint, 25.0), badge));
     vstack((glyph, text(item.label.clone()).font_size(10.0).color(tint)))
         .spacing(2.0)
         .alignment(Align::Center)

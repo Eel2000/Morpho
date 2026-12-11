@@ -8,7 +8,7 @@ use std::cell::Cell;
 
 use jni_sys::{jclass, jmethodID, jvalue, JNIEnv, JNI_FALSE, JNI_TRUE};
 
-use super::HOST;
+use super::{invalidate, with_host, HOST};
 
 #[allow(clippy::missing_const_for_thread_local)]
 mod tls {
@@ -29,6 +29,8 @@ use tls::{SENT, SET_WANTED};
 /// `env` is the main thread's live env.
 pub(super) unsafe fn init(env: *mut JNIEnv) {
     SENT.set(None);
+    // SAFETY: `env` is live (the caller's contract); FindClass, GetStaticMethodID
+    // and NewGlobalRef are always in the JNI function table.
     unsafe {
         let f = &**env;
         let class = (f.FindClass.unwrap())(env, c"dev/morpho/MorphoBack".as_ptr());
@@ -77,4 +79,16 @@ pub(super) fn flush() {
             (f.ExceptionClear.unwrap())(env);
         }
     }
+}
+
+/// `nativeBack`: the back button or gesture. Closes what Morpho has open
+/// (a sheet, a dialog, the edit menu) and returns true, or returns false
+/// so the activity lets the system handle it.
+pub fn pressed() -> bool {
+    let mut handled = false;
+    with_host(|host| handled = host.ui.back());
+    if handled {
+        invalidate();
+    }
+    handled
 }

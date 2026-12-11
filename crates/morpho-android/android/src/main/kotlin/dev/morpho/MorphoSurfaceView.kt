@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 
@@ -17,7 +18,10 @@ import android.view.inputmethod.InputConnection
  * itself with the NDK choreographer.
  */
 @SuppressLint("ViewConstructor")
-internal class MorphoSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+internal class MorphoSurfaceView(
+    context: Context,
+) : SurfaceView(context),
+    SurfaceHolder.Callback {
     init {
         holder.addCallback(this)
         isFocusable = true
@@ -56,7 +60,12 @@ internal class MorphoSurfaceView(context: Context) : SurfaceView(context), Surfa
         // Size and format arrive in surfaceChanged, which always follows.
     }
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+    override fun surfaceChanged(
+        holder: SurfaceHolder,
+        format: Int,
+        width: Int,
+        height: Int,
+    ) {
         MorphoNative.nativeSurfaceChanged(holder.surface)
     }
 
@@ -68,7 +77,14 @@ internal class MorphoSurfaceView(context: Context) : SurfaceView(context), Surfa
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         MorphoIme.view = this
+        MorphoAccessibility.attach(this)
     }
+
+    /** TalkBack's view of what Rust draws: one virtual child per node. */
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = MorphoAccessibility.provider
+
+    /** Touch exploration: TalkBack reads what is under the finger. */
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean = MorphoAccessibility.hover(event) || super.dispatchHoverEvent(event)
 
     override fun onDetachedFromWindow() {
         if (MorphoIme.view === this) MorphoIme.view = null
@@ -90,7 +106,10 @@ internal class MorphoSurfaceView(context: Context) : SurfaceView(context), Surfa
     }
 
     /** Hardware keyboards send key events to the view, not to the connection. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    override fun onKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
         val session = MorphoIme.session
         if (session >= 0 && MorphoIme.key(session, event)) return true
         return super.onKeyDown(keyCode, event)

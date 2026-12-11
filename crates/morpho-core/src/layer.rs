@@ -20,6 +20,7 @@ pub struct LayerId(u64);
 /// A timing curve: progress in, eased progress out, both 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Curve {
+    /// Constant speed.
     Linear,
     /// A CSS-style `cubic-bezier(x1, y1, x2, y2)`.
     CubicBezier(f32, f32, f32, f32),
@@ -36,6 +37,7 @@ impl Curve {
     /// settles without overshoot.
     pub const IOS_EASE_OUT: Curve = Curve::CubicBezier(0.25, 0.1, 0.25, 1.0);
 
+    /// The eased progress at `t` (0 to 1).
     pub fn apply(self, t: f32) -> f32 {
         let t = t.clamp(0.0, 1.0);
         match self {
@@ -76,6 +78,7 @@ pub struct Appearance {
     /// Scale around the content's centre. Drawing only: input and frames
     /// ignore it.
     pub scale: f32,
+    /// The opacity, 0 to 1.
     pub opacity: f32,
 }
 
@@ -98,16 +101,20 @@ impl Default for Appearance {
 /// One direction of a layer's transition.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Timing {
+    /// How long it lasts, in seconds.
     pub duration: f64,
+    /// Its easing.
     pub curve: Curve,
 }
 
 impl Timing {
+    /// No transition.
     pub const INSTANT: Timing = Timing {
         duration: 0.0,
         curve: Curve::Linear,
     };
 
+    /// A transition `duration` seconds long on `curve`.
     pub const fn new(duration: f64, curve: Curve) -> Self {
         Self { duration, curve }
     }
@@ -129,8 +136,11 @@ pub struct LayerStyle {
     pub dismiss_on_back: bool,
     /// The content is laid out under the system bars.
     pub ignores_safe_area: bool,
+    /// How the layer looks while hidden: where it enters from and leaves to.
     pub hidden: Appearance,
+    /// How it comes in.
     pub enter: Timing,
+    /// How it goes out.
     pub exit: Timing,
 }
 

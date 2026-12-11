@@ -24,6 +24,8 @@
 //! panics (category `Morpho`); `run --debug` attaches LLDB (docs/debugging.md).
 
 #[cfg(target_os = "ios")]
+mod a11y;
+#[cfg(target_os = "ios")]
 mod gpu;
 #[cfg(target_os = "ios")]
 #[doc(hidden)]

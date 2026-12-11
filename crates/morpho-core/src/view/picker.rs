@@ -12,7 +12,8 @@ use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
 use super::menu::{anchored, PopupRow};
-use super::{component, hstack, icon, text, zstack, Cx, Glyph, Role, Text, View, ViewExt};
+use super::{component, glyph_icon, hstack, text, zstack, Cx, Glyph, Role, Text, View, ViewExt};
+use crate::animation::{animate, Animation, MotionSpeed};
 use crate::env::{look, Look};
 use crate::layout::{Align, Alignment, Insets};
 use crate::runtime::{state, State};
@@ -20,21 +21,41 @@ use crate::tree::NodeId;
 use crate::Color;
 
 mod material {
+    use crate::theme::colors;
     use crate::Color;
-    pub const ON_SURFACE: Color = Color::rgb(0x1D, 0x1B, 0x20);
-    pub const ON_SURFACE_VARIANT: Color = Color::rgb(0x49, 0x45, 0x4F);
-    pub const OUTLINE: Color = Color::rgb(0x79, 0x74, 0x7E);
-    pub const SECONDARY_CONTAINER: Color = Color::rgb(0xE8, 0xDE, 0xF8);
-    pub const ON_SECONDARY_CONTAINER: Color = Color::rgb(0x1D, 0x19, 0x2B);
+    pub fn on_surface() -> Color {
+        colors().on_surface
+    }
+    pub fn on_surface_variant() -> Color {
+        colors().on_surface_variant
+    }
+    pub fn outline() -> Color {
+        colors().outline
+    }
+    pub fn secondary_container() -> Color {
+        colors().secondary_container
+    }
+    pub fn on_secondary_container() -> Color {
+        colors().on_secondary_container
+    }
 }
 
 mod cupertino {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const BLUE: Color = Color::rgb(0x00, 0x7A, 0xFF);
-    pub const LABEL: Color = Color::BLACK;
+    pub fn blue() -> Color {
+        colors().primary
+    }
+    pub fn label() -> Color {
+        colors().on_surface
+    }
     /// `tertiarySystemFill` on white.
-    pub const TRACK: Color = Color::rgb(0xEE, 0xEE, 0xEF);
-    pub const DIVIDER: Color = Color::rgb(0xC7, 0xC7, 0xCC);
+    pub fn track() -> Color {
+        light_dark(Color::rgb(0xEE, 0xEE, 0xEF), Color::rgb(0x1C, 0x1C, 0x1E))
+    }
+    pub fn divider() -> Color {
+        light_dark(Color::rgb(0xC7, 0xC7, 0xCC), Color::rgb(0x48, 0x48, 0x4A))
+    }
 }
 
 /// How a [`picker`] shows its options.
@@ -51,6 +72,7 @@ pub enum PickerStyle {
 }
 
 /// One value out of a few: see [`picker`].
+#[derive(Debug)]
 pub struct Picker<T: 'static> {
     selection: State<T>,
     options: Rc<Vec<(String, T)>>,
@@ -78,6 +100,7 @@ where
 }
 
 impl<T: Clone + PartialEq + 'static> Picker<T> {
+    /// A menu or segments.
     pub fn picker_style(mut self, style: PickerStyle) -> Self {
         self.style = style;
         self
@@ -156,10 +179,10 @@ fn menu_button(title: String, look: Look) -> AnyView {
         Look::Material => hstack((
             text(title)
                 .font_size(16.0)
-                .color(material::ON_SURFACE)
+                .color(material::on_surface())
                 .weight(1.0),
-            icon(
-                Glyph::CHEVRON_DOWN.color(material::ON_SURFACE_VARIANT),
+            glyph_icon(
+                Glyph::CHEVRON_DOWN.color(material::on_surface_variant()),
                 24.0,
             ),
         ))
@@ -168,12 +191,12 @@ fn menu_button(title: String, look: Look) -> AnyView {
         .padding_insets(Insets::new(16.0, 0.0, 12.0, 0.0))
         .height(56.0)
         .fill_max_width()
-        .border(1.0, material::OUTLINE)
+        .border(1.0, material::outline())
         .corner_radius(4.0)
         .any(),
         Look::Cupertino => hstack((
-            text(title).font_size(17.0).color(cupertino::BLUE),
-            icon(Glyph::CHEVRON_UP_DOWN.color(cupertino::BLUE), 14.0),
+            text(title).font_size(17.0).color(cupertino::blue()),
+            glyph_icon(Glyph::CHEVRON_UP_DOWN.color(cupertino::blue()), 14.0),
         ))
         .spacing(4.0)
         .alignment(Align::Center)
@@ -191,6 +214,12 @@ fn segments<T: Clone + PartialEq + 'static>(
 ) -> AnyView {
     let count = options.len();
     let picked = options.iter().position(|(_, v)| v == chosen);
+    // iOS: the white pill slides to the chosen segment on a spring.
+    let slot = animate(
+        picked.unwrap_or(0) as f32,
+        Animation::spatial(MotionSpeed::Default),
+    )
+    .clamp(0.0, count.saturating_sub(1) as f32);
     let views: Vec<AnyView> = options
         .iter()
         .enumerate()
@@ -218,16 +247,19 @@ fn segments<T: Clone + PartialEq + 'static>(
         Look::Material => hstack(views)
             .height(40.0)
             .fill_max_width()
-            .border(1.0, material::OUTLINE)
+            .border(1.0, material::outline())
             .corner_radius(20.0)
             .any(),
-        Look::Cupertino => hstack(views)
-            .padding(2.0)
-            .height(32.0)
-            .fill_max_width()
-            .background(cupertino::TRACK)
-            .corner_radius(9.0)
-            .any(),
+        Look::Cupertino => zstack((
+            picked.map(|_| sliding_pill(slot, count)),
+            hstack(views).fill_max_size(),
+        ))
+        .padding(2.0)
+        .height(32.0)
+        .fill_max_width()
+        .background(cupertino::track())
+        .corner_radius(9.0)
+        .any(),
     }
 }
 
@@ -236,13 +268,13 @@ fn segments<T: Clone + PartialEq + 'static>(
 fn material_segment(title: &str, on: bool, i: usize, count: usize) -> AnyView {
     let (fill, color) = if on {
         (
-            Some(material::SECONDARY_CONTAINER),
-            material::ON_SECONDARY_CONTAINER,
+            Some(material::secondary_container()),
+            material::on_secondary_container(),
         )
     } else {
-        (None, material::ON_SURFACE)
+        (None, material::on_surface())
     };
-    let check = on.then(|| icon(Glyph::CHECK.color(color), 18.0));
+    let check = on.then(|| glyph_icon(Glyph::CHECK.color(color), 18.0));
     let content = hstack((check, text(title.to_string()).font_size(14.0).color(color)))
         .spacing(8.0)
         .alignment(Align::Center);
@@ -255,31 +287,54 @@ fn material_segment(title: &str, on: bool, i: usize, count: usize) -> AnyView {
     };
     let divider = (i > 0).then(|| {
         zstack(Vec::<Text>::new())
-            .background(material::OUTLINE)
+            .background(material::outline())
             .width(1.0)
             .fill_max_height()
     });
     hstack((divider, cell.weight(1.0))).fill_max_size().any()
 }
 
-/// iOS: the chosen segment a white raised pill on the grey track.
+/// iOS: the white raised pill under the chosen segment, `slot` segments
+/// from the start (between two while it slides): empty space weighted
+/// before and after it.
+fn sliding_pill(slot: f32, count: usize) -> AnyView {
+    let gap = |weight: f32| zstack(Vec::<Text>::new()).weight(weight.max(0.0));
+    hstack((
+        gap(slot),
+        zstack(Vec::<Text>::new())
+            .background(crate::theme::light_dark(
+                Color::WHITE,
+                Color::rgb(0x63, 0x63, 0x66),
+            ))
+            .border(0.5, Color::rgba(0, 0, 0, 10))
+            .corner_radius(7.0)
+            .shadow(
+                crate::view::Shadow::new(Color::rgba(0, 0, 0, 20))
+                    .offset(0.0, 3.0)
+                    .blur(8.0),
+            )
+            .fill_max_height()
+            .weight(1.0),
+        gap(count as f32 - 1.0 - slot),
+    ))
+    .fill_max_size()
+    .any()
+}
+
+/// iOS: a segment's title (and the divider before it); the chosen one's
+/// pill is drawn under all of them by [`sliding_pill`].
 fn cupertino_segment(title: &str, on: bool, divider: bool) -> AnyView {
     let label = text(title.to_string())
         .font_size(13.0)
-        .color(cupertino::LABEL);
+        .color(cupertino::label());
     let label = if on { label.bold() } else { label };
-    let cell = zstack(label).alignment(Alignment::CENTER).fill_max_size();
-    let cell = if on {
-        cell.background(Color::WHITE)
-            .border(0.5, Color::rgba(0, 0, 0, 10))
-            .corner_radius(7.0)
-            .any()
-    } else {
-        cell.any()
-    };
+    let cell = zstack(label)
+        .alignment(Alignment::CENTER)
+        .fill_max_size()
+        .any();
     let divider = divider.then(|| {
         zstack(Vec::<Text>::new())
-            .background(cupertino::DIVIDER)
+            .background(cupertino::divider())
             .size(1.0, 16.0)
     });
     hstack((divider, cell.weight(1.0)))

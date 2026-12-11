@@ -529,7 +529,7 @@ Android and iOS can both be developed on a Mac (iOS requires one); Windows works
 | **M2i** iOS text | `UITextInput` bridge | The same checklist passes on iOS, including Japanese input |
 | **M2.5** Seam spike (postponed) | Throwaway native `Button` and `TextField` handlers on Android | Counter and login screens run with native controls and unchanged app code |
 | **M3** App basics | `list` (lazy), `navigation_stack`, `.sheet`, `.task`, `background` (`morpho-io`), `morpho-http`, `morpho-sqlite`; design in [app-basics.md](app-basics.md) | The todo example from dsl.md runs on both platforms |
-| **M4** Polish | Material and Cupertino styles for `Button`, `TextField`, `Toggle`, navigation bars; **fonts** (font files bundled with the app, families and weights, next to the system fonts); **custom animations** (an animation API apps can use, beyond the built-in transitions); **file and folder pickers** with filters (the system's: Android's document picker, `UIDocumentPickerViewController`); **`morpho-cli`** with **`morpho new`**, which creates an app with the standard project structure ([project-structure.md](project-structure.md)) and its Android and iOS hosts, so an app is made and run without cloning this repository; **the crates published on crates.io**, apps depending on one crate, `morpho-ui`; budgets in CI | Experimental release: `cargo install morpho-cli`, `morpho new my_app`, and the app runs on both phones with Morpho from crates.io |
+| **M4** Polish | Material and Cupertino styles for `Button`, `TextField`, `Toggle`, navigation bars; **fonts** (font files bundled with the app, families and weights, next to the system fonts); **custom animations** (an animation API apps can use, beyond the built-in transitions); **file and folder pickers** with filters (the system's: Android's document picker, `UIDocumentPickerViewController`); **`morpho-cli`** with **`morpho new`**, which creates an app with the standard project structure ([project-structure.md](project-structure.md)) and its Android and iOS hosts, so an app is made and run without cloning this repository; **the crates published on crates.io**, apps depending on one crate, `morpho-ui`; **VS Code previews**: `#[preview]`, a headless preview server and an extension that docks a live panel per component ([preview.md](preview.md)); budgets in CI | Experimental release: `cargo install morpho-cli`, `morpho new my_app`, and the app runs on both phones with Morpho from crates.io |
 
 ## 18. Risks
 
@@ -552,7 +552,7 @@ Settled on 2026-12-02.
 | Text buffer for editing | **`ropey`** | Mature, fast edits on large texts, built-in char and UTF-16 index conversion |
 | Android rendering view | **`SurfaceView`** | Own compositor layer: best performance and battery. Mixing with native views later is harder but solvable (see below) |
 | Gradle and Xcode projects | **Apps keep them** | `morpho new` generates them once into the app's repository. Developers edit them freely (icons, permissions, SDKs); `morpho-cli` builds the Rust part and calls Gradle and Xcode |
-| Template code licence | **MIT, same as core** (default; not yet confirmed) | Simple and consistent; users can modify and ship it |
+| Template code licence | **MIT or Apache-2.0, same as core** (dual since 2026-12-11) | Simple and consistent; users can modify and ship it |
 
 ### Consequences
 

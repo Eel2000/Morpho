@@ -11,7 +11,7 @@ use crate::tree::NodeId;
 
 /// The item a row was made from. It is the row's only prop: the row's body is
 /// skipped while its item stays equal.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Row<T>(pub(crate) T);
 
 impl<T: Clone + PartialEq + 'static> Props for Row<T> {
@@ -29,6 +29,17 @@ impl<T: Clone + PartialEq + 'static> Props for Row<T> {
 /// a tuple with other children.
 pub struct ForEach<K, T, V> {
     rows: Vec<(K, Component<V, Row<T>>)>,
+}
+
+impl<K: std::fmt::Debug, T, V> std::fmt::Debug for ForEach<K, T, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ForEach")
+            .field(
+                "keys",
+                &self.rows.iter().map(|(k, _)| k).collect::<Vec<_>>(),
+            )
+            .finish_non_exhaustive()
+    }
 }
 
 /// One view per item, matched to the previous pass by key:

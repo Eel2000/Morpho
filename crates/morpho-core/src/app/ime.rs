@@ -487,26 +487,38 @@ impl App {
         let content = self.cx.tree.content_box(node);
         let focus = field.editor.borrow().selection().focus;
         let caret = field.caret_rect(content, focus);
-        let (top, bottom) = (content.y + caret.y, content.y + caret.y + caret.height);
-        let visible_top = self.safe_area.top + REVEAL_MARGIN;
-        let visible_bottom =
+        let (mut top, mut bottom) = (content.y + caret.y, content.y + caret.y + caret.height);
+        let window_top = self.safe_area.top + REVEAL_MARGIN;
+        let window_bottom =
             self.size.height - self.safe_area.bottom.max(self.ime.keyboard) - REVEAL_MARGIN;
-        let mut delta = if bottom > visible_bottom {
-            bottom - visible_bottom
-        } else if top < visible_top {
-            top - visible_top
-        } else {
-            return;
-        };
+        // From the field out: a text area scrolls its own text first, then
+        // each scroll around it, each keeping the caret inside what it
+        // shows of the window.
         let mut moved = false;
-        let mut cur = self.cx.tree.parent(node);
+        let mut cur = Some(node);
         while let Some(id) = cur {
             if self.cx.tree.scroll_axis(id) == Some(Axis::Vertical) {
-                let by = self.cx.tree.scroll_by(id, delta);
-                moved |= by != 0.0;
-                delta -= by;
-                if delta.abs() < 0.5 {
-                    break;
+                let view = self.cx.tree.content_box(id);
+                let (visible_top, visible_bottom) = if id == node {
+                    (view.y, view.y + view.height)
+                } else {
+                    (
+                        window_top.max(view.y),
+                        window_bottom.min(view.y + view.height),
+                    )
+                };
+                let delta = if bottom > visible_bottom {
+                    bottom - visible_bottom
+                } else if top < visible_top {
+                    top - visible_top
+                } else {
+                    0.0
+                };
+                if delta != 0.0 {
+                    let by = self.cx.tree.scroll_by(id, delta);
+                    moved |= by != 0.0;
+                    top -= by;
+                    bottom -= by;
                 }
             }
             cur = self.cx.tree.parent(id);

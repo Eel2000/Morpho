@@ -138,7 +138,9 @@ impl App {
                     .unwrap_or_default();
                 list.push(DrawCmd::PushLayer {
                     opacity,
-                    scale,
+                    scale: (scale, scale),
+                    rotation: 0.0,
+                    offset: (0.0, 0.0),
                     pivot,
                 });
             }

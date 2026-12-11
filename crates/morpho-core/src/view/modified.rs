@@ -1,18 +1,23 @@
 //! Modifiers on views: `.padding(16).background(Color::WHITE).corner_radius(12)`.
 
 use super::navigation::{BarAction, BarEdit, BarPref};
-use super::{AnyView, Button, Clickable, Cx, Dialog, Present, Provide, SheetFrame, View};
+use super::{
+    AnyView, Button, Clickable, Cx, Dialog, Present, Provide, ScrollEffect, ScrollPhase,
+    SheetFrame, View, VisualEffect,
+};
 use crate::layout::{Alignment, Insets, Modifier};
 use crate::runtime::State;
 use crate::tree::{NodeId, SegmentId};
 use crate::Color;
 
 /// A view with modifiers, in DSL order (each wraps everything before it).
+#[derive(Debug)]
 pub struct Modified<V> {
     view: V,
     modifiers: Vec<Modifier>,
 }
 
+#[derive(Debug)]
 pub struct ModifiedState<S> {
     inner: S,
     segment: SegmentId,
@@ -42,6 +47,10 @@ impl<V: View> View for Modified<V> {
     fn node(state: &Self::State) -> NodeId {
         V::node(&state.inner)
     }
+
+    fn view_transition(&self) -> Option<crate::animation::Transition> {
+        self.view.view_transition()
+    }
 }
 
 macro_rules! modifier_methods {
@@ -57,6 +66,13 @@ macro_rules! modifier_methods {
             /// press ripple over it. See [`Clickable`].
             fn clickable(self, on_tap: impl FnMut() + 'static) -> Clickable<Self> {
                 Clickable::new(self, on_tap)
+            }
+            /// How the view comes in and goes out when the optional view
+            /// around it (`cond.then(|| ..)`) changes:
+            /// `.transition(Transition::fade().and(Transition::slide(Edge::Bottom)))`.
+            /// See [`super::Transitioned`].
+            fn transition(self, transition: crate::animation::Transition) -> super::Transitioned<Self> {
+                super::Transitioned::new(self, transition)
             }
             /// Erases the view's type, so different views can come out of
             /// one expression (`match` arms). See [`AnyView`].
@@ -155,6 +171,58 @@ macro_rules! modifier_methods {
             fn provide<T: Clone + 'static>(self, value: T) -> Provide<Self> {
                 Provide::new(self, value)
             }
+            /// Gives this view and what is inside it another theme's
+            /// colours (`colors()` there reads it): an accent for one
+            /// screen, a dark card in a light app. The design (Material or
+            /// Cupertino) stays the app's.
+            fn theme(self, theme: crate::theme::Theme) -> Provide<Self> {
+                Provide::new(self, theme)
+            }
+            /// Inside a scroll, draws the view according to where it sits
+            /// in the visible area: `effect` gets a [`ScrollPhase`] and
+            /// returns a [`VisualEffect`] (opacity, scale, rotation,
+            /// offset). It runs as the view is painted, so scrolling never
+            /// runs a body. Rows that fade as they leave:
+            /// `.scroll_effect(|p| VisualEffect::IDENTITY.opacity(1.0 - p.progress().abs()))`.
+            /// Drawing only: layout and taps keep the view's place.
+            fn scroll_effect(
+                self,
+                effect: impl Fn(ScrollPhase) -> VisualEffect + 'static,
+            ) -> ScrollEffect<Self> {
+                ScrollEffect::new(self, effect)
+            }
+            /// Inside a scroll, moves the view at `speed` times the
+            /// scroll's speed: 1 scrolls normally, 0.5 at half speed (a
+            /// header image behind the content), 0 stays put. Drawing only.
+            fn parallax(self, speed: f32) -> ScrollEffect<Self> {
+                ScrollEffect::parallax(self, speed)
+            }
+            /// What screen readers call the view, read instead of the text
+            /// inside it. Chain the other `accessibility_*` methods on the
+            /// result. See [`crate::accessibility`].
+            fn accessibility_label(self, label: impl Into<String>) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_label(label)
+            }
+            /// What the view does, read after its label.
+            fn accessibility_hint(self, hint: impl Into<String>) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_hint(hint)
+            }
+            /// The view's value, read after its label.
+            fn accessibility_value(self, value: impl Into<String>) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_value(value)
+            }
+            /// What the view is: a heading, a button, a switch…
+            fn accessibility_role(
+                self,
+                role: crate::accessibility::AccessibilityRole,
+            ) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_role(role)
+            }
+            /// Hides the view and what is inside it from screen readers
+            /// (decoration).
+            fn accessibility_hidden(self, hidden: bool) -> super::Accessible<Self> {
+                super::Accessible::new(self).accessibility_hidden(hidden)
+            }
             $(
                 $(#[$doc])*
                 fn $name(self, $($arg: $ty),*) -> Modified<Self> {
@@ -168,6 +236,7 @@ macro_rules! modifier_methods {
         // Same names as inherent methods, which take precedence over the trait's,
         // so `.padding(..).background(..)` stays one flat `Modified`.
         impl<V: View> Modified<V> {
+            /// Adds any layout or drawing modifier.
             pub fn modifier(mut self, modifier: Modifier) -> Self {
                 self.modifiers.push(modifier);
                 self
@@ -189,10 +258,15 @@ modifier_methods! {
     fn padding_insets(insets: Insets) => Modifier::Padding(insets);
     /// A fixed size (coerced into what the parent allows).
     fn size(width: f32, height: f32) => Modifier::size(width, height);
+    /// A fixed width.
     fn width(width: f32) => Modifier::width(width);
+    /// A fixed height.
     fn height(height: f32) => Modifier::height(height);
+    /// All the width the parent allows.
     fn fill_max_width() => Modifier::fill_max_width();
+    /// All the height the parent allows.
     fn fill_max_height() => Modifier::fill_max_height();
+    /// All the space the parent allows.
     fn fill_max_size() => Modifier::fill_max_size();
     /// Moves the content without changing its size.
     fn offset(x: f32, y: f32) => Modifier::Offset { x, y };
@@ -200,14 +274,35 @@ modifier_methods! {
     fn weight(weight: f32) => Modifier::Weight(weight);
     /// Position inside the parent stack.
     fn align(alignment: Alignment) => Modifier::Align(alignment);
+    /// Fills the box of everything written before it.
     fn background(color: Color) => Modifier::Background(color);
+    /// Outlines the box of everything written before it, inside its edges.
     fn border(width: f32, color: Color) => Modifier::Border { width, color };
-    /// A soft shadow under the view (a menu, a thumb): `y` below it,
-    /// spreading `blur` past its edges, rounded like it. Write it after the
-    /// view's `.background(..)` and `.border(..)`, so it is drawn under them.
-    fn shadow(blur: f32, y: f32, color: Color) => Modifier::Shadow { blur, y, color };
+    /// Rounds the corners of the backgrounds, borders and shadows.
     fn corner_radius(radius: f32) => Modifier::CornerRadius(radius);
     /// On the root view: draw under the status bar, navigation bar and
     /// cutouts. Read [`crate::env::safe_area`] to keep content clear of them.
     fn ignores_safe_area() => Modifier::IgnoresSafeArea;
+    /// Draws the view at this opacity (0 to 1), as one group. Drawing only:
+    /// it keeps its place and still takes taps.
+    fn opacity(opacity: f32) => Modifier::Opacity(opacity);
+    /// Draws the view this many times larger around its centre. Drawing
+    /// only: layout and taps keep its own size.
+    fn scale(scale: f32) => Modifier::Scale(scale);
+    /// Draws the view turned this many degrees clockwise around its
+    /// centre. Drawing only.
+    fn rotation(degrees: f32) => Modifier::Rotation(degrees);
+    /// Marks where the press effect of the tappable view around this one
+    /// draws: the icon's pill in a navigation bar tab, rather than the
+    /// whole tab.
+    fn press_target() => Modifier::PressTarget;
+    /// Lifts the view off the screen: Material 3's shadows for an
+    /// elevation in dp (levels 0, 1, 3, 6, 8 and 12) under the box of
+    /// everything written before it, with its corner radius:
+    /// `.background(..).corner_radius(12.0).elevation(3.0)`.
+    fn elevation(dp: f32) => Modifier::Elevation(dp);
+    /// Any shadow under the box of everything written before it:
+    /// `.shadow(Shadow::soft())`, or
+    /// `Shadow::new(color).offset(0.0, 4.0).blur(12.0)`.
+    fn shadow(shadow: crate::view::Shadow) => Modifier::Shadow(shadow);
 }
