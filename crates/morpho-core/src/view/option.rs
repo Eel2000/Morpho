@@ -12,6 +12,14 @@ pub struct OptionState<S> {
     marker: SegmentId,
 }
 
+impl<S> std::fmt::Debug for OptionState<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OptionState")
+            .field("marker", &self.marker)
+            .finish_non_exhaustive()
+    }
+}
+
 enum Branch<S> {
     Some(S),
     /// An empty, zero-sized placeholder keeps the slot in the parent.

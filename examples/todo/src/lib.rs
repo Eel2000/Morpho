@@ -57,7 +57,7 @@ pub enum Loaded {
 
 /// The screens' shared view of the database: what was last read, and a
 /// counter bumped after each change so it is read again.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tasks {
     loaded: State<Loaded>,
     changes: State<u32>,

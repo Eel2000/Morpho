@@ -100,6 +100,24 @@ pub enum Kind {
     Custom(std::rc::Rc<dyn LayoutPolicy>),
 }
 
+impl std::fmt::Debug for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Kind::VStack(props) => f.debug_tuple("VStack").field(props).finish(),
+            Kind::HStack(props) => f.debug_tuple("HStack").field(props).finish(),
+            Kind::ZStack { alignment } => f
+                .debug_struct("ZStack")
+                .field("alignment", alignment)
+                .finish(),
+            Kind::Spacer => f.write_str("Spacer"),
+            Kind::Leaf(_) => f.debug_tuple("Leaf").finish_non_exhaustive(),
+            Kind::Scroll { axis } => f.debug_struct("Scroll").field("axis", axis).finish(),
+            Kind::Lazy(layout) => f.debug_tuple("Lazy").field(layout).finish(),
+            Kind::Custom(_) => f.debug_tuple("Custom").finish_non_exhaustive(),
+        }
+    }
+}
+
 /// Layout data of a [`Kind::Lazy`] node.
 ///
 /// Item sizes are kept in two Fenwick trees (sum and count of the measured
@@ -454,6 +472,15 @@ pub struct Tree {
     /// Scrolls whose overscroll went when the app set their offset; the
     /// app forgets their pull or spring.
     dropped_overscrolls: Vec<NodeId>,
+}
+
+impl std::fmt::Debug for Tree {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tree")
+            .field("errors", &self.errors)
+            .field("stats", &self.stats)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What `.scroll_effect(..)` computes from a view's place in its scroll.

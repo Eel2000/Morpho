@@ -25,6 +25,16 @@ pub struct Present<V, W> {
     on_dismiss: Rc<dyn Fn()>,
 }
 
+impl<V: std::fmt::Debug, W: std::fmt::Debug> std::fmt::Debug for Present<V, W> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Present")
+            .field("view", &self.view)
+            .field("content", &self.content)
+            .field("style", &self.style)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What a [`Present`] keeps between builds.
 pub struct PresentState<S, W: View> {
     inner: S,
@@ -32,6 +42,15 @@ pub struct PresentState<S, W: View> {
     /// Layers this view hid that may still be playing their exit transition.
     leaving: Vec<LayerId>,
     dismiss: TapHandler,
+}
+
+impl<S: std::fmt::Debug, W: View> std::fmt::Debug for PresentState<S, W> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PresentState")
+            .field("inner", &self.inner)
+            .field("leaving", &self.leaving)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<V, W> Present<V, W> {

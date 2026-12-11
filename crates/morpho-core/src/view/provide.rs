@@ -16,6 +16,15 @@ pub struct Provide<V> {
     values: Vec<Rc<dyn Any>>,
 }
 
+impl<V: std::fmt::Debug> std::fmt::Debug for Provide<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Provide")
+            .field("view", &self.view)
+            .field("values", &self.values.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<V> Provide<V> {
     pub(super) fn new<T: Clone + 'static>(view: V, value: T) -> Self {
         Self {
@@ -86,6 +95,14 @@ pub struct AppBuilder<F> {
     root: F,
     values: Vec<Rc<dyn Any>>,
     theme: Option<crate::theme::Theme>,
+}
+
+impl<F> std::fmt::Debug for AppBuilder<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppBuilder")
+            .field("theme", &self.theme)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Starts an app with `root`, a function that returns the root view.

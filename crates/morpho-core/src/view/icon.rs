@@ -387,6 +387,14 @@ pub struct IconLeaf {
     width: f32,
 }
 
+impl std::fmt::Debug for IconLeaf {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IconLeaf")
+            .field("width", &self.width)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A line glyph (its own colour), `width` wide.
 pub(crate) fn glyph_icon(glyph: Glyph, width: f32) -> IconLeaf {
     IconLeaf {
@@ -444,6 +452,7 @@ impl View for IconLeaf {
 
 /// An icon as a view: `icon(Icon::Search)`. 24 wide, in the theme's text
 /// colour, unless told otherwise.
+#[derive(Debug)]
 pub struct IconView {
     icon: crate::view::Icon,
     size: f32,

@@ -55,17 +55,18 @@ pub enum Error {
     Open {
         /// The database file.
         path: String,
-        /// What went wrong.
-        message: String,
+        /// Why: an I/O error making its folder, or SQLite's error. Shared,
+        /// since every call returns it again.
+        source: Arc<dyn std::error::Error + Send + Sync>,
     },
     /// Migration `number` (counted from 1) failed and was rolled back.
     /// The database stays at the version before it, and every call returns
     /// this error.
     Migration {
-        /// The migration, counted from 1.
+        /// The migration, counted from 1 (0: reading the version failed).
         number: usize,
-        /// What went wrong.
-        message: String,
+        /// SQLite's error. Shared, since every call returns it again.
+        source: Arc<rusqlite::Error>,
     },
     /// The database records more migrations than this app has: it was
     /// written by a newer version of the app.
@@ -83,9 +84,9 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Sqlite(e) => write!(f, "{e}"),
-            Error::Open { path, message } => write!(f, "could not open {path}: {message}"),
-            Error::Migration { number, message } => {
-                write!(f, "migration {number} failed: {message}")
+            Error::Open { path, source } => write!(f, "could not open {path}: {source}"),
+            Error::Migration { number, source } => {
+                write!(f, "migration {number} failed: {source}")
             }
             Error::TooNew { version, known } => write!(
                 f,
@@ -100,7 +101,9 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Sqlite(e) => Some(e),
-            _ => None,
+            Error::Open { source, .. } => Some(&**source),
+            Error::Migration { source, .. } => Some(&**source),
+            Error::TooNew { .. } | Error::WatchPanicked => None,
         }
     }
 }
@@ -119,15 +122,15 @@ impl Error {
         match self {
             Error::Sqlite(e) => Error::Open {
                 path: String::new(),
-                message: e.to_string(),
+                source: Arc::new(std::io::Error::other(e.to_string())),
             },
-            Error::Open { path, message } => Error::Open {
+            Error::Open { path, source } => Error::Open {
                 path: path.clone(),
-                message: message.clone(),
+                source: Arc::clone(source),
             },
-            Error::Migration { number, message } => Error::Migration {
+            Error::Migration { number, source } => Error::Migration {
                 number: *number,
-                message: message.clone(),
+                source: Arc::clone(source),
             },
             Error::TooNew { version, known } => Error::TooNew {
                 version: *version,
@@ -143,6 +146,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// The connection, or why there is none.
 type Conn = Result<Connection, Error>;
+/// Why a database could not be opened: any error.
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
 type Job = Box<dyn FnOnce(&mut Conn) + Send>;
 
 /// A database, owned by its own thread. Cheap to clone: clones share the
@@ -171,23 +176,21 @@ impl Db {
         };
         Db::start(path.display().to_string(), move || {
             if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                std::fs::create_dir_all(dir)?;
             }
-            Connection::open(&path).map_err(|e| e.to_string())
+            Ok(Connection::open(&path)?)
         })
     }
 
     /// A database in memory, gone when the last clone is dropped: for
     /// previews and tests, as in `.provide(Db::memory())`.
     pub fn memory() -> Db {
-        Db::start(":memory:".into(), || {
-            Connection::open_in_memory().map_err(|e| e.to_string())
-        })
+        Db::start(":memory:".into(), || Ok(Connection::open_in_memory()?))
     }
 
     fn start(
         path: String,
-        connect: impl FnOnce() -> std::result::Result<Connection, String> + Send + 'static,
+        connect: impl FnOnce() -> std::result::Result<Connection, BoxError> + Send + 'static,
     ) -> Db {
         let (jobs, inbox) = mpsc::channel::<Job>();
         let name = format!(
@@ -207,11 +210,11 @@ impl Db {
                         setup(&c)
                             .and_then(|()| track_changes(&mut c, &changed))
                             .map(|()| c)
-                            .map_err(|e| e.to_string())
+                            .map_err(BoxError::from)
                     })
-                    .map_err(|message| Error::Open {
+                    .map_err(|e| Error::Open {
                         path: shown,
-                        message,
+                        source: Arc::from(e),
                     });
                 // Ends when every `Db` is dropped; the connection closes then.
                 for job in inbox {
@@ -457,7 +460,7 @@ fn migrate(c: &mut Connection, list: &[String]) -> Result<()> {
         .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
         .map_err(|e| Error::Migration {
             number: 0,
-            message: e.to_string(),
+            source: Arc::new(e),
         })? as usize;
     if version > list.len() {
         return Err(Error::TooNew {
@@ -475,7 +478,7 @@ fn migrate(c: &mut Connection, list: &[String]) -> Result<()> {
         };
         run().map_err(|e| Error::Migration {
             number,
-            message: e.to_string(),
+            source: Arc::new(e),
         })?;
     }
     Ok(())
@@ -492,6 +495,12 @@ enum Slot<T> {
 #[must_use = "a call's result arrives only when it is awaited"]
 pub struct Call<T> {
     slot: Arc<Mutex<Slot<T>>>,
+}
+
+impl<T> std::fmt::Debug for Call<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Call").finish_non_exhaustive()
+    }
 }
 
 impl<T> Future for Call<T> {

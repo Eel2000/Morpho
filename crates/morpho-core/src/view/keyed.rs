@@ -12,6 +12,7 @@ use crate::tree::NodeId;
 /// A view with a key, made by [`key`](crate::runtime::key). As a child of a
 /// stack, a `Vec` of them is matched to the previous pass by key, so each
 /// view keeps its node when items move.
+#[derive(Debug)]
 pub struct Keyed<K, V> {
     key: K,
     view: V,

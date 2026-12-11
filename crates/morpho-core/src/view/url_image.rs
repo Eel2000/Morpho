@@ -15,13 +15,44 @@ use std::rc::Rc;
 use super::any::AnyView;
 use super::leaf::DataImage;
 use super::{component, try_use_ctx, zstack, TaskExt, Text, ViewExt};
-use crate::image::ImageData;
+use crate::image::{ImageData, ImageError};
 use crate::runtime::state;
 
 /// Encoded bytes kept by default: 32 MiB.
 const DEFAULT_CACHE_BYTES: usize = 32 << 20;
 
-type Fetch = Rc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, String>>>>>;
+/// Any error, as a fetch returns it.
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+type Fetch = Rc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, BoxError>>>>>;
+
+/// Why [`ImageLoader::load`] has no image.
+#[derive(Debug)]
+pub enum ImageLoadError {
+    /// The fetch failed: the loader's own error (no network, an HTTP error
+    /// status, ...).
+    Fetch(BoxError),
+    /// The bytes are not an image Morpho can draw.
+    Decode(ImageError),
+}
+
+impl std::fmt::Display for ImageLoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ImageLoadError::Fetch(e) => write!(f, "could not fetch the image: {e}"),
+            ImageLoadError::Decode(e) => write!(f, "could not decode the image: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ImageLoadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ImageLoadError::Fetch(e) => Some(&**e),
+            ImageLoadError::Decode(e) => Some(e),
+        }
+    }
+}
 
 /// Fetches images for `image(Image::url(..))` and keeps them in memory.
 /// Provide one above the images, usually on the app:
@@ -38,17 +69,28 @@ pub struct ImageLoader {
     cache: Rc<RefCell<ImageCache>>,
 }
 
+impl std::fmt::Debug for ImageLoader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImageLoader").finish_non_exhaustive()
+    }
+}
+
 impl ImageLoader {
     /// A loader that gets an image's bytes with `fetch` (on the UI thread's
-    /// executor: hand the I/O to another thread and await it). An error is
-    /// a message; the image then stays empty.
-    pub fn new<F, Fut>(fetch: F) -> Self
+    /// executor: hand the I/O to another thread and await it). The error
+    /// can be any error type, or a message (`String`); the image then
+    /// stays empty.
+    pub fn new<F, Fut, E>(fetch: F) -> Self
     where
         F: Fn(String) -> Fut + 'static,
-        Fut: Future<Output = Result<Vec<u8>, String>> + 'static,
+        Fut: Future<Output = Result<Vec<u8>, E>> + 'static,
+        E: Into<BoxError> + 'static,
     {
         Self {
-            fetch: Rc::new(move |url| Box::pin(fetch(url))),
+            fetch: Rc::new(move |url| {
+                let bytes = fetch(url);
+                Box::pin(async move { bytes.await.map_err(Into::into) })
+            }),
             cache: Rc::new(RefCell::new(ImageCache {
                 limit: DEFAULT_CACHE_BYTES,
                 ..ImageCache::default()
@@ -68,12 +110,14 @@ impl ImageLoader {
     }
 
     /// The image for `url`: from the cache, or fetched and then cached.
-    pub async fn load(&self, url: &str) -> Result<ImageData, String> {
+    pub async fn load(&self, url: &str) -> Result<ImageData, ImageLoadError> {
         if let Some(image) = self.cached(url) {
             return Ok(image);
         }
-        let bytes = (self.fetch)(url.to_string()).await?;
-        let image = ImageData::decode(&bytes).map_err(|e| e.to_string())?;
+        let bytes = (self.fetch)(url.to_string())
+            .await
+            .map_err(ImageLoadError::Fetch)?;
+        let image = ImageData::decode(&bytes).map_err(ImageLoadError::Decode)?;
         self.cache.borrow_mut().put(url, image.clone());
         Ok(image)
     }
@@ -142,7 +186,7 @@ pub(crate) fn url_image(url: String) -> AnyView {
                     Ok(image) => Some(image),
                     Err(error) => {
                         if cfg!(debug_assertions) {
-                            eprintln!("image: {u} failed to load: {error}");
+                            eprintln!("image: {u}: {error}");
                         }
                         None
                     }

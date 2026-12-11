@@ -11,11 +11,13 @@ use crate::tree::{NodeId, SegmentId};
 use crate::Color;
 
 /// A view with modifiers, in DSL order (each wraps everything before it).
+#[derive(Debug)]
 pub struct Modified<V> {
     view: V,
     modifiers: Vec<Modifier>,
 }
 
+#[derive(Debug)]
 pub struct ModifiedState<S> {
     inner: S,
     segment: SegmentId,

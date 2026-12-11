@@ -227,8 +227,7 @@ fn a_refused_connection_says_why() {
         .port();
     let http = Http::new();
     let error = block_on(http.get(format!("http://127.0.0.1:{port}/")).send())
-        .err()
-        .expect("nothing listens there");
+        .expect_err("nothing listens there");
     assert!(matches!(error, Error::Request(_)));
     let message = error.to_string();
     assert!(

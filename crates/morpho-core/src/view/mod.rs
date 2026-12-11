@@ -104,7 +104,7 @@ pub use text_field::{
     secure_field, text_field, FieldPaint, TextField, TextFieldState, TextFieldStyle,
 };
 pub use transitioned::Transitioned;
-pub use url_image::ImageLoader;
+pub use url_image::{ImageLoadError, ImageLoader};
 
 pub(crate) use component::apply_pending;
 
@@ -147,6 +147,14 @@ pub struct Cx {
     pub(crate) sliders: Vec<std::rc::Weak<SliderCtl>>,
     /// Open menus and pickers, placed next to their button after layout.
     pub(crate) popups: Vec<std::rc::Weak<PopupCtl>>,
+}
+
+impl std::fmt::Debug for Cx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cx")
+            .field("tree", &self.tree)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Cx {

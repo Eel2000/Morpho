@@ -9,6 +9,7 @@ use crate::runtime::State;
 use crate::tree::{Axis, Kind, NodeId};
 
 /// A scroll container. See [`scroll`].
+#[derive(Debug)]
 pub struct Scroll<V> {
     content: V,
     axis: Axis,
@@ -198,6 +199,14 @@ impl VisualEffect {
 pub struct ScrollEffect<V> {
     view: V,
     effect: crate::tree::ScrollEffectFn,
+}
+
+impl<V: std::fmt::Debug> std::fmt::Debug for ScrollEffect<V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScrollEffect")
+            .field("view", &self.view)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<V> ScrollEffect<V> {

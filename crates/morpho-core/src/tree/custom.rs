@@ -37,6 +37,14 @@ pub struct LayoutChildren<'a> {
     ids: &'a [NodeId],
 }
 
+impl std::fmt::Debug for LayoutChildren<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LayoutChildren")
+            .field("ids", &self.ids)
+            .finish()
+    }
+}
+
 impl LayoutChildren<'_> {
     /// How many children.
     pub fn len(&self) -> usize {
