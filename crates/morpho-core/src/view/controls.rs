@@ -22,24 +22,52 @@ use crate::view::{spinner_size, Spinner};
 use crate::{Color, Size};
 
 mod material {
+    use crate::theme::colors;
     use crate::Color;
-    pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);
-    pub const ON_SURFACE: Color = Color::rgb(0x1D, 0x1B, 0x20);
-    pub const ON_SURFACE_VARIANT: Color = Color::rgb(0x49, 0x45, 0x4F);
-    pub const OUTLINE: Color = Color::rgb(0x79, 0x74, 0x7E);
-    pub const SURFACE_CONTAINER_HIGHEST: Color = Color::rgb(0xE6, 0xE0, 0xE9);
-    pub const SECONDARY_CONTAINER: Color = Color::rgb(0xE8, 0xDE, 0xF8);
+    pub fn primary() -> Color {
+        colors().primary
+    }
+    pub fn on_surface() -> Color {
+        colors().on_surface
+    }
+    pub fn on_surface_variant() -> Color {
+        colors().on_surface_variant
+    }
+    pub fn outline() -> Color {
+        colors().outline
+    }
+    pub fn surface_container_highest() -> Color {
+        colors().surface_container_highest
+    }
+    pub fn secondary_container() -> Color {
+        colors().secondary_container
+    }
 }
 
 mod cupertino {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const BLUE: Color = Color::rgb(0x00, 0x7A, 0xFF);
-    pub const GREEN: Color = Color::rgb(0x34, 0xC7, 0x59);
-    pub const SWITCH_OFF: Color = Color::rgb(0xE9, 0xE9, 0xEA);
-    pub const GRAY: Color = Color::rgb(0xC7, 0xC7, 0xCC);
-    pub const TRACK: Color = Color::rgb(0xE5, 0xE5, 0xEA);
-    pub const SEPARATOR: Color = Color::rgb(0xC6, 0xC6, 0xC8);
-    pub const LABEL: Color = Color::BLACK;
+    pub fn blue() -> Color {
+        colors().primary
+    }
+    pub fn green() -> Color {
+        light_dark(Color::rgb(0x34, 0xC7, 0x59), Color::rgb(0x30, 0xD1, 0x58))
+    }
+    pub fn switch_off() -> Color {
+        light_dark(Color::rgb(0xE9, 0xE9, 0xEA), Color::rgb(0x39, 0x39, 0x3D))
+    }
+    pub fn gray() -> Color {
+        light_dark(Color::rgb(0xC7, 0xC7, 0xCC), Color::rgb(0x48, 0x48, 0x4A))
+    }
+    pub fn track() -> Color {
+        colors().secondary_container
+    }
+    pub fn separator() -> Color {
+        colors().outline
+    }
+    pub fn label() -> Color {
+        colors().on_surface
+    }
     /// The thin edge that shows a white thumb on a light track.
     pub const THUMB_EDGE: Color = Color::rgba(0, 0, 0, 24);
 }
@@ -116,8 +144,8 @@ impl Toggle {
                 ToggleStyle::Checkbox => checkbox(value, look),
             };
             let label_color = match look {
-                Look::Material => material::ON_SURFACE,
-                Look::Cupertino => cupertino::LABEL,
+                Look::Material => material::on_surface(),
+                Look::Cupertino => cupertino::label(),
             };
             hstack((text(label.clone()).color(label_color).weight(1.0), control))
                 .spacing(16.0)
@@ -135,22 +163,22 @@ fn switch(on: bool, look: Look) -> AnyView {
     match look {
         // Material 3: a 52 × 32 track; the thumb is 24 on, 16 off.
         Look::Material if on => zstack((
-            shape(52.0, 32.0, material::PRIMARY, 16.0),
-            shape(24.0, 24.0, Color::WHITE, 12.0).offset(24.0, 4.0),
+            shape(52.0, 32.0, material::primary(), 16.0),
+            shape(24.0, 24.0, crate::theme::colors().on_primary, 12.0).offset(24.0, 4.0),
         ))
         .any(),
         Look::Material => zstack((
-            shape(52.0, 32.0, material::SURFACE_CONTAINER_HIGHEST, 16.0)
-                .border(2.0, material::OUTLINE),
-            shape(16.0, 16.0, material::OUTLINE, 8.0).offset(8.0, 8.0),
+            shape(52.0, 32.0, material::surface_container_highest(), 16.0)
+                .border(2.0, material::outline()),
+            shape(16.0, 16.0, material::outline(), 8.0).offset(8.0, 8.0),
         ))
         .any(),
         // iOS: a 51 × 31 track, green when on, and a 27 point thumb.
         Look::Cupertino => {
             let track = if on {
-                cupertino::GREEN
+                cupertino::green()
             } else {
-                cupertino::SWITCH_OFF
+                cupertino::switch_off()
             };
             let x = if on { 22.0 } else { 2.0 };
             zstack((
@@ -168,17 +196,17 @@ fn switch(on: bool, look: Look) -> AnyView {
 fn checkbox(on: bool, look: Look) -> AnyView {
     match look {
         Look::Material if on => zstack((
-            shape(18.0, 18.0, material::PRIMARY, 2.0),
-            icon(Glyph::CHECK.color(Color::WHITE), 14.0).offset(2.0, 2.0),
+            shape(18.0, 18.0, material::primary(), 2.0),
+            icon(Glyph::CHECK.color(crate::theme::colors().on_primary), 14.0).offset(2.0, 2.0),
         ))
         .any(),
-        Look::Material => ring(18.0, 18.0, 2.0, material::ON_SURFACE_VARIANT, 2.0).any(),
+        Look::Material => ring(18.0, 18.0, 2.0, material::on_surface_variant(), 2.0).any(),
         Look::Cupertino if on => zstack((
-            shape(22.0, 22.0, cupertino::BLUE, 11.0),
+            shape(22.0, 22.0, cupertino::blue(), 11.0),
             icon(Glyph::CHECK.color(Color::WHITE), 14.0).offset(4.0, 4.0),
         ))
         .any(),
-        Look::Cupertino => ring(22.0, 22.0, 1.5, cupertino::GRAY, 11.0).any(),
+        Look::Cupertino => ring(22.0, 22.0, 1.5, cupertino::gray(), 11.0).any(),
     }
 }
 
@@ -268,15 +296,15 @@ impl<T: Clone + PartialEq + 'static> RadioGroup<T> {
 
 fn material_radio_row(label: &str, picked: bool) -> AnyView {
     let ring_color = if picked {
-        material::PRIMARY
+        material::primary()
     } else {
-        material::ON_SURFACE_VARIANT
+        material::on_surface_variant()
     };
-    let dot = picked.then(|| shape(10.0, 10.0, material::PRIMARY, 5.0).offset(5.0, 5.0));
+    let dot = picked.then(|| shape(10.0, 10.0, material::primary(), 5.0).offset(5.0, 5.0));
     hstack((
         zstack((ring(20.0, 20.0, 2.0, ring_color, 10.0), dot)),
         text(label.to_owned())
-            .color(material::ON_SURFACE)
+            .color(material::on_surface())
             .weight(1.0),
     ))
     .spacing(16.0)
@@ -287,9 +315,9 @@ fn material_radio_row(label: &str, picked: bool) -> AnyView {
 }
 
 fn cupertino_radio_row(label: &str, picked: bool, last: bool) -> AnyView {
-    let check = picked.then(|| icon(Glyph::CHECK.color(cupertino::BLUE), 18.0));
+    let check = picked.then(|| icon(Glyph::CHECK.color(cupertino::blue()), 18.0));
     let row = hstack((
-        text(label.to_owned()).color(cupertino::LABEL).weight(1.0),
+        text(label.to_owned()).color(cupertino::label()).weight(1.0),
         check,
     ))
     .spacing(12.0)
@@ -302,7 +330,7 @@ fn cupertino_radio_row(label: &str, picked: bool, last: bool) -> AnyView {
             spacer()
                 .height(0.5)
                 .fill_max_width()
-                .background(cupertino::SEPARATOR),
+                .background(cupertino::separator()),
         )
         .fill_max_width()
     });
@@ -442,8 +470,8 @@ impl ProgressValue {
         component(move || {
             let fraction = value().clamp(0.0, 1.0);
             let (track, fill) = match look() {
-                Look::Material => (material::SECONDARY_CONTAINER, material::PRIMARY),
-                Look::Cupertino => (cupertino::TRACK, cupertino::BLUE),
+                Look::Material => (material::secondary_container(), material::primary()),
+                Look::Cupertino => (cupertino::track(), cupertino::blue()),
             };
             zstack((
                 spacer()
@@ -550,12 +578,12 @@ impl Slider {
             let look = look();
             let fraction = fraction_of(value.get(), lo, hi);
             let (track, fill, height) = match look {
-                Look::Material => (material::SECONDARY_CONTAINER, material::PRIMARY, 48.0),
-                Look::Cupertino => (cupertino::TRACK, cupertino::BLUE, 44.0),
+                Look::Material => (material::secondary_container(), material::primary(), 48.0),
+                Look::Cupertino => (cupertino::track(), cupertino::blue(), 44.0),
             };
             let thumb = slider_thumb(look);
             let thumb_view = match look {
-                Look::Material => shape(thumb, thumb, material::PRIMARY, thumb / 2.0).any(),
+                Look::Material => shape(thumb, thumb, material::primary(), thumb / 2.0).any(),
                 Look::Cupertino => zstack(
                     spacer()
                         .size(thumb, thumb)

@@ -22,8 +22,14 @@ use crate::{Color, DisplayList, DrawCmd, Rect, Size};
 /// Compose's default `TextField` width.
 const DEFAULT_WIDTH: f32 = 280.0;
 const CARET_WIDTH: f32 = 2.0;
-const BORDER: Color = Color::rgb(0x79, 0x74, 0x7E);
-const PLACEHOLDER: Color = Color::rgb(0x79, 0x74, 0x7E);
+/// The field's outline at rest.
+fn border() -> Color {
+    crate::theme::colors().outline
+}
+/// The hint shown while the field is empty.
+fn placeholder() -> Color {
+    crate::theme::colors().outline
+}
 const SELECTION_ALPHA: u8 = 0x40;
 
 /// An editable field: `text_field(draft).placeholder("Title")`.
@@ -392,7 +398,7 @@ impl Field {
         if focused && !selection.is_collapsed() {
             let range = self.shown_offset(selection.start(), secure)
                 ..self.shown_offset(selection.end(), secure);
-            let c = Color::PRIMARY;
+            let c = crate::theme::colors().primary;
             for r in self.text.selection_rects(&shown, &style, width, range) {
                 list.push(DrawCmd::FillRect {
                     rect: at(r),
@@ -404,7 +410,7 @@ impl Field {
         if shown.is_empty() {
             if !props.placeholder.is_empty() {
                 let style = TextStyle {
-                    color: PLACEHOLDER,
+                    color: placeholder(),
                     align: TextAlign::Start,
                     ..style
                 };
@@ -452,7 +458,7 @@ impl Field {
                     CARET_WIDTH,
                     r.height,
                 ),
-                color: Color::PRIMARY,
+                color: crate::theme::colors().primary,
             });
         }
         list.push(DrawCmd::PopClip);
@@ -462,15 +468,15 @@ impl Field {
     /// colour while focused (Material's outlined text field).
     pub(crate) fn modifiers(&self) -> Vec<Modifier> {
         let (width, color) = if self.focused.get() {
-            (2.0, Color::PRIMARY)
+            (2.0, crate::theme::colors().primary)
         } else {
-            (1.0, BORDER)
+            (1.0, border())
         };
         vec![
             Modifier::Padding(Insets::symmetric(16.0, 14.0)),
             // Outer layers paint first: the border goes over the fill.
             Modifier::Border { width, color },
-            Modifier::Background(Color::WHITE),
+            Modifier::Background(crate::theme::colors().surface),
             Modifier::CornerRadius(8.0),
         ]
     }

@@ -22,20 +22,40 @@ use crate::tree::{Content, Kind, LayoutChildren, LayoutPolicy, NodeId};
 use crate::{Color, DisplayList, DrawCmd, Rect, Size};
 
 mod material {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const SURFACE: Color = Color::WHITE;
-    pub const PRIMARY: Color = Color::rgb(0x67, 0x50, 0xA4);
-    pub const ERROR: Color = Color::rgb(0xB3, 0x26, 0x1E);
-    pub const OUTLINE: Color = Color::rgb(0xE0, 0xDC, 0xE6);
+    pub fn surface() -> Color {
+        colors().surface
+    }
+    pub fn primary() -> Color {
+        colors().primary
+    }
+    pub fn error() -> Color {
+        colors().error
+    }
+    pub fn outline() -> Color {
+        light_dark(Color::rgb(0xE0, 0xDC, 0xE6), Color::rgb(0x49, 0x45, 0x4F))
+    }
 }
 
 mod cupertino {
+    use crate::theme::{colors, light_dark};
     use crate::Color;
-    pub const SURFACE: Color = Color::WHITE;
-    pub const SEPARATOR: Color = Color::rgb(0xC6, 0xC6, 0xC8);
-    pub const RED: Color = Color::rgb(0xFF, 0x3B, 0x30);
-    pub const GRAY: Color = Color::rgb(0x8E, 0x8E, 0x93);
-    pub const SPINNER: Color = Color::rgb(0x8A, 0x8A, 0x8E);
+    pub fn surface() -> Color {
+        colors().surface
+    }
+    pub fn separator() -> Color {
+        colors().outline
+    }
+    pub fn red() -> Color {
+        colors().error
+    }
+    pub fn gray() -> Color {
+        colors().secondary
+    }
+    pub fn spinner() -> Color {
+        light_dark(Color::rgb(0x8A, 0x8A, 0x8E), Color::rgb(0x98, 0x98, 0x9D))
+    }
 }
 
 /// What an action runs, shared by its button and a full swipe.
@@ -55,10 +75,10 @@ pub(crate) struct SwipeAction {
 impl SwipeAction {
     fn color(&self, look: Look) -> Color {
         match (self.role, look) {
-            (Role::Destructive, Look::Material) => material::ERROR,
-            (Role::Destructive, Look::Cupertino) => cupertino::RED,
-            (_, Look::Material) => material::PRIMARY,
-            (_, Look::Cupertino) => cupertino::GRAY,
+            (Role::Destructive, Look::Material) => material::error(),
+            (Role::Destructive, Look::Cupertino) => cupertino::red(),
+            (_, Look::Material) => material::primary(),
+            (_, Look::Cupertino) => cupertino::gray(),
         }
     }
 }
@@ -316,8 +336,8 @@ impl<V> SwipeRow<V> {
 
     fn content_modifiers(&self) -> Vec<Modifier> {
         vec![Modifier::Background(match self.look {
-            Look::Material => material::SURFACE,
-            Look::Cupertino => cupertino::SURFACE,
+            Look::Material => material::surface(),
+            Look::Cupertino => cupertino::surface(),
         })]
     }
 
@@ -327,7 +347,11 @@ impl<V> SwipeRow<V> {
             vec![
                 Modifier::fill_max_width(),
                 Modifier::height(0.5),
-                Modifier::Background(cupertino::SEPARATOR),
+                // Material's divider colour, or iOS's opaque separator.
+                Modifier::Background(match self.look {
+                    Look::Material => crate::theme::colors().outline_variant,
+                    Look::Cupertino => cupertino::separator(),
+                }),
                 Modifier::Padding(Insets {
                     left: 16.0,
                     ..Insets::default()
@@ -589,13 +613,13 @@ impl Spinner {
                         x: cx,
                         y: cy,
                         radius: r,
-                        color: material::OUTLINE,
+                        color: material::outline(),
                     });
                     list.push(DrawCmd::FillCircle {
                         x: cx,
                         y: cy,
                         radius: r - 1.0,
-                        color: material::SURFACE,
+                        color: material::surface(),
                     });
                 }
                 // While pulled, the arc grows with the pull; while
@@ -615,7 +639,7 @@ impl Spinner {
                 list.push(DrawCmd::StrokePath {
                     paths: vec![path],
                     width: if self.framed { 3.0 } else { 4.0 },
-                    color: material::PRIMARY,
+                    color: material::primary(),
                     round: false,
                 });
             }
@@ -634,7 +658,7 @@ impl Spinner {
                     };
                     let a = (i as f32 / spokes as f32 - 0.25) * TAU;
                     let (inner, outer) = (r * 0.4, r * 0.9);
-                    let mut color = cupertino::SPINNER;
+                    let mut color = cupertino::spinner();
                     color.a = (alpha * 255.0) as u8;
                     list.push(DrawCmd::StrokePath {
                         paths: vec![vec![

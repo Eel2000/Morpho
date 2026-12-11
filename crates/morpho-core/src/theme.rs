@@ -695,9 +695,13 @@ fn dynamic_state() -> State<Option<Palettes>> {
     global(&tls::DYNAMIC, || None)
 }
 
+/// Sets a theme input. When it changes, every component runs again: colours
+/// are read in bodies and also while building views, which no state read
+/// tracks, and themes change rarely.
 fn set_if_changed<T: Clone + PartialEq + 'static>(state: State<T>, value: T) {
     if state.with(|current| *current != value) {
         state.set(value);
+        crate::runtime::invalidate_all();
     }
 }
 
@@ -726,6 +730,15 @@ pub(crate) fn set_system_appearance(appearance: Appearance) {
 
 pub(crate) fn set_dynamic_palettes(palettes: Option<Palettes>) {
     set_if_changed(dynamic_state(), palettes);
+}
+
+/// `light` in a light app, `dark` in a dark one: for colours a scheme has
+/// no role for (iOS's green switch, a translucent bar).
+pub fn light_dark(light: Color, dark: Color) -> Color {
+    match appearance() {
+        Appearance::Light => light,
+        Appearance::Dark => dark,
+    }
 }
 
 /// The theme in effect where this is read: one given with `.theme(..)`
@@ -958,6 +971,58 @@ mod app_tests {
         let (_, a, b) = lab(texts[1].1);
         let (_, ta, tb) = lab(teal);
         assert!((b.atan2(a) - tb.atan2(ta)).abs() < 0.15, "the accent's hue");
+    }
+
+    /// Every rounded or plain box filled in `color`.
+    fn fills(app: &mut App, color: Color) -> usize {
+        app.frame()
+            .commands()
+            .iter()
+            .filter(|cmd| match cmd {
+                DrawCmd::FillRoundRect { color: c, .. } | DrawCmd::FillRect { color: c, .. } => {
+                    *c == color
+                }
+                _ => false,
+            })
+            .count()
+    }
+
+    #[test]
+    fn controls_switch_to_dark_colours() {
+        let on = State::new(true);
+        let mut app = start(vstack((toggle("Wi-Fi", on), button("Go", || {}))));
+        assert_eq!(
+            fills(&mut app, ColorScheme::MATERIAL_LIGHT.primary),
+            2,
+            "track, button"
+        );
+        app.set_appearance(Appearance::Dark);
+        assert_eq!(
+            fills(&mut app, ColorScheme::MATERIAL_DARK.primary),
+            1,
+            "the track"
+        );
+        assert_eq!(
+            fills(&mut app, ColorScheme::MATERIAL_LIGHT.primary),
+            1,
+            "a button built once keeps its colour"
+        );
+    }
+
+    #[test]
+    fn the_ios_tab_bar_turns_dark() {
+        let mut app = start(tab_view((
+            tab("One", Glyph::HOME, text("one")),
+            tab("Two", Glyph::STAR, text("two")),
+        )));
+        crate::env::set_look(Look::Cupertino);
+        let light = Color::rgb(0xF9, 0xF9, 0xF9);
+        let dark = Color::rgb(0x16, 0x16, 0x16);
+        assert!(fills(&mut app, light) > 0);
+        app.set_appearance(Appearance::Dark);
+        assert_eq!(fills(&mut app, light), 0);
+        assert!(fills(&mut app, dark) > 0);
+        crate::env::set_look(Look::Material);
     }
 
     #[test]

@@ -347,8 +347,8 @@ pub fn button(label: impl Into<String>, on_tap: impl FnMut() + 'static) -> Butto
     Button {
         label: label.into(),
         role: Role::Normal,
-        color: Color::PRIMARY,
-        label_color: Color::WHITE,
+        color: crate::theme::colors().primary,
+        label_color: crate::theme::colors().on_primary,
         radius: 20.0,
         on_tap: RefCell::new(Some(Box::new(on_tap))),
     }

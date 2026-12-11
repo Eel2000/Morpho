@@ -8,7 +8,7 @@ use super::App;
 use crate::edit::{ChangeOrigin, CharIdx, Command, Selection};
 use crate::tree::NodeId;
 use crate::view::Field;
-use crate::{Color, DisplayList, DrawCmd, Rect};
+use crate::{DisplayList, DrawCmd, Rect};
 
 /// How long a finger rests before a press becomes a long press, seconds
 /// (iOS's `UILongPressGestureRecognizer` default; Android's is 0.4 to 0.5).
@@ -213,7 +213,7 @@ impl App {
             self.ime.handles = false;
             return;
         };
-        let color = Color::PRIMARY;
+        let color = crate::theme::app_colors().primary;
         for (end, is_start) in [(start, true), (end, false)] {
             let Some(end) = end else { continue };
             let c = end.caret;

@@ -50,7 +50,8 @@ Today each control has its own `mod material { .. }` and `mod cupertino { .. }` 
 - `colors()` gives a `ColorScheme`: Material 3's roles (`primary` … `scrim`) plus `separator`, `fill` and `grouped_background`. Without an accent: Material's baseline light and dark schemes exactly, and iOS's system colours light and dark. With an accent or the wallpaper: Material's tonal-spot scheme from tonal palettes, computed in CIELAB (same tones as Material's HCT, close hues).
 - `appearance()`; the hosts report the system's: Android (`uiMode`, with the wallpaper's 65 palette colours on Android 12+, protocol 7), iOS (`traitCollectionDidChange:`), the desktop preview (winit's theme). The bar icons and the iOS status bar follow.
 - The window is drawn in `surface`, and text without a colour of its own in `on_surface` (`Color::TEXT` now means "the theme's text colour").
-- Not yet: the controls still use their own constants; they move to the roles next (M4a part 2).
+- The controls use the roles (M4a part 2): each control's `material` and `cupertino` colours are now functions of `colors()`. Where iOS has a colour no role holds (the green switch, the translucent bars, the menu's grey), `light_dark(light, dark)` gives the system's two values. In light mode Material controls keep their colours, except page surfaces, which move from white to Material's `surface` (`#FEF7FF`) like the window.
+- A theme change (light or dark, the wallpaper, the app's theme) runs every component again: views read colours while they are built, where no state read is tracked, and themes change rarely. A view built once outside any component (straight in `app(|| ..)`'s root) keeps its colours: put screens in components, as `#[component]` does.
 
 ## 3. Fonts
 
