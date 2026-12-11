@@ -505,7 +505,7 @@ function makeTask(app: AppInfo, action: Action, target?: RunTarget): vscode.Task
     ['$morpho-rustc'],
   );
   task.isBackground = info.longRunning;
-  task.presentation = {
+  task.presentationOptions = {
     reveal: vscode.TaskRevealKind.Always,
     panel: vscode.TaskPanelKind.Dedicated,
     clear: true,
@@ -570,7 +570,7 @@ class DebugProvider implements vscode.DebugConfigurationProvider {
     // The phones: the CLI attaches LLDB in a terminal; no VS Code session.
     const chosen = this.controller.target();
     const device: RunTarget =
-      chosen?.platform === target ? chosen : { platform: target, id: '', name: target === 'ios' ? 'iOS simulator' : 'Android' };
+      chosen && chosen.platform === target ? chosen : { platform: target, id: '', name: target === 'ios' ? 'iOS simulator' : 'Android' };
     await vscode.tasks.executeTask(makeTask(app, 'debug', device));
     return undefined;
   }
