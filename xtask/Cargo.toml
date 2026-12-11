@@ -6,7 +6,4 @@ license.workspace = true
 publish = false
 
 [dependencies]
-# Writes the APK of the fast Android path and unpacks the pinned kotlinc.
-zip = { version = "9.9", default-features = false, features = ["deflate"] }
-# Checks downloads and keys the cached host DEX and installed-app fingerprints.
-sha2 = "0.10"
+morpho-cli = { path = "../crates/morpho-cli" }

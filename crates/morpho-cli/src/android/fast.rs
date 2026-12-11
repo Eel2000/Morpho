@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use super::{java_tool, kotlin, with_jdk, App, Sdk, COMPILE_SDK, MIN_SDK};
-use crate::util::{cargo, cmd, exec, home, root, Result};
+use crate::util::{cargo, cmd, exec, home, Result};
 
 const MANIFEST_TEMPLATE: &str = include_str!("../../templates/AndroidManifest.xml");
 
@@ -107,7 +107,7 @@ pub fn fingerprint(app: &App, abis: &[String], host: &HostDex) -> Result<String>
 }
 
 fn host_main_dir() -> PathBuf {
-    root().join("crates/morpho-android/android/src/main")
+    crate::layout::get().android_host_main()
 }
 
 /// The host's resources (launcher icon, launch screen, theme).

@@ -55,6 +55,20 @@ jobs:
       # Morpho dependencies taken from the other packages, as crates.io will.
       - run: cargo publish --workspace --dry-run
 
+  new-app:
+    name: morpho new makes an app that builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux system libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev
+      # The new app takes Morpho from this checkout instead of crates.io.
+      - run: cargo run -p morpho-cli --bin morpho -- new ci_app --path "$RUNNER_TEMP/ci_app" --morpho-path "$GITHUB_WORKSPACE"
+      - run: cargo build --manifest-path "$RUNNER_TEMP/ci_app/Cargo.toml"
+      - run: cargo run -p morpho-cli --bin morpho -- doctor
+
   ios:
     name: iOS simulator app builds
     runs-on: macos-latest

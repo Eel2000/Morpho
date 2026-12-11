@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use super::{with_jdk, Sdk};
 use crate::bail;
-use crate::util::{cmd, exec, root, Result};
+use crate::util::{cmd, exec, Result};
 
 pub struct GradleProject {
     dir: PathBuf,
@@ -14,7 +14,7 @@ pub struct GradleProject {
 
 impl GradleProject {
     pub fn find(app: &str) -> Option<Self> {
-        let dir = root().join("examples").join(app).join("android");
+        let dir = crate::layout::get().app_dir(app).join("android");
         dir.join("settings.gradle.kts")
             .is_file()
             .then_some(GradleProject { dir })

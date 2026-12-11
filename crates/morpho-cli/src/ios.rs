@@ -15,7 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::bail;
-use crate::util::{capture, cargo, cmd, exec, parse_flags, root, take_switches, Result};
+use crate::util::{capture, cargo, cmd, exec, parse_flags, take_switches, target_dir, Result};
 
 const FRAMEWORKS: [&str; 9] = [
     "UIKit",
@@ -46,7 +46,7 @@ impl Options {
         let ([release, debug, detach], args) =
             take_switches(args, ["--release", "--debug", "--detach"]);
         let mut opts = Options {
-            app: "counter".to_string(),
+            app: crate::layout::default_app(),
             device: None,
             release,
             debug,
@@ -84,9 +84,8 @@ impl App {
 
     /// The app's own iOS files, if any: `examples/<app>/ios/<file>`.
     fn own(&self, file: &str) -> Option<PathBuf> {
-        let path = root()
-            .join("examples")
-            .join(&self.name)
+        let path = crate::layout::get()
+            .app_dir(&self.name)
             .join("ios")
             .join(file);
         path.exists().then_some(path)
@@ -99,7 +98,7 @@ fn bundle_id(name: &str) -> String {
 
 /// The host's Swift sources, header, Info.plist template and assets.
 fn host_dir() -> PathBuf {
-    root().join("crates").join("morpho-ios").join("ios")
+    crate::layout::get().ios_host()
 }
 
 /// Fills the `$(...)` values of an Info.plist template.
@@ -142,7 +141,7 @@ pub fn build(opts: &Options) -> Result<PathBuf> {
     }
     exec(&mut rustc)?;
 
-    let out = root().join("target").join("ios").join(&app.name);
+    let out = target_dir().join("ios").join(&app.name);
     let bundle = out.join(format!("{}.app", app.name));
     if bundle.exists() {
         fs::remove_dir_all(&bundle)?;
@@ -150,8 +149,7 @@ pub fn build(opts: &Options) -> Result<PathBuf> {
     fs::create_dir_all(&bundle)?;
 
     let sdk = capture(cmd("xcrun").args(["--sdk", "iphonesimulator", "--show-sdk-path"]))?;
-    let static_lib = root()
-        .join("target")
+    let static_lib = target_dir()
         .join(rust_target)
         .join(profile)
         .join(format!("lib{}.a", app.lib_name));

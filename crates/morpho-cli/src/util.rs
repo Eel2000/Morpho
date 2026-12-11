@@ -15,12 +15,14 @@ macro_rules! bail {
     };
 }
 
-/// The workspace root.
+/// The workspace root (the project folder for a single app).
 pub fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("xtask lives inside the workspace")
-        .to_path_buf()
+    crate::layout::get().root.clone()
+}
+
+/// Cargo's target folder.
+pub fn target_dir() -> PathBuf {
+    crate::layout::get().target.clone()
 }
 
 /// A command that runs from the workspace root.
@@ -30,9 +32,17 @@ pub fn cmd(program: impl AsRef<OsStr>) -> Command {
     c
 }
 
+/// The cargo that started this command (or `cargo`), run where the user is:
+/// for `cargo metadata`, before the root is known.
+pub(crate) fn bare_cargo() -> Command {
+    Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+}
+
 /// The cargo that started this task, so the same toolchain builds the app.
 pub fn cargo() -> Command {
-    cmd(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+    let mut c = bare_cargo();
+    c.current_dir(root());
+    c
 }
 
 /// Runs a command with its output shown, failing if it fails.
