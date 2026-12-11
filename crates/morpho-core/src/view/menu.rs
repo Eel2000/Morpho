@@ -390,7 +390,14 @@ fn popup_list(rows: Vec<PopupRow>, open: State<bool>, look: Look) -> AnyView {
                             .fill_max_width()
                     });
                     vstack((
-                        cupertino_row(&row).fill_max_width().clickable(tap),
+                        // iOS menu rows turn grey while pressed rather
+                        // than dimming.
+                        cupertino_row(&row)
+                            .fill_max_width()
+                            .clickable(tap)
+                            .press_effect(super::PressEffect::highlight(
+                                crate::theme::colors().fill,
+                            )),
                         separator,
                     ))
                     .any()

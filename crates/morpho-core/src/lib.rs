@@ -55,8 +55,8 @@ pub mod prelude {
         lazy_vgrid, lazy_vstack, list, menu, navigation_stack, picker, progress, progress_value,
         radio_group, scroll, secure_field, slider, spacer, tab, tab_view, text, text_field, toggle,
         try_use_ctx, use_ctx, use_navigator, vstack, zstack, ButtonSize, ButtonStyle, Columns,
-        Detent, Glyph, Icon, Image, ImageLoader, Navigator, PickerStyle, Role, ScrollPhase,
-        TaskExt, ToggleStyle, View, ViewExt, VisualEffect,
+        Detent, Glyph, Icon, Image, ImageLoader, Navigator, PickerStyle, PressEffect, Role,
+        ScrollPhase, TaskExt, ToggleStyle, View, ViewExt, VisualEffect,
     };
     pub use crate::{Color, Size};
 }

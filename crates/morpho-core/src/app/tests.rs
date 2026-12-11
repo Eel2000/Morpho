@@ -1574,12 +1574,14 @@ fn ripple_color_and_buttons() {
     now.set(1.0);
     app.frame();
 
-    // A button ripples in its label colour, clipped to its pill.
+    // A button ripples in its label colour, clipped to its pill, which
+    // squares off towards 8 while pressed (Material 3 Expressive).
     app.pointer_down(go.x + 1.0, go.y + 1.0);
     now.set(1.1);
     let list = app.frame();
     assert_eq!(circles(&list)[0].3, Color::rgba(255, 255, 255, 26));
-    assert_eq!(round_clips(&list)[0].1, 20.0);
+    let corner = round_clips(&list)[0].1;
+    assert!((7.0..20.0).contains(&corner), "{corner}");
 }
 
 #[test]

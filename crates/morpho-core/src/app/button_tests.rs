@@ -135,10 +135,12 @@ fn a_destructive_button_is_red() {
 }
 
 #[test]
-fn a_pressed_button_dims_on_ios_instead_of_rippling() {
+fn a_pressed_borderless_button_dims_on_ios_instead_of_rippling() {
     set_look(Look::Cupertino);
     let now = Rc::new(Cell::new(0.0));
-    let mut app = app(vstack(button("Save", || {})));
+    let mut app = app(vstack(
+        button("Save", || {}).button_style(ButtonStyle::Text),
+    ));
     let n = now.clone();
     app.set_clock(move || n.get());
     let (rect, _) = label(&app.frame());
@@ -163,5 +165,42 @@ fn a_pressed_button_dims_on_ios_instead_of_rippling() {
         .commands()
         .iter()
         .any(|c| matches!(c, DrawCmd::PushLayer { .. })));
+    set_look(Look::Material);
+}
+
+#[test]
+fn a_pressed_filled_button_shrinks_on_ios_and_springs_back() {
+    set_look(Look::Cupertino);
+    let now = Rc::new(Cell::new(0.0));
+    let mut app = app(vstack(button("Save", || {})));
+    let n = now.clone();
+    app.set_clock(move || n.get());
+    let (rect, _) = label(&app.frame());
+    let (x, y) = (rect.x + 1.0, rect.y + 1.0);
+    let layer = |list: &DisplayList| {
+        list.commands().iter().find_map(|cmd| match cmd {
+            DrawCmd::PushLayer { opacity, scale, .. } => Some((*opacity, *scale)),
+            _ => None,
+        })
+    };
+    app.pointer_down(x, y);
+    now.set(0.2);
+    let (opacity, scale) = layer(&app.frame()).expect("pressed");
+    assert!((scale - 0.96).abs() < 0.01, "{scale}");
+    assert!((opacity - 0.8).abs() < 0.01, "{opacity}");
+    app.pointer_up(x, y);
+    // Coming back it passes 1 a little: a bounce.
+    let mut most = 0.0f32;
+    for i in 1..40 {
+        now.set(0.2 + i as f64 / 60.0);
+        if let Some((_, s)) = layer(&app.frame()) {
+            most = most.max(s);
+        }
+    }
+    assert!(most > 1.0, "{most}");
+    now.set(5.0);
+    app.frame();
+    assert_eq!(layer(&app.frame()), None, "settled");
+    assert!(!app.needs_frame());
     set_look(Look::Material);
 }

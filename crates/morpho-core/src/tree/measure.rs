@@ -206,6 +206,8 @@ impl Tree {
             | Modifier::CornerRadius(_)
             | Modifier::IgnoresSafeArea
             | Modifier::Ripple(_)
+            | Modifier::Press(_)
+            | Modifier::PressTarget
             | Modifier::Opacity(_)
             | Modifier::Scale(_)
             | Modifier::Rotation(_) => self.measure_layer(id, layer - 1, c),

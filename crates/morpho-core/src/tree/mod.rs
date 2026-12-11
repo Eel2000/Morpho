@@ -835,6 +835,25 @@ impl Tree {
     }
 
     /// Starts `transition` on a view that just came in.
+    /// The part of tappable node `id` marked with `.press_target()`, where
+    /// its press shows: searched depth first, not inside other tappable
+    /// views.
+    pub(crate) fn press_target(&self, id: NodeId) -> Option<NodeId> {
+        for &child in &self.node(id).children {
+            let mods = &self.node(child).modifiers;
+            if mods.iter().any(|m| matches!(m, Modifier::PressTarget)) {
+                return Some(child);
+            }
+            if mods.iter().any(|m| matches!(m, Modifier::Ripple(_))) {
+                continue;
+            }
+            if let Some(found) = self.press_target(child) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
     /// Draws `id` with `effect`, given its place in the scroll it is in
     /// (`None` removes it).
     pub(crate) fn set_scroll_effect(&mut self, id: NodeId, effect: Option<ScrollEffectFn>) {

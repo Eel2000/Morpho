@@ -366,6 +366,7 @@ pub struct Button {
     color: Option<Color>,
     label_color: Option<Color>,
     radius: Option<f32>,
+    press: Option<super::PressEffect>,
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
@@ -384,6 +385,7 @@ pub fn button(label: impl Into<String>, on_tap: impl FnMut() + 'static) -> Butto
         color: None,
         label_color: None,
         radius: None,
+        press: None,
         on_tap: RefCell::new(Some(Box::new(on_tap))),
     }
 }
@@ -433,6 +435,7 @@ struct ButtonLook {
     border: Option<Color>,
     label: Color,
     ripple: Option<Color>,
+    press: Option<super::PressEffect>,
     padding: Insets,
     radius: f32,
     text_size: f32,
@@ -474,6 +477,13 @@ impl Button {
     /// label colour on iOS) and ignores taps.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// How a press shows, instead of the style's own way. See
+    /// [`PressEffect`](super::PressEffect).
+    pub fn press_effect(mut self, effect: super::PressEffect) -> Self {
+        self.press = Some(effect);
         self
     }
 
@@ -538,11 +548,36 @@ impl Button {
         // Pressed, a filled button ripples in its label colour, as on
         // Android; the others in their accent.
         let ripple = (!self.disabled).then_some(if fill.is_some() { label } else { accent });
+        // Buttons with a container: Material 3 Expressive's pressed shape
+        // (the pill squares off a little) with the ripple; on iOS they
+        // shrink a little and spring back, like iOS 26's controls.
+        let contained = !matches!(self.style, ButtonStyle::Text | ButtonStyle::Plain);
+        let press = (!self.disabled).then(|| {
+            self.press.unwrap_or(match self.look {
+                Look::Material
+                    if contained
+                        && crate::animation::motion_scheme()
+                            == crate::animation::MotionScheme::Expressive =>
+                {
+                    let corner = if self.size == ButtonSize::Large {
+                        16.0
+                    } else {
+                        8.0
+                    };
+                    super::PressEffect::ripple().and(super::PressEffect::morph(corner))
+                }
+                Look::Cupertino if contained => {
+                    super::PressEffect::scale(0.96).and(super::PressEffect::dim(0.2))
+                }
+                look => super::PressEffect::platform(look),
+            })
+        });
         ButtonLook {
             fill,
             border,
             label,
             ripple,
+            press,
             padding,
             radius: self.radius.unwrap_or(20.0),
             text_size,
@@ -568,6 +603,9 @@ impl Button {
         m.push(Modifier::CornerRadius(look.radius));
         if let Some(color) = look.ripple {
             m.push(Modifier::Ripple(color));
+        }
+        if let Some(effect) = look.press {
+            m.push(Modifier::Press(effect));
         }
         m
     }

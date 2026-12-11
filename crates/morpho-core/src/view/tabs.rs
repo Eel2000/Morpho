@@ -442,12 +442,21 @@ fn material_item(item: &TabItem, picked: bool, badge: Option<String>) -> AnyView
             material::on_surface_variant(),
         )
     };
-    let pill = spacer().size(64.0, 32.0).corner_radius(16.0);
-    let pill = if picked {
-        pill.background(material::indicator()).any()
-    } else {
-        pill.any()
-    };
+    // The press ripples in the pill's place, not over the whole tab, and
+    // the selected pill grows in from the middle on a spring.
+    let pill = spacer().size(64.0, 32.0).corner_radius(16.0).press_target();
+    let selected_pill = picked.then(|| {
+        block(material::indicator())
+            .size(64.0, 32.0)
+            .corner_radius(16.0)
+            .transition(
+                crate::animation::Transition::scale(0.4)
+                    .and(crate::animation::Transition::fade())
+                    .animation(crate::animation::Animation::spatial(
+                        crate::animation::MotionSpeed::Fast,
+                    )),
+            )
+    });
     let badge = badge.map(|b| match b.is_empty() {
         // Small: a 6 dp dot at the icon's top end.
         true => zstack(
@@ -473,7 +482,7 @@ fn material_item(item: &TabItem, picked: bool, badge: Option<String>) -> AnyView
         .any(),
     });
     let indicator = zstack((
-        zstack((pill, tinted(&item.icon, tint, 24.0))).alignment(Alignment::CENTER),
+        zstack((pill, selected_pill, tinted(&item.icon, tint, 24.0))).alignment(Alignment::CENTER),
         badge,
     ));
     vstack((

@@ -2,6 +2,7 @@
 
 use super::{Content, Kind, NodeId, Tree};
 use crate::layout::Modifier;
+use crate::view::RippleKind;
 use crate::{Color, DisplayList, DrawCmd, Rect, Size};
 
 /// Opacity of the pressed ripple (Material 3 pressed state layer).
@@ -9,14 +10,12 @@ const PRESSED_ALPHA: f32 = 0.10;
 /// A bounded ripple ends this far past the corners of its box (Compose's
 /// `BoundedRippleExtraRadius`).
 const RIPPLE_EXTRA_RADIUS: f32 = 10.0;
-/// How far a pressed control dims on iOS (to 35 % opacity, like a system
-/// button's highlight).
-const HIGHLIGHT_DIM: f32 = 0.65;
 
 /// One ripple at one moment of its animation, for the paint pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Ink {
-    pub node: NodeId,
+    /// Where the effect draws (the node, or its `.press_target()`).
+    pub target: NodeId,
     /// Where the finger went down, from the node's top-left corner.
     pub origin: (f32, f32),
     /// Growth from the start radius to the end radius, eased, 0 to 1.
@@ -25,6 +24,11 @@ pub(crate) struct Ink {
     pub travel: f32,
     /// Fade in and out, 0 to 1.
     pub alpha: f32,
+    /// How far the press went in, on a spring (overshoots coming back).
+    pub amount: f32,
+    pub effect: crate::view::PressEffect,
+    /// The ripple's colour.
+    pub color: Color,
 }
 
 impl Tree {
@@ -74,15 +78,14 @@ impl Tree {
                 offset = (offset.0 + e.offset.0, offset.1 + e.offset.1);
             }
         }
-        // On iOS a pressed control dims instead of rippling, and brightens
-        // back as the press fades.
-        if self.highlights() {
-            let pressed = self
-                .ink
-                .iter()
-                .filter(|ink| ink.node == id)
-                .fold(0.0f32, |p, ink| p.max(ink.alpha));
-            opacity *= 1.0 - HIGHLIGHT_DIM * pressed;
+        // A press dims or scales the view it shows on.
+        for ink in self.ink.iter().filter(|ink| ink.target == id) {
+            if let Some(dim) = ink.effect.dim {
+                opacity *= 1.0 - dim * ink.alpha.clamp(0.0, 1.0);
+            }
+            if let Some(s) = ink.effect.scale {
+                scale *= 1.0 + (s - 1.0) * ink.amount;
+            }
         }
         if node.hidden
             || opacity <= 0.0
@@ -163,6 +166,20 @@ impl Tree {
                 _ => None,
             })
             .unwrap_or(0.0);
+        // A press that changes the shape (Material 3 Expressive).
+        let presses: Vec<&Ink> = self.ink.iter().filter(|ink| ink.target == id).collect();
+        let radius = presses
+            .iter()
+            .fold(radius, |r, ink| match ink.effect.corner {
+                Some(to) => (r + (to - r) * ink.amount).max(0.0),
+                None => r,
+            });
+        // The box a press covers: inside the outermost `Ripple`, or all.
+        let ripple_at = node
+            .modifiers
+            .iter()
+            .rposition(|m| matches!(m, Modifier::Ripple(_)));
+        let press_box = ripple_at.map_or(boxes[layers], |i| boxes[i]);
 
         // Outer decorations first, so inner ones draw on top of them.
         for k in (1..=layers).rev() {
@@ -187,6 +204,23 @@ impl Tree {
                     });
                 }
                 _ => {}
+            }
+        }
+
+        // A colour shown while pressed, behind the content.
+        for ink in &presses {
+            if let Some(color) = ink.effect.highlight {
+                let a = f32::from(color.a) * ink.alpha.clamp(0.0, 1.0);
+                if a >= 0.5 {
+                    list.push(DrawCmd::FillRoundRect {
+                        rect: press_box,
+                        radius,
+                        color: Color {
+                            a: a.round() as u8,
+                            ..color
+                        },
+                    });
+                }
             }
         }
 
@@ -270,25 +304,16 @@ impl Tree {
         }
 
         // Ripples draw over the content and children, like Compose's
-        // indication, on the box of everything before the outermost
-        // `Ripple` modifier.
-        let ripple = node
-            .modifiers
-            .iter()
-            .rposition(|m| matches!(m, Modifier::Ripple(_)));
-        if let Some(i) = ripple.filter(|_| !self.highlights()) {
-            let Modifier::Ripple(color) = node.modifiers[i] else {
-                unreachable!()
-            };
-            for ink in self.ink.iter().filter(|ink| ink.node == id) {
-                paint_ink(ink, boxes[i], radius, (x, y), color, list);
+        // indication.
+        for ink in &presses {
+            match ink.effect.ripple {
+                Some(RippleKind::Bounded) => {
+                    paint_ink(ink, press_box, radius, (x, y), ink.color, list)
+                }
+                Some(RippleKind::Unbounded) => paint_round_ink(ink, press_box, list),
+                None => {}
             }
         }
-    }
-
-    /// Presses dim the control (iOS) rather than ripple over it.
-    fn highlights(&self) -> bool {
-        crate::env::look() == crate::env::Look::Cupertino
     }
 
     /// The box of every layer of a node whose frame is at (`x`, `y`):
@@ -450,6 +475,26 @@ fn paint_ink(
         },
     });
     list.push(DrawCmd::PopClip);
+}
+
+/// An unbounded ripple: a disc from the centre of `bounds`, growing to
+/// just past its longer side, not clipped (icon buttons).
+fn paint_round_ink(ink: &Ink, bounds: Rect, list: &mut DisplayList) {
+    let end = bounds.width.max(bounds.height) / 2.0 + RIPPLE_EXTRA_RADIUS;
+    let radius = end * (0.3 + 0.7 * ink.grow);
+    let alpha = f32::from(ink.color.a) * PRESSED_ALPHA * ink.alpha.clamp(0.0, 1.0);
+    if alpha < 0.5 {
+        return;
+    }
+    list.push(DrawCmd::FillCircle {
+        x: bounds.x + bounds.width / 2.0,
+        y: bounds.y + bounds.height / 2.0,
+        radius,
+        color: Color {
+            a: alpha.round() as u8,
+            ..ink.color
+        },
+    });
 }
 
 /// The largest rectangle with the aspect ratio `w : h` inside `area`, centred.

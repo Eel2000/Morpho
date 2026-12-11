@@ -131,6 +131,44 @@ Plus `animation_controller()` for gestures and sequences: a value a finger can d
   - The controls move to these tokens with M4c.
 - Still to come: stretching a header when the content is pulled past its start (iOS bounce), and `.parallax` relative to the view's own place (cards in a list); `.scroll_effect` covers both meanwhile.
 
+### Press feedback (added 2026-12-10)
+
+What the platforms do today:
+
+- **Android:**
+  - Compose separates the press from its *indication*. A ripple can be bounded (from the finger, clipped to the shape) or unbounded (round, from the centre, for icon buttons), with its own colour and radius. The pressed state layer is 10 %.
+  - The Material 3 navigation bar shows the press and the selection on the 64 × 32 pill around the icon, not on the whole item. The pill grows in when a tab is selected.
+  - Material 3 Expressive (Android 16) adds a pressed shape: buttons morph to squarer corners while pressed, on springs.
+- **iOS:**
+  - System buttons dim while highlighted and fade back.
+  - Table and menu rows turn grey while pressed, then fade.
+  - iOS 26's interactive Liquid Glass controls shrink a little on press and bounce back on a spring.
+
+What Morpho had: one ripple over the whole tappable view on Android, and the whole view dimming on iOS. A tab ripples across its full width, and the selection pill jumps.
+
+**Built:**
+
+- `PressEffect` sets how a press shows, with `.clickable(..).press_effect(..)` or `button(..).press_effect(..)`:
+  - `ripple()` and `unbounded_ripple()`, with `.ripple_color(..)`;
+  - `highlight(color)`, a fill behind the content;
+  - `dim(amount)`;
+  - `scale(factor)`, on a spring;
+  - `morph(radius)`, the pressed shape on a spring;
+  - `none()`;
+  - `.and(..)` combines effects.
+- `.press_target()` on a part of a tappable view makes the effect draw there: the icon rather than the row.
+- Scales and shapes go in on a firm spring and come back on Material 3 Expressive's fast spatial spring (iOS: a light bounce), so they overshoot slightly. A quick tap still shows the whole effect.
+- **Defaults:**
+  - Material: the ripple. With the Expressive scheme, filled, tonal and outlined buttons also morph from the pill to 8 (16 for large).
+  - iOS: dimming, except that filled, tonal and outlined buttons shrink to 96 % and dim 20 %, and menu rows turn grey.
+- The Material navigation bar ripples only on the pill, and the selected pill grows in on a spring (scale from 40 % with a fade).
+- The gallery's buttons page shows an icon-only ripple, a card that shrinks and a row that changes colour.
+- Still to come:
+  - iOS list rows' grey highlight that stays until the next screen shows;
+  - the Liquid Glass shimmer and touch-point light;
+  - haptics on press (both platforms);
+  - the indicator sliding between tabs (Material 3 Expressive's moving indicator), instead of fading in.
+
 ## 6. Platform styles
 
 controls.md §1 asks for the full platform look on the controls people touch most. M4c brings the ones still drawn the Material way on iOS or not styled at all.
