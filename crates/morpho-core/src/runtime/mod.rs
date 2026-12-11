@@ -207,6 +207,12 @@ pub struct Scope {
     id: ScopeId,
 }
 
+impl std::fmt::Debug for Scope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Scope").finish_non_exhaustive()
+    }
+}
+
 impl Scope {
     /// Create a scope and run its body once, recording the state it reads.
     pub fn new(body: impl FnMut() + 'static) -> Scope {
@@ -464,6 +470,7 @@ pub(crate) fn invalidate_all() {
     }
 }
 
+/// Whether some scope waits to recompute: the next frame will rebuild.
 pub fn has_invalid_scopes() -> bool {
     with_inner(|rt| !rt.dirty.is_empty())
 }

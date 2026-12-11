@@ -12,7 +12,7 @@ use morpho_permissions::{ios_class, ios_notification_center};
 
 use crate::{identifier, Notification};
 
-pub fn schedule(n: &Notification) {
+pub(crate) fn schedule(n: &Notification) {
     let Some(center) = ios_notification_center() else {
         return;
     };
@@ -54,7 +54,7 @@ pub fn schedule(n: &Notification) {
     }
 }
 
-pub fn cancel(id: i32) {
+pub(crate) fn cancel(id: i32) {
     let Some(center) = ios_notification_center() else {
         return;
     };

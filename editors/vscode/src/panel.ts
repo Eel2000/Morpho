@@ -4,8 +4,27 @@
 
 import * as vscode from 'vscode';
 
-import { DEFAULT_SETTINGS, DeviceInfo, PanelSettings, sessionSettings, Variant, variants } from './model';
+import { DEFAULT_SETTINGS, PanelSettings, sessionSettings, Variant, variants } from './model';
 import { Frame, PreviewServer, ServerState } from './server';
+
+/**
+ * A message from the panel's webview (media/panel.js). Its fields depend on
+ * `type`; each is checked or passed on as it is.
+ */
+interface WebviewMessage {
+  type?: 'ready' | 'settings' | 'pointer' | 'wheel' | 'back' | 'reveal' | 'refresh';
+  /** The variant a pointer, wheel or back message is for. */
+  key?: unknown;
+  dpr?: unknown;
+  settings?: Partial<PanelSettings>;
+  kind?: unknown;
+  x?: unknown;
+  y?: unknown;
+  dx?: unknown;
+  dy?: unknown;
+  file?: unknown;
+  line?: unknown;
+}
 
 /** What a panel needs from the extension. */
 export interface PreviewHost {
@@ -47,7 +66,7 @@ export class ComponentPanel {
     );
     this.panel.iconPath = vscode.Uri.joinPath(media, 'morpho.svg');
     this.panel.webview.html = this.html(media);
-    this.panel.webview.onDidReceiveMessage((m) => this.fromWebview(m));
+    this.panel.webview.onDidReceiveMessage((m: WebviewMessage) => this.fromWebview(m));
     this.panel.onDidDispose(() => this.dispose());
   }
 
@@ -63,7 +82,7 @@ export class ComponentPanel {
       this.sessions.clear();
       this.keys.clear();
     }
-    if (state?.kind === 'ready') this.sync(state.devices);
+    if (state?.kind === 'ready') this.sync();
     this.post({
       type: 'state',
       status: state?.kind ?? 'building',
@@ -81,7 +100,7 @@ export class ComponentPanel {
   }
 
   /** Opens what the toolbar now shows, closes what it no longer does. */
-  private sync(_devices: DeviceInfo[]): void {
+  private sync(): void {
     const server = this.host.server();
     const state = server?.state;
     if (!server || state?.kind !== 'ready') return;
@@ -135,7 +154,7 @@ export class ComponentPanel {
     if (key !== undefined) this.post({ type: 'panic', key, message });
   }
 
-  private fromWebview(m: any): void {
+  private fromWebview(m: WebviewMessage): void {
     const server = this.host.server();
     const session = typeof m.key === 'string' ? this.sessions.get(m.key) : undefined;
     switch (m.type) {
@@ -158,7 +177,7 @@ export class ComponentPanel {
         if (session !== undefined) server?.send({ cmd: 'back', session });
         break;
       case 'reveal':
-        this.host.reveal(m.file, m.line);
+        if (typeof m.file === 'string' && typeof m.line === 'number') this.host.reveal(m.file, m.line);
         break;
       case 'refresh':
         this.host.refresh();
@@ -173,7 +192,7 @@ export class ComponentPanel {
   private html(media: vscode.Uri): string {
     const webview = this.panel.webview;
     const uri = (file: string) => webview.asWebviewUri(vscode.Uri.joinPath(media, file)).toString();
-    const nonce = [...Array(32)].map(() => Math.floor(Math.random() * 36).toString(36)).join('');
+    const nonce = Array.from({ length: 32 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
     return `<!DOCTYPE html>
 <html lang="en">
 <head>

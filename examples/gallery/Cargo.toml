@@ -2,6 +2,7 @@
 name = "gallery"
 version = "0.0.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 description = "The Morpho gallery: every control on one page, sheets and alerts included"
@@ -43,3 +44,6 @@ morpho-ios = { path = "../../crates/morpho-ios" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 morpho-desktop = { path = "../../crates/morpho-desktop" }
+
+[lints]
+workspace = true

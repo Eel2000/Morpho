@@ -195,6 +195,15 @@ pub struct StateSender<T> {
     _marker: PhantomData<fn(T)>,
 }
 
+impl<T> std::fmt::Debug for StateSender<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StateSender")
+            .field("index", &self.index)
+            .field("generation", &self.generation)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<T> Clone for StateSender<T> {
     fn clone(&self) -> Self {
         StateSender {

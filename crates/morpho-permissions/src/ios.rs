@@ -77,15 +77,15 @@ fn location(status: i32) -> Status {
     }
 }
 
-pub fn status(permission: Permission) -> Pending<Status> {
-    // SAFETY (all arms): each selector exists on its class with these
-    // argument and return types (Apple's headers, iOS 15).
+pub(crate) fn status(permission: Permission) -> Pending<Status> {
     match permission {
         Permission::Camera | Permission::Microphone => {
             let Some(cls) = class("AVFoundation", c"AVCaptureDevice") else {
                 return ready(Status::Denied);
             };
             let media = media_type(permission);
+            // SAFETY: AVCaptureDevice's class method: an AVMediaType in, an AVAuthorizationStatus
+            // (NSInteger) out.
             let s: NSInteger = unsafe { msg_send![cls, authorizationStatusForMediaType: &*media] };
             ready(common(s))
         }
@@ -95,6 +95,8 @@ pub fn status(permission: Permission) -> Pending<Status> {
             };
             // PHAccessLevelReadWrite.
             let s: NSInteger =
+                // SAFETY: PHPhotoLibrary's class method: a PHAccessLevel (NSInteger) in, a
+                // PHAuthorizationStatus out.
                 unsafe { msg_send![cls, authorizationStatusForAccessLevel: 2 as NSInteger] };
             ready(common(s))
         }
@@ -104,11 +106,14 @@ pub fn status(permission: Permission) -> Pending<Status> {
             };
             // CNEntityTypeContacts.
             let s: NSInteger =
+                // SAFETY: CNContactStore's class method: a CNEntityType (NSInteger) in, a
+                // CNAuthorizationStatus out.
                 unsafe { msg_send![cls, authorizationStatusForEntityType: 0 as NSInteger] };
             ready(common(s))
         }
         Permission::Location => match location_manager() {
             Some(manager) => {
+                // SAFETY: CLLocationManager's authorizationStatus, a CLAuthorizationStatus (int).
                 let s: i32 = unsafe { msg_send![&*manager, authorizationStatus] };
                 ready(location(s))
             }
@@ -120,13 +125,18 @@ pub fn status(permission: Permission) -> Pending<Status> {
             };
             let (answer, pending) = pending();
             let block = RcBlock::new(move |settings: *mut AnyObject| {
-                // SAFETY: UNNotificationSettings, alive for the call.
-                let s: NSInteger = match unsafe { settings.as_ref() } {
+                // SAFETY: the UNNotificationSettings the centre passes, alive
+                // during the call, or null.
+                let settings = unsafe { settings.as_ref() };
+                let s: NSInteger = match settings {
+                    // SAFETY: UNNotificationSettings' authorizationStatus, an NSInteger.
                     Some(settings) => unsafe { msg_send![settings, authorizationStatus] },
                     None => 1,
                 };
                 answer.send(notifications(s));
             });
+            // SAFETY: the block takes the UNNotificationSettings the centre calls it with; the
+            // centre copies it.
             let _: () = unsafe {
                 msg_send![&*center, getNotificationSettingsWithCompletionHandler: &*block]
             };
@@ -135,10 +145,8 @@ pub fn status(permission: Permission) -> Pending<Status> {
     }
 }
 
-pub fn request(permission: Permission) -> Pending<Status> {
+pub(crate) fn request(permission: Permission) -> Pending<Status> {
     let (answer, pending) = pending::<Status>();
-    // SAFETY (all arms): as in `status`; each completion handler takes
-    // the arguments its block is declared with.
     match permission {
         Permission::Camera | Permission::Microphone => {
             let Some(cls) = class("AVFoundation", c"AVCaptureDevice") else {
@@ -152,6 +160,7 @@ pub fn request(permission: Permission) -> Pending<Status> {
                     Status::Denied
                 });
             });
+            // SAFETY: an AVMediaType and a block taking a BOOL, which AVFoundation copies.
             let _: () = unsafe {
                 msg_send![cls, requestAccessForMediaType: &*media, completionHandler: &*block]
             };
@@ -161,6 +170,8 @@ pub fn request(permission: Permission) -> Pending<Status> {
                 return ready(Status::Denied);
             };
             let block = RcBlock::new(move |status: NSInteger| answer.send(common(status)));
+            // SAFETY: a PHAccessLevel and a block taking a PHAuthorizationStatus, which Photos
+            // copies.
             let _: () = unsafe {
                 msg_send![cls, requestAuthorizationForAccessLevel: 2 as NSInteger, handler: &*block]
             };
@@ -169,6 +180,7 @@ pub fn request(permission: Permission) -> Pending<Status> {
             let Some(cls) = class("Contacts", c"CNContactStore") else {
                 return ready(Status::Denied);
             };
+            // SAFETY: CNContactStore's `new`; the block keeps the store alive until it answers.
             let store: Retained<AnyObject> = unsafe { msg_send![cls, new] };
             let keep = store.clone();
             let block = RcBlock::new(move |granted: Bool, _error: *mut AnyObject| {
@@ -179,6 +191,8 @@ pub fn request(permission: Permission) -> Pending<Status> {
                     Status::Denied
                 });
             });
+            // SAFETY: a CNEntityType and a block taking a BOOL and an NSError, which Contacts
+            // copies.
             let _: () = unsafe {
                 msg_send![&*store, requestAccessForEntityType: 0 as NSInteger, completionHandler: &*block]
             };
@@ -196,6 +210,7 @@ pub fn request(permission: Permission) -> Pending<Status> {
             });
             // Alert, sound and badge.
             let options: NSUInteger = 0b111;
+            // SAFETY: UNAuthorizationOptions (NSUInteger) and a block taking a BOOL and an NSError.
             let _: () = unsafe {
                 msg_send![&*center, requestAuthorizationWithOptions: options, completionHandler: &*block]
             };
@@ -204,18 +219,21 @@ pub fn request(permission: Permission) -> Pending<Status> {
             let Some(manager) = location_manager() else {
                 return ready(Status::Denied);
             };
+            // SAFETY: CLLocationManager's authorizationStatus, a CLAuthorizationStatus (int).
             let s: i32 = unsafe { msg_send![&*manager, authorizationStatus] };
             if s != 0 {
                 return ready(location(s));
             }
             WAITING.with_borrow_mut(|w| w.push(answer));
+            // SAFETY: CLLocationManager's requestWhenInUseAuthorization, on the main thread; the
+            // answer comes to its delegate.
             let _: () = unsafe { msg_send![&*manager, requestWhenInUseAuthorization] };
         }
     }
     pending
 }
 
-pub fn open_settings() {
+pub(crate) fn open_settings() {
     let Some(app) = AnyClass::get(c"UIApplication") else {
         return;
     };
@@ -280,6 +298,7 @@ define_class!(
         #[unsafe(method(locationManagerDidChangeAuthorization:))]
         fn did_change_authorization(&self, manager: &AnyObject) {
             // SAFETY: CLLocationManager's `authorizationStatus`.
+            // SAFETY: CLLocationManager's authorizationStatus, a CLAuthorizationStatus (int).
             let s: i32 = unsafe { msg_send![manager, authorizationStatus] };
             if s == 0 {
                 return;

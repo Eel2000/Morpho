@@ -35,8 +35,10 @@ use crate::Color;
 /// Light or dark.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Appearance {
+    /// Dark text on light backgrounds.
     #[default]
     Light,
+    /// Light text on dark backgrounds.
     Dark,
 }
 
@@ -121,21 +123,37 @@ impl Theme {
 /// `secondarySystemBackground`…), plus three roles iOS needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ColorScheme {
+    /// The brand colour: filled buttons, active states, links (iOS: the tint).
     pub primary: Color,
+    /// Text and icons on `primary`.
     pub on_primary: Color,
+    /// A softer fill in the brand colour: tonal buttons, selected chips.
     pub primary_container: Color,
+    /// Text and icons on `primary_container`.
     pub on_primary_container: Color,
+    /// A quieter accent beside `primary`.
     pub secondary: Color,
+    /// Text and icons on `secondary`.
     pub on_secondary: Color,
+    /// A softer fill of `secondary`: the navigation bar's selected pill.
     pub secondary_container: Color,
+    /// Text and icons on `secondary_container`.
     pub on_secondary_container: Color,
+    /// A contrasting accent, for balance.
     pub tertiary: Color,
+    /// Text and icons on `tertiary`.
     pub on_tertiary: Color,
+    /// A softer fill of `tertiary`.
     pub tertiary_container: Color,
+    /// Text and icons on `tertiary_container`.
     pub on_tertiary_container: Color,
+    /// Errors and destructive actions (iOS: `systemRed`).
     pub error: Color,
+    /// Text and icons on `error`.
     pub on_error: Color,
+    /// A softer fill for errors.
     pub error_container: Color,
+    /// Text and icons on `error_container`.
     pub on_error_container: Color,
     /// The window and pages.
     pub surface: Color,
@@ -143,16 +161,27 @@ pub struct ColorScheme {
     pub on_surface: Color,
     /// Secondary text and icons.
     pub on_surface_variant: Color,
+    /// The lowest container: below cards, behind everything raised.
     pub surface_container_lowest: Color,
+    /// A low container: cards on the page (iOS: `secondarySystemBackground`).
     pub surface_container_low: Color,
+    /// The default container: menus, navigation bars.
     pub surface_container: Color,
+    /// A high container: dialogs, sheets.
     pub surface_container_high: Color,
+    /// The highest container: text field fills, switch tracks.
     pub surface_container_highest: Color,
+    /// A dark surface on a light theme (and the reverse): snackbars, tooltips.
     pub inverse_surface: Color,
+    /// Text and icons on `inverse_surface`.
     pub inverse_on_surface: Color,
+    /// The brand colour on `inverse_surface`.
     pub inverse_primary: Color,
+    /// Borders: outlined buttons and text fields.
     pub outline: Color,
+    /// Quieter borders and dividers.
     pub outline_variant: Color,
+    /// The shade behind a dialog or a sheet.
     pub scrim: Color,
     /// Hairlines between rows (`outline_variant` in Material; iOS's
     /// `separator`).
@@ -463,7 +492,12 @@ pub const SHADE_TONES: [f32; 13] = [
 pub enum Palette {
     /// One hue and chroma (CIELAB LCh) at every lightness, the chroma
     /// lowered where the screen cannot show it.
-    Hue { hue: f32, chroma: f32 },
+    Hue {
+        /// The hue angle, in degrees.
+        hue: f32,
+        /// How colourful it is (CIELAB chroma).
+        chroma: f32,
+    },
     /// Thirteen colours at [`SHADE_TONES`], the system's palettes;
     /// tones between are interpolated.
     Shades([Color; 13]),
@@ -506,11 +540,17 @@ impl Palette {
 /// The five palettes of a Material scheme, and the error palette.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palettes {
+    /// For the brand colour and its container.
     pub primary: Palette,
+    /// For the secondary roles.
     pub secondary: Palette,
+    /// For the tertiary roles.
     pub tertiary: Palette,
+    /// Greys for surfaces and text.
     pub neutral: Palette,
+    /// Greys with a tint, for outlines and secondary text.
     pub neutral_variant: Palette,
+    /// For the error roles.
     pub error: Palette,
 }
 

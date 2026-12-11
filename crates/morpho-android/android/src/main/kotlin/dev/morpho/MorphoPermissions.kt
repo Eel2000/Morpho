@@ -22,7 +22,10 @@ internal object MorphoPermissions {
 
     /** 0 granted, 1 denied. */
     @JvmStatic
-    fun status(context: Context, permission: String): Int {
+    fun status(
+        context: Context,
+        permission: String,
+    ): Int {
         // Notifications need no permission before Android 13.
         if (permission == "android.permission.POST_NOTIFICATIONS" && Build.VERSION.SDK_INT < 33) {
             return GRANTED
@@ -36,7 +39,11 @@ internal object MorphoPermissions {
 
     /** Asks for [permissions]; answers Rust's call [id] with one status each. */
     @JvmStatic
-    fun request(context: Context, permissions: Array<String>, id: Long) {
+    fun request(
+        context: Context,
+        permissions: Array<String>,
+        id: Long,
+    ) {
         val statuses = permissions.map { status(context, it) }
         val activity = MorphoPlatform.activity()
         if (statuses.all { it == GRANTED } || activity == null) {
@@ -52,18 +59,23 @@ internal object MorphoPermissions {
     /** Opens the app's page in Settings. */
     @JvmStatic
     fun openSettings(context: Context) {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-            .setData(Uri.fromParts("package", context.packageName, null))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent =
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.fromParts("package", context.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
 
     /** The activity's `onRequestPermissionsResult`. False if not ours. */
-    fun onResult(code: Int, grants: IntArray): Boolean {
+    fun onResult(
+        code: Int,
+        grants: IntArray,
+    ): Boolean {
         val id = pending.remove(code) ?: return false
-        val statuses = IntArray(grants.size) {
-            if (grants[it] == PackageManager.PERMISSION_GRANTED) GRANTED else DENIED
-        }
+        val statuses =
+            IntArray(grants.size) {
+                if (grants[it] == PackageManager.PERMISSION_GRANTED) GRANTED else DENIED
+            }
         MorphoPlatform.result(id, 0, statuses)
         return true
     }

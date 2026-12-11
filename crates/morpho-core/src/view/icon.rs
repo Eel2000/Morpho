@@ -338,6 +338,7 @@ impl Glyph {
         color: Color::BLACK,
     };
 
+    /// The glyph's colour.
     pub const fn color(mut self, color: Color) -> Self {
         self.color = color;
         self
@@ -384,6 +385,14 @@ impl Source {
 pub struct IconLeaf {
     source: Source,
     width: f32,
+}
+
+impl std::fmt::Debug for IconLeaf {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IconLeaf")
+            .field("width", &self.width)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A line glyph (its own colour), `width` wide.
@@ -443,12 +452,14 @@ impl View for IconLeaf {
 
 /// An icon as a view: `icon(Icon::Search)`. 24 wide, in the theme's text
 /// colour, unless told otherwise.
+#[derive(Debug)]
 pub struct IconView {
     icon: crate::view::Icon,
     size: f32,
     color: Option<Color>,
 }
 
+/// An icon view: `icon(Icon::Home)`, sized with `.icon_size(..)`.
 pub fn icon(icon: impl Into<crate::view::Icon>) -> IconView {
     IconView {
         icon: icon.into(),
@@ -464,6 +475,7 @@ impl IconView {
         self
     }
 
+    /// The icon's colour (the text colour otherwise).
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self

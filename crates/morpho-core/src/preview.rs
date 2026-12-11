@@ -33,8 +33,11 @@ pub struct Preview {
     pub name: &'static str,
     /// The function, and where it is.
     pub function: &'static str,
+    /// The function's module path.
     pub module: &'static str,
+    /// The source file.
     pub file: &'static str,
+    /// The line of the function's name.
     pub line: u32,
     /// A device from [`DEVICES`], or `None` for the panel's choice.
     pub device: Option<&'static str>,
@@ -42,7 +45,9 @@ pub struct Preview {
     pub size: Option<(f32, f32)>,
     /// Dark (`Some(true)`), light, or the panel's choice.
     pub dark: Option<bool>,
+    /// The look (Material or Cupertino), or the device's.
     pub look: Option<Look>,
+    /// The text size factor, or the panel's.
     pub font_scale: Option<f32>,
     /// Builds the app that shows it.
     pub build: fn(Rc<dyn TextSystem>) -> App,
@@ -61,10 +66,15 @@ pub fn all() -> Vec<&'static Preview> {
 /// pixels, and the look of its platform.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Device {
+    /// Its stable name, as in `#[preview(device = "..")]`.
     pub id: &'static str,
+    /// Its name for people.
     pub name: &'static str,
+    /// Its width, in logical pixels.
     pub width: f32,
+    /// Its height, in logical pixels.
     pub height: f32,
+    /// The look of its platform.
     pub look: Look,
 }
 

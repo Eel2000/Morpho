@@ -14,7 +14,7 @@ fn names(permission: Permission) -> Vec<String> {
         .collect()
 }
 
-pub fn status(permission: Permission) -> Pending<Status> {
+pub(crate) fn status(permission: Permission) -> Pending<Status> {
     let granted: Vec<bool> = permission
         .android_names()
         .iter()
@@ -32,7 +32,7 @@ pub fn status(permission: Permission) -> Pending<Status> {
     ready(android_status(permission, &granted))
 }
 
-pub fn request(permission: Permission) -> Pending<Status> {
+pub(crate) fn request(permission: Permission) -> Pending<Status> {
     let (answer, pending): (Answer<Status>, _) = pending();
     let reply = answer.clone();
     let id = platform::on_result(move |_code, statuses| {
@@ -53,7 +53,7 @@ pub fn request(permission: Permission) -> Pending<Status> {
     pending
 }
 
-pub fn open_settings() {
+pub(crate) fn open_settings() {
     if let Err(e) = platform::call_static_void(
         CLASS,
         "openSettings",

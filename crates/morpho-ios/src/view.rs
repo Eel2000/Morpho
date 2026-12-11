@@ -51,18 +51,22 @@ define_class!(
 
         #[unsafe(method(layoutSubviews))]
         fn layout_subviews(&self) {
+            // SAFETY: UIView's own layoutSubviews, which takes and returns nothing.
             let _: () = unsafe { msg_send![super(self), layoutSubviews] };
             self.update_size();
         }
 
         #[unsafe(method(didMoveToWindow))]
         fn did_move_to_window(&self) {
+            // SAFETY: UIView's own didMoveToWindow, which takes and returns nothing.
             let _: () = unsafe { msg_send![super(self), didMoveToWindow] };
             self.update_size();
         }
 
         #[unsafe(method(safeAreaInsetsDidChange))]
         fn safe_area_insets_did_change(&self) {
+            // SAFETY: UIView's own safeAreaInsetsDidChange, which takes and
+            // returns nothing.
             let _: () = unsafe { msg_send![super(self), safeAreaInsetsDidChange] };
             let i = self.safeAreaInsets();
             host::system::safe_area(i.left as f32, i.top as f32, i.right as f32, i.bottom as f32);
@@ -230,6 +234,8 @@ define_class!(
         /// Light or dark changed in Settings or Control Centre.
         #[unsafe(method(traitCollectionDidChange:))]
         fn trait_collection_did_change(&self, previous: Option<&UITraitCollection>) {
+            // SAFETY: UIViewController's own traitCollectionDidChange:, given the
+            // optional trait collection UIKit passed us.
             let _: () = unsafe { msg_send![super(self), traitCollectionDidChange: previous] };
             self.report_appearance();
         }

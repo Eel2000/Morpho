@@ -40,15 +40,15 @@ use ios as imp;
 mod imp {
     use crate::{ready, Pending, Permission, Status};
 
-    pub fn status(_: Permission) -> Pending<Status> {
+    pub(crate) fn status(_: Permission) -> Pending<Status> {
         ready(Status::Granted)
     }
 
-    pub fn request(_: Permission) -> Pending<Status> {
+    pub(crate) fn request(_: Permission) -> Pending<Status> {
         ready(Status::Granted)
     }
 
-    pub fn open_settings() {}
+    pub(crate) fn open_settings() {}
 }
 
 /// For `morpho-notifications`: a framework class, and the notification

@@ -4,25 +4,45 @@
 /// A screen of the gallery: the route its stack pushes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    /// Text styles.
     Text,
+    /// Buttons.
     Buttons,
+    /// Text fields.
     Fields,
+    /// Stacks and alignment.
     Stacks,
+    /// Chips.
     Chips,
+    /// Switches, sliders and progress.
     Controls,
+    /// Tabs.
     Tabs,
+    /// Images.
     Image,
+    /// Async tasks.
     Async,
+    /// A lazy horizontal strip.
     Strip,
+    /// A lazy grid.
     Grid,
+    /// Lists.
     Lists,
+    /// Sheets and dialogs.
     Presented,
+    /// Sheets that move: detents, drags, covers.
     Moving,
+    /// Animations.
     Motion,
+    /// Services and files.
     Services,
+    /// Work on the I/O thread.
     Background,
+    /// HTTP requests.
     Http,
+    /// A SQLite database.
     Sqlite,
+    /// Permissions and notifications.
     Device,
     /// A screen of the navigation demo, this many levels deep.
     Navigation(u32),

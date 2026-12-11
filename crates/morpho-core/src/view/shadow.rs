@@ -8,9 +8,13 @@ use crate::Color;
 /// `offset`, grown by `spread`, blurred over `blur` logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shadow {
+    /// The shadow's colour, its alpha included.
     pub color: Color,
+    /// How far the shadow moves, right and down.
     pub offset: (f32, f32),
+    /// How far its edge blurs.
     pub blur: f32,
+    /// How much it grows on every side before blurring.
     pub spread: f32,
 }
 
@@ -26,16 +30,19 @@ impl Shadow {
         }
     }
 
+    /// Moves the shadow `x` right and `y` down.
     pub fn offset(mut self, x: f32, y: f32) -> Self {
         self.offset = (x, y);
         self
     }
 
+    /// Blurs its edge over `blur` logical pixels.
     pub fn blur(mut self, blur: f32) -> Self {
         self.blur = blur.max(0.0);
         self
     }
 
+    /// Grows it by `spread` on every side.
     pub fn spread(mut self, spread: f32) -> Self {
         self.spread = spread;
         self

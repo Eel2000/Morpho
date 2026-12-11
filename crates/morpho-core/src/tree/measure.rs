@@ -8,7 +8,9 @@ use std::fmt;
 /// An axis of the layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {
+    /// Left to right.
     Horizontal,
+    /// Top to bottom.
     Vertical,
 }
 
@@ -18,11 +20,21 @@ pub enum Axis {
 pub enum LayoutError {
     /// `fill_max_*` was used on an axis with infinite space, for example
     /// `fill_max_height()` inside a vertical scroll container.
-    FillMaxOnUnboundedAxis { node: NodeId, axis: Axis },
+    FillMaxOnUnboundedAxis {
+        /// The node with the modifier.
+        node: NodeId,
+        /// The unbounded axis.
+        axis: Axis,
+    },
     /// `weight` was used in a stack with unbounded space along its axis,
     /// for example inside a vertical scroll: there is no leftover space to
     /// share, so the view gets none.
-    WeightOnUnboundedAxis { node: NodeId, axis: Axis },
+    WeightOnUnboundedAxis {
+        /// The node with the modifier.
+        node: NodeId,
+        /// The unbounded axis.
+        axis: Axis,
+    },
 }
 
 impl fmt::Display for LayoutError {

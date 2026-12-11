@@ -3,6 +3,7 @@
 
 use crate::{Color, DisplayList, DrawCmd, Rect};
 
+/// The M0 picture, `width` by `height` logical pixels.
 pub fn m0_scene(width: f32, height: f32) -> DisplayList {
     let mut list = DisplayList::new();
     list.push(DrawCmd::Clear(Color::WHITE))

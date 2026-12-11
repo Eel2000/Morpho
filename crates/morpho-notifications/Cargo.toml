@@ -2,9 +2,9 @@
 name = "morpho-notifications"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 keywords = ["gui", "mobile", "notifications", "android", "ios"]
 categories = ["gui", "os"]
@@ -21,3 +21,6 @@ morpho-android.workspace = true
 objc2 = "0.6"
 objc2-foundation = "0.3"
 block2 = "0.6"
+
+[lints]
+workspace = true

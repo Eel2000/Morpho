@@ -22,6 +22,62 @@ jobs:
       - run: cargo check -p morpho-core --target aarch64-linux-android
       - run: cargo check -p morpho-core --target aarch64-apple-ios
 
+  # Known vulnerabilities in dependencies (RustSec). Unmaintained or yanked
+  # crates are reported as warnings; a vulnerability fails the job.
+  advisories:
+    name: no known vulnerabilities in dependencies (RustSec)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit
+
+  # The workspace builds with the oldest Rust it declares (rust-version).
+  msrv:
+    name: builds with the minimum Rust version (1.89)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux system libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev
+      - run: cargo check --workspace --all-targets
+
+  lint:
+    name: ESLint, ktlint and SwiftLint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: ESLint (the VS Code extension)
+        working-directory: editors/vscode
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint
+      # Settings in .editorconfig. `ktlint -F` fixes most of what it reports.
+      - name: ktlint (the Android host's Kotlin)
+        if: ${{ !cancelled() }}
+        env:
+          KTLINT: 2.0.0
+          KTLINT_SHA256: 863fb449dff3d682a28eef9d00efec86e7da80228a413a11d235eda7472478e5
+        run: |
+          curl -sSfLo ktlint "https://github.com/pinterest/ktlint/releases/download/$KTLINT/ktlint"
+          echo "$KTLINT_SHA256  ktlint" | sha256sum -c -
+          chmod +x ktlint
+          ./ktlint "crates/morpho-android/android/**/*.kt" "crates/morpho-android/android/**/*.kts" "examples/*/android/**/*.kts"
+      - name: SwiftLint (the iOS host's Swift)
+        if: ${{ !cancelled() }}
+        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:0.65.1 lint --strict
+
   workspace:
     name: workspace (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

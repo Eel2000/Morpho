@@ -11,11 +11,13 @@ use crate::{Color, Rect, Size};
 pub struct TextStyle {
     /// Font size in logical pixels.
     pub size: f32,
+    /// The text's colour.
     pub color: Color,
     /// Bold, whatever `weight` says (a shortcut for weight 700).
     pub bold: bool,
     /// 100 (thin) to 900 (black); see [`crate::font::FontWeight`].
     pub weight: u16,
+    /// Italic.
     pub italic: bool,
     /// A bundled family ([`crate::font`]); `None`: the theme's, else the
     /// system's.
@@ -31,9 +33,12 @@ pub struct TextStyle {
 /// Horizontal alignment of lines inside the text's box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TextAlign {
+    /// At the start of the line: the left, in left-to-right text.
     #[default]
     Start,
+    /// Centred.
     Center,
+    /// At the end of the line.
     End,
 }
 

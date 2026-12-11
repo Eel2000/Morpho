@@ -51,6 +51,16 @@ pub struct LazyGrid<K, T, V> {
     spacing: (f32, f32),
 }
 
+impl<K, T, V> std::fmt::Debug for LazyGrid<K, T, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LazyGrid")
+            .field("items", &self.items.len())
+            .field("columns", &self.columns)
+            .field("spacing", &self.spacing)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Cells left to right in rows, top to bottom, built only while their row
 /// is near the visible area of the scroll they are in; two columns unless
 /// [`LazyGrid::columns`] says otherwise.
@@ -81,6 +91,7 @@ where
 }
 
 impl<K, T, V> LazyGrid<K, T, V> {
+    /// How many columns, fixed or as many as fit.
     pub fn columns(mut self, columns: Columns) -> Self {
         self.columns = columns;
         self
