@@ -20,6 +20,11 @@ pub fn buttons() -> impl View {
             ))
             .spacing(8.0),
             hstack((
+                button("Elevated", tap).button_style(ButtonStyle::Elevated),
+                button("Raised 6", tap).elevation(6.0),
+            ))
+            .spacing(8.0),
+            hstack((
                 button("Text", tap).button_style(ButtonStyle::Text),
                 button("Plain", tap).button_style(ButtonStyle::Plain),
                 button("Off", tap).disabled(true),

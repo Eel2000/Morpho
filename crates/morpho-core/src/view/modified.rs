@@ -259,4 +259,13 @@ modifier_methods! {
     /// draws: the icon's pill in a navigation bar tab, rather than the
     /// whole tab.
     fn press_target() => Modifier::PressTarget;
+    /// Lifts the view off the screen: Material 3's shadows for an
+    /// elevation in dp (levels 0, 1, 3, 6, 8 and 12) under the box of
+    /// everything written before it, with its corner radius:
+    /// `.background(..).corner_radius(12.0).elevation(3.0)`.
+    fn elevation(dp: f32) => Modifier::Elevation(dp);
+    /// Any shadow under the box of everything written before it:
+    /// `.shadow(Shadow::soft())`, or
+    /// `Shadow::new(color).offset(0.0, 4.0).blur(12.0)`.
+    fn shadow(shadow: crate::view::Shadow) => Modifier::Shadow(shadow);
 }

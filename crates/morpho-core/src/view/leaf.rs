@@ -367,6 +367,7 @@ pub struct Button {
     label_color: Option<Color>,
     radius: Option<f32>,
     press: Option<super::PressEffect>,
+    elevation: Option<f32>,
     on_tap: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
@@ -386,6 +387,7 @@ pub fn button(label: impl Into<String>, on_tap: impl FnMut() + 'static) -> Butto
         label_color: None,
         radius: None,
         press: None,
+        elevation: None,
         on_tap: RefCell::new(Some(Box::new(on_tap))),
     }
 }
@@ -402,6 +404,9 @@ pub enum ButtonStyle {
     /// A softer fill: Material's secondary container, or the tint at low
     /// opacity on iOS.
     Tonal,
+    /// A light container raised off the screen by a shadow (Material's
+    /// elevated button; on iOS a light button with a soft shadow).
+    Elevated,
     /// A thin outline and no fill.
     Outlined,
     /// The label in the primary colour, with the press area around it.
@@ -436,6 +441,10 @@ struct ButtonLook {
     label: Color,
     ripple: Option<Color>,
     press: Option<super::PressEffect>,
+    /// Material elevation in dp (0: none).
+    elevation: f32,
+    /// iOS's soft shadow.
+    shadow: Option<super::Shadow>,
     padding: Insets,
     radius: f32,
     text_size: f32,
@@ -480,6 +489,14 @@ impl Button {
         self
     }
 
+    /// Lifts the button by `dp` of Material elevation (its shadows), on
+    /// either look. By default elevated buttons sit at 1 on Material, and
+    /// filled, tonal and elevated ones rise by 1 more while pressed.
+    pub fn elevation(mut self, dp: f32) -> Self {
+        self.elevation = Some(dp.max(0.0));
+        self
+    }
+
     /// How a press shows, instead of the style's own way. See
     /// [`PressEffect`](super::PressEffect).
     pub fn press_effect(mut self, effect: super::PressEffect) -> Self {
@@ -513,6 +530,7 @@ impl Button {
                 (Some(c.secondary_container), None, c.on_secondary_container)
             }
             (ButtonStyle::Tonal, Look::Cupertino) => (Some(accent.with_alpha(38)), None, accent),
+            (ButtonStyle::Elevated, _) => (Some(c.surface_container_low), None, accent),
             (ButtonStyle::Outlined, Look::Material) => (None, Some(c.outline), accent),
             (ButtonStyle::Outlined, Look::Cupertino) => (None, Some(c.separator), accent),
             (ButtonStyle::Text, _) => (None, None, accent),
@@ -552,19 +570,48 @@ impl Button {
         // (the pill squares off a little) with the ripple; on iOS they
         // shrink a little and spring back, like iOS 26's controls.
         let contained = !matches!(self.style, ButtonStyle::Text | ButtonStyle::Plain);
+        // Raised off the screen: Material's elevated button at level 1,
+        // and on iOS a soft shadow under filled and elevated buttons. A
+        // filled, tonal or elevated Material button rises one level more
+        // while pressed.
+        let raised = matches!(self.style, ButtonStyle::Elevated);
+        let filled = matches!(
+            self.style,
+            ButtonStyle::Filled | ButtonStyle::Tonal | ButtonStyle::Elevated
+        );
+        let elevation = if self.disabled {
+            0.0
+        } else {
+            self.elevation
+                .unwrap_or(if raised && self.look == Look::Material {
+                    1.0
+                } else {
+                    0.0
+                })
+        };
+        let shadow = (!self.disabled
+            && self.look == Look::Cupertino
+            && self.elevation.is_none()
+            && (raised || self.style == ButtonStyle::Filled))
+            .then(super::Shadow::soft);
         let press = (!self.disabled).then(|| {
             self.press.unwrap_or(match self.look {
-                Look::Material
-                    if contained
-                        && crate::animation::motion_scheme()
-                            == crate::animation::MotionScheme::Expressive =>
-                {
-                    let corner = if self.size == ButtonSize::Large {
-                        16.0
-                    } else {
-                        8.0
-                    };
-                    super::PressEffect::ripple().and(super::PressEffect::morph(corner))
+                Look::Material if contained => {
+                    let mut effect = super::PressEffect::ripple();
+                    if filled {
+                        effect = effect.and(super::PressEffect::lift(1.0));
+                    }
+                    if crate::animation::motion_scheme()
+                        == crate::animation::MotionScheme::Expressive
+                    {
+                        let corner = if self.size == ButtonSize::Large {
+                            16.0
+                        } else {
+                            8.0
+                        };
+                        effect = effect.and(super::PressEffect::morph(corner));
+                    }
+                    effect
                 }
                 Look::Cupertino if contained => {
                     super::PressEffect::scale(0.96).and(super::PressEffect::dim(0.2))
@@ -578,6 +625,8 @@ impl Button {
             label,
             ripple,
             press,
+            elevation,
+            shadow,
             padding,
             radius: self.radius.unwrap_or(20.0),
             text_size,
@@ -596,6 +645,13 @@ impl Button {
         let mut m = vec![Modifier::Padding(look.padding)];
         if let Some(fill) = look.fill {
             m.push(Modifier::Background(fill));
+        }
+        // Outside the fill, so the shadow is drawn first, under it.
+        if look.elevation > 0.0 {
+            m.push(Modifier::Elevation(look.elevation));
+        }
+        if let Some(shadow) = look.shadow {
+            m.push(Modifier::Shadow(shadow));
         }
         if let Some(color) = look.border {
             m.push(Modifier::Border { width: 1.0, color });

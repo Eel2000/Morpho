@@ -182,6 +182,24 @@ controls.md §1 asks for the full platform look on the controls people touch mos
 
 **Built (M4c part 1):** `ButtonStyle::Filled | Tonal | Outlined | Text | Plain` (`.button_style(..)`), drawn per look: Material's filled, tonal (secondary container), outlined and text buttons; on iOS `.borderedProminent`, `.bordered` (the tint at 15 %) and `.borderless`. `.button_size(ButtonSize::Small | Regular | Large)`. `.disabled(true)` fades the button (38 % on Material, 30 % on iOS) and ignores taps without passing them on. `Role::Destructive` now colours a button on its own too (the error colour). `.background(..)` and `.color(..)` still override the style. On iOS a pressed button, `.clickable` view, toolbar action or segment dims to 35 % and brightens back, instead of the ripple. Six tests. Still to come in M4c: custom `impl ButtonStyle`, `button(label(..))` and icon buttons, text field styles, the animated toggle, large titles and toolbar icons, the tab fade and sliding segment; on iOS, menu rows should get the grey row highlight rather than the dim.
 
+### Elevation and shadows (added 2026-12-10, built in M4c part 2)
+
+- **Platforms:**
+  - Material 3 draws elevation as two shadows (a tight key shadow and a wider ambient one) at levels 0, 1, 3, 6, 8 and 12 dp. Its elevated button rests at level 1, and the FAB at level 3.
+  - iOS uses few shadows. Floating controls (iOS 26's glass buttons, cards) get one soft shadow.
+- **API:**
+  - `.elevation(dp)` draws Material's shadows for a level (values between levels blend) under the box of everything written before it, with its corners.
+  - `.shadow(Shadow::new(color).offset(x, y).blur(r).spread(s))` draws any shadow; `Shadow::soft()` is iOS's.
+  - `Shadow::material(dp)` gives the pair for a level.
+  - Skia draws `DrawCmd::Shadow` as a blurred rounded rectangle (blur radius = 2σ, as in CSS).
+- **Buttons have it built in:**
+  - New `ButtonStyle::Elevated`: a light container at level 1 on Material.
+  - On iOS, filled and elevated buttons get the soft shadow.
+  - `PressEffect::lift(dp)` raises a view while pressed, on the press spring. On Material, filled, tonal and elevated buttons rise by 1 level while pressed. Material 3's spec keeps the filled button flat when pressed; we lift it so buttons feel raised, as asked.
+  - `button(..).elevation(dp)` overrides the default on either look.
+  - Disabled buttons are flat.
+- **Gallery:** the buttons page shows an elevated button and one raised to 6.
+
 ## 7. Date and time pickers
 
 Drawn by Morpho in each look, like the other controls (native pickers are the "native later" column of controls.md).

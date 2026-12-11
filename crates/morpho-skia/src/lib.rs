@@ -470,6 +470,34 @@ impl Renderer {
                     paint.set_color(sk_color(*color));
                     canvas.draw_round_rect(sk_rect(*rect), *radius, *radius, &paint);
                 }
+                DrawCmd::Shadow {
+                    rect,
+                    radius,
+                    offset,
+                    blur,
+                    spread,
+                    color,
+                } => {
+                    let mut shadow = Paint::default();
+                    shadow.set_anti_alias(true);
+                    shadow.set_color(sk_color(*color));
+                    // CSS blur radius = 2 sigma.
+                    if *blur > 0.0 {
+                        shadow.set_mask_filter(MaskFilter::blur(
+                            BlurStyle::Normal,
+                            *blur / 2.0,
+                            false,
+                        ));
+                    }
+                    let r = sk_rect(Rect::new(
+                        rect.x - spread + offset.0,
+                        rect.y - spread + offset.1,
+                        rect.width + 2.0 * spread,
+                        rect.height + 2.0 * spread,
+                    ));
+                    let corner = (radius + spread).max(0.0);
+                    canvas.draw_round_rect(r, corner, corner, &shadow);
+                }
                 DrawCmd::FillPath {
                     svg,
                     x,
@@ -701,6 +729,30 @@ mod tests {
     fn pixel(buf: &[u8], w: i32, x: i32, y: i32) -> [u8; 4] {
         let i = ((y * w + x) * 4) as usize;
         [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]] // B, G, R, A
+    }
+
+    #[test]
+    fn a_shadow_falls_soft_under_its_shape() {
+        // A 20 x 10 black shadow, 4 down and blurred over 4, on white.
+        let mut list = DisplayList::new();
+        list.push(DrawCmd::Clear(Color::WHITE))
+            .push(DrawCmd::Shadow {
+                rect: Rect::new(10.0, 10.0, 20.0, 10.0),
+                radius: 2.0,
+                offset: (0.0, 4.0),
+                blur: 4.0,
+                spread: 0.0,
+                color: Color::BLACK,
+            });
+        let buf = Renderer::new()
+            .render_bgra(&list, 40, 40, 1.0)
+            .expect("render");
+        let [b, ..] = pixel(&buf, 40, 20, 18);
+        assert!(b < 40, "dark under the middle: {b}");
+        let [b, ..] = pixel(&buf, 40, 20, 25);
+        assert!(b > 40 && b < 250, "fading past the edge: {b}");
+        assert_eq!(pixel(&buf, 40, 20, 36)[0], 255, "white further away");
+        assert_eq!(pixel(&buf, 40, 20, 3)[0], 255, "nothing above");
     }
 
     #[test]
