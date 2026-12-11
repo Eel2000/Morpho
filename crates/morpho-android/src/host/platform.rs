@@ -11,9 +11,13 @@ use jni_sys::{jclass, jint, jintArray, jlong, jobject, jvalue, JNIEnv, JNI_TRUE}
 
 /// An argument of a call into Kotlin.
 pub enum Arg<'a> {
+    /// A `java.lang.String`.
     Str(&'a str),
+    /// A `String[]`.
     Strs(&'a [String]),
+    /// A `long`.
     Long(i64),
+    /// An `int`.
     Int(i32),
     /// The application `Context`.
     Context,
@@ -67,16 +71,16 @@ pub unsafe fn platform_callback(env: *mut JNIEnv, id: jlong, code: jint, data: j
 
 /// Calls static `method` (JNI signature `sig`) of Kotlin class `class`
 /// (dots: `dev.morpho.MorphoPermissions`), returning nothing.
-pub fn call_static_void(class: &str, method: &str, sig: &str, args: &[Arg]) -> Result<(), String> {
+pub fn call_static_void(class: &str, method: &str, sig: &str, args: &[Arg<'_>]) -> Result<(), String> {
     call(class, method, sig, args, false).map(drop)
 }
 
 /// The same, for a method returning an `int`.
-pub fn call_static_int(class: &str, method: &str, sig: &str, args: &[Arg]) -> Result<i32, String> {
+pub fn call_static_int(class: &str, method: &str, sig: &str, args: &[Arg<'_>]) -> Result<i32, String> {
     call(class, method, sig, args, true)
 }
 
-fn call(class: &str, method: &str, sig: &str, args: &[Arg], int: bool) -> Result<i32, String> {
+fn call(class: &str, method: &str, sig: &str, args: &[Arg<'_>], int: bool) -> Result<i32, String> {
     let env = super::ime::main_env().ok_or("no JNI env on this thread")?;
     let context = ndk_context::android_context().context() as jobject;
     // SAFETY: `env` is the main thread's live env and `context` the
@@ -101,7 +105,7 @@ unsafe fn call_in_frame(
     class: &str,
     method: &str,
     sig: &str,
-    args: &[Arg],
+    args: &[Arg<'_>],
     int: bool,
 ) -> Result<i32, String> {
     // SAFETY: guaranteed by the caller.
@@ -145,6 +149,8 @@ unsafe fn call_in_frame(
 /// # Safety
 /// `env` live, `context` a Context.
 unsafe fn load_class(env: *mut JNIEnv, context: jobject, name: &str) -> Result<jclass, String> {
+    // SAFETY: the caller's contract; each object is checked for null, and
+    // each call for a pending exception, before the next uses it.
     unsafe {
         let f = &**env;
         let context_class = (f.GetObjectClass.unwrap())(env, context);
@@ -158,6 +164,9 @@ unsafe fn load_class(env: *mut JNIEnv, context: jobject, name: &str) -> Result<j
             return Err("Context.getClassLoader not found".into());
         }
         let loader = (f.CallObjectMethodA.unwrap())(env, context, get_loader, std::ptr::null());
+        if loader.is_null() || thrown(env) {
+            return Err("the Context has no class loader".into());
+        }
         let loader_class = (f.GetObjectClass.unwrap())(env, loader);
         let load = (f.GetMethodID.unwrap())(
             env,
@@ -189,6 +198,7 @@ unsafe fn to_java(env: *mut JNIEnv, s: &str) -> jobject {
 /// # Safety
 /// `env` live.
 unsafe fn string_array(env: *mut JNIEnv, list: &[String]) -> jobject {
+    // SAFETY: the caller's contract; the array has `list.len()` slots.
     unsafe {
         let f = &**env;
         let string = (f.FindClass.unwrap())(env, c"java/lang/String".as_ptr());
@@ -206,6 +216,7 @@ unsafe fn string_array(env: *mut JNIEnv, list: &[String]) -> jobject {
 /// # Safety
 /// `env` live.
 unsafe fn thrown(env: *mut JNIEnv) -> bool {
+    // SAFETY: the caller's contract; these three are always in the table.
     unsafe {
         let f = &**env;
         if (f.ExceptionCheck.unwrap())(env) == JNI_TRUE {

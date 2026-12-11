@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Morpho, a Rust UI framework for Android and iOS drawn with Skia: the one crate an app depends on"
-homepage.workspace = true
 readme = "README.md"
 keywords = ["gui", "ui", "mobile", "android", "ios"]
 categories = ["gui"]

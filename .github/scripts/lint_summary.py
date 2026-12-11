@@ -7,6 +7,7 @@ import json
 import sys
 
 DETAIL = {
+    "elided_lifetimes_in_paths", "unused_extern_crates", "clippy::redundant_clone", "clippy::needless_collect",
     "clippy::undocumented_unsafe_blocks", "clippy::missing_safety_doc", "unsafe_op_in_unsafe_fn",
     "clippy::unwrap_used", "clippy::expect_used", "missing_docs", "clippy::missing_panics_doc",
     "clippy::missing_errors_doc", "clippy::cast_possible_truncation", "clippy::cast_sign_loss",
@@ -48,6 +49,10 @@ for line in open(sys.argv[1], encoding="utf-8"):
     if code in DETAIL and not test:
         locations[code].append(f'{where}: {m["message"]}')
 
+docs = collections.Counter(w.split("/src/")[0] for w in locations.get("missing_docs", []))
+print("== missing_docs per crate (outside tests)")
+for crate, n in docs.most_common():
+    print(f"{n:6} {crate}")
 print("== Warnings per lint (all crates, tests included)")
 for code, n in counts.most_common():
     print(f"{n:6} {code}")

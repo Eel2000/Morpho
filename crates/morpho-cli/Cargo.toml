@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 description = "Morpho's command line tool: `morpho new`, `morpho doctor`, and building and running Morpho apps on Android and iOS"
 readme = "README.md"
 keywords = ["morpho", "mobile", "android", "ios", "cli"]
@@ -20,4 +19,4 @@ zip = { version = "9.9", default-features = false, features = ["deflate"] }
 # Checks downloads and keys the cached host DEX and installed-app fingerprints.
 sha2 = "0.10"
 # Reads `cargo metadata`: where the workspace, the app and the hosts are.
-serde_json = "1"
+serde_json = "1.0.157"

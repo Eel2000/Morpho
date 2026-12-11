@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Morpho's renderer: draws Morpho display lists with Skia"
-homepage.workspace = true
 readme = "README.md"
 keywords = ["gui", "ui", "mobile", "skia", "rendering"]
 categories = ["gui", "rendering"]

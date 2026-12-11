@@ -7,7 +7,6 @@ version = "0.1.0-alpha.3"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Eel2000/Morpho"
-homepage = "https://github.com/Eel2000/Morpho"
 
 # Morpho's own crates: a path for the workspace, a version for crates.io.
 [workspace.dependencies]

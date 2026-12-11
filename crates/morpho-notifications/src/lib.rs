@@ -41,7 +41,9 @@ pub struct Notification {
     /// The app's number for it: a new one with the same id replaces it,
     /// and [`cancel`] removes it.
     pub id: i32,
+    /// The first line, in bold.
     pub title: String,
+    /// The text under the title.
     pub body: String,
     /// How long after [`Notification::schedule`] it shows.
     pub delay: Duration,

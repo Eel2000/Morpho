@@ -47,13 +47,15 @@ fn redirect_stdio(subsystem: String) {
     let Ok((reader, writer)) = std::io::pipe() else {
         return;
     };
-    // SAFETY: replaces 1 and 2 with the pipe's write end, which stays open
-    // for the life of the process (forgotten below).
+    // SAFETY: replaces 1 and 2 with copies of the pipe's write end; `writer`
+    // is still open during both calls.
     unsafe {
         dup2(writer.as_raw_fd(), 1);
         dup2(writer.as_raw_fd(), 2);
     }
-    std::mem::forget(writer);
+    // 1 and 2 keep the pipe open for the life of the process: the original
+    // descriptor is not needed any more.
+    drop(writer);
     let spawned = std::thread::Builder::new()
         .name("morpho-stdio".into())
         .spawn(move || {
@@ -77,7 +79,7 @@ fn log_error(message: &str) {
     let format = NSString::from_str("%@");
     let text = NSString::from_str(message);
     // SAFETY: "%@" takes one object argument.
-    unsafe { NSLog(&*format, &*text as *const NSString) };
+    unsafe { NSLog(&raw const *format, &raw const *text) };
 }
 
 /// Panics abort at the C boundary; send the message and a backtrace to the

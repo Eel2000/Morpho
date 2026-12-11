@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Morpho's Android host: the Rust half of the activity, with its Kotlin half in android/"
-homepage.workspace = true
 readme = "README.md"
 keywords = ["gui", "ui", "mobile", "android"]
 categories = ["gui", "os::android-apis"]
