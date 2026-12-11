@@ -62,6 +62,24 @@ it before its first instruction, and attaches `rust-lldb` (Xcode's LLDB plus
 the toolchain's pretty-printers). The default `ios run` build is unoptimised
 with debug info; `--release` is optimised.
 
+### In VS Code, with breakpoints in the editor
+
+The [Morpho extension](../editors/vscode/README.md) attaches VS Code's debugger through CodeLLDB on all three targets: **Morpho: Debug on Device** (or F5 with a `morpho` launch configuration).
+
+On Android and the iOS simulator it runs `run --debug-server`:
+
+1. **Preparation.** It does what `run --debug` does, without opening LLDB:
+   - an unoptimised build;
+   - on Android, the NDK's `lldb-server` in the app;
+   - the app started, waiting for the debugger.
+2. **Connection line.** Once the app waits, it prints one line, `MORPHO_DEBUG {json}`:
+   - the pid;
+   - the LLDB commands that reach the device. On Android these are `platform select remote-android`, then `platform connect unix-abstract-connect://<serial>/<package>/lldb.sock`; the serial in the URL lets an editor's LLDB find the device without `ANDROID_SERIAL`.
+3. **Attaching.** The extension gives those commands and the pid to CodeLLDB's `attach`. Breakpoints set in the editor are in place before the app resumes, so startup code stops too.
+4. **Ending.** The command keeps `lldb-server` running until its standard input closes: the extension closes it when the debug session ends. It then clears `debug.morpho.wait` and stops the server, as `run --debug` does.
+
+The desktop window is debugged as a local program (`cargo build`, then CodeLLDB launches it).
+
 ## Using existing crates
 
 Most crates work unchanged. What to know:

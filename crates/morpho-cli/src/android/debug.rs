@@ -9,6 +9,10 @@
 //! 3. The app starts; the NDK's LLDB connects to the server, attaches, and
 //!    loads the pretty-printers from the Rust toolchain. Symbols come from the
 //!    unstripped local library.
+//!
+//! `run --debug-server` ([`serve`]) stops before step 3's LLDB: it prints
+//! the commands that connect to the server, for an editor's debugger
+//! (CodeLLDB in VS Code), and keeps the server until its input closes.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -62,7 +66,39 @@ pub fn run(sdk: &Sdk, device: &Device, lib: &Path, abi: &str) -> Result {
         Ok(())
     })();
 
-    // Leave nothing behind: the next normal start must not wait.
+    cleanup(device, &mut server);
+    result
+}
+
+/// `run --debug-server`: the app waits for a debugger; an editor's LLDB
+/// connects with the printed commands and attaches to the printed pid.
+pub fn serve(sdk: &Sdk, device: &Device, lib: &Path, abi: &str) -> Result {
+    let prebuilt = ndk_prebuilt(&sdk.ndk()?)?;
+    let server = lldb_server(&prebuilt, abi)?;
+    let package = device.package;
+    let socket = format!("/{package}/lldb.sock");
+    install_server(device, &server)?;
+    let mut server = start_server(device, &socket)?;
+    let result = (|| -> Result {
+        exec(device.shell().args(["setprop", WAIT_PROPERTY, package]))?;
+        device.start()?;
+        let pid = device.pid()?;
+        let lib_dir = lib.parent().ok_or("bad library path")?;
+        crate::debug_server::announce_and_wait(serde_json::json!({
+            "platform": "android",
+            "pid": pid.trim().parse::<u64>().unwrap_or(0),
+            "serial": device.serial,
+            "package": package,
+            "initCommands": connect_commands(Some(device.serial), &socket, lib_dir),
+        }));
+        Ok(())
+    })();
+    cleanup(device, &mut server);
+    result
+}
+
+/// Leaves nothing behind: the next normal start must not wait.
+fn cleanup(device: &Device, server: &mut Child) {
     device
         .shell()
         .args(["setprop", WAIT_PROPERTY, "''"])
@@ -71,26 +107,36 @@ pub fn run(sdk: &Sdk, device: &Device, lib: &Path, abi: &str) -> Result {
     server.kill().ok();
     device
         .shell()
-        .arg(format!("run-as {package} pkill -f lldb-server"))
+        .arg(format!("run-as {} pkill -f lldb-server", device.package))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
         .ok();
-    result
 }
 
-/// What LLDB runs before handing over the prompt.
-fn lldb_commands(socket: &str, lib_dir: &Path, pid: &str) -> Vec<String> {
+/// Selects Android, connects to the server and points LLDB at the
+/// unstripped library. With `serial` in the URL, LLDB finds the device
+/// without `ANDROID_SERIAL` (an editor's LLDB does not have it).
+fn connect_commands(serial: Option<&str>, socket: &str, lib_dir: &Path) -> Vec<String> {
     vec![
         "platform select remote-android".into(),
-        format!("platform connect unix-abstract-connect://{socket}"),
+        format!(
+            "platform connect unix-abstract-connect://{}{socket}",
+            serial.unwrap_or("")
+        ),
         // Use the unstripped library from the build instead of downloading it.
         format!(
             "settings append target.exec-search-paths \"{}\"",
             lib_dir.display()
         ),
-        format!("process attach --pid {pid}"),
     ]
+}
+
+/// What LLDB runs before handing over the prompt.
+fn lldb_commands(socket: &str, lib_dir: &Path, pid: &str) -> Vec<String> {
+    let mut commands = connect_commands(None, socket, lib_dir);
+    commands.push(format!("process attach --pid {pid}"));
+    commands
 }
 
 /// `toolchains/llvm/prebuilt/<host>` in the NDK.
@@ -191,5 +237,19 @@ mod tests {
         );
         assert!(c[2].contains("/t/lib/x86_64"));
         assert_eq!(c[3], "process attach --pid 42");
+    }
+
+    #[test]
+    fn an_editor_connects_to_the_device_by_serial() {
+        let c = connect_commands(
+            Some("emulator-5554"),
+            "/dev.morpho.counter/lldb.sock",
+            Path::new("/t/lib"),
+        );
+        assert_eq!(
+            c[1],
+            "platform connect unix-abstract-connect://emulator-5554/dev.morpho.counter/lldb.sock"
+        );
+        assert_eq!(c.len(), 3);
     }
 }

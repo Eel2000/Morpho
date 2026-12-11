@@ -7,6 +7,7 @@
 //! Works the same on Windows, macOS and Linux (iOS commands need a Mac).
 
 mod android;
+mod debug_server;
 mod device;
 mod doctor;
 mod ios;
@@ -39,7 +40,7 @@ Android:
                                    Build a debug APK into target/android/<app>
                                    (default ABI: the emulator ABI for this machine)
   android run [--app NAME] [--abi ABI]... [--avd NAME] [--serial ID] [--full]
-              [--debug] [--detach] [--watch]
+              [--debug] [--debug-server] [--detach] [--watch]
                                    Build, install and launch on a connected device,
                                    or boot an emulator if none is connected
                                    (default ABI: the device's own). When only Rust
@@ -48,6 +49,9 @@ Android:
                                    Then shows the app's log until Ctrl-C (--detach
                                    returns at once). --debug builds without
                                    optimisations and attaches the NDK's LLDB.
+                                   --debug-server does the same for an editor's
+                                   debugger: it prints how to attach (a
+                                   MORPHO_DEBUG line) instead of opening LLDB.
                                    --watch rebuilds and restarts the app on each
                                    change to its sources (a hot restart: the app
                                    starts again from its first screen).
@@ -65,11 +69,13 @@ iOS (macOS only):
   ios build [--app NAME] [--release]
                                    Build target/ios/<app>/<app>.app for the simulator
   ios run [--app NAME] [--release] [--device NAME|UDID] [--debug] [--detach]
-          [--watch]
+          [--debug-server] [--watch]
                                    Build, boot a simulator if needed, install and launch,
                                    then show the app's output until it exits or Ctrl-C
                                    (--detach returns at once). --debug attaches rust-lldb
-                                   before the app's first instruction. --watch
+                                   before the app's first instruction;
+                                   --debug-server prints how to attach instead.
+                                   --watch
                                    rebuilds, reinstalls and relaunches on each
                                    change.
                                    examples/<app>/ios/ may hold the app's own

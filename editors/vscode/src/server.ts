@@ -147,18 +147,25 @@ export class PreviewServer extends EventEmitter {
   dispose(): void {
     this.disposed = true;
     this.socket?.destroy();
-    const pid = this.process?.pid;
-    if (pid !== undefined && this.process?.exitCode === null) {
-      try {
-        if (process.platform === 'win32') {
-          spawn('taskkill', ['/pid', String(pid), '/T', '/F']);
-        } else {
-          process.kill(-pid, 'SIGTERM');
-        }
-      } catch {
-        this.process?.kill();
-      }
-    }
+    if (this.process) stopTree(this.process);
     this.removeAllListeners();
+  }
+}
+
+/**
+ * Stops a process started with `detached` on Unix (its whole group: cargo,
+ * morpho and the app) or its tree on Windows.
+ */
+export function stopTree(child: ChildProcess): void {
+  const pid = child.pid;
+  if (pid === undefined || child.exitCode !== null) return;
+  try {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/pid', String(pid), '/T', '/F']);
+    } else {
+      process.kill(-pid, 'SIGTERM');
+    }
+  } catch {
+    child.kill();
   }
 }

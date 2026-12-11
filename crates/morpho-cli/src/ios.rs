@@ -38,6 +38,8 @@ pub struct Options {
     release: bool,
     /// Attach LLDB at launch (`run --debug`).
     debug: bool,
+    /// Like `debug`, for an editor's debugger (`run --debug-server`).
+    debug_server: bool,
     /// Return once the app starts instead of showing its output.
     detach: bool,
     /// Rebuild, reinstall and relaunch on each change (`run --watch`).
@@ -46,13 +48,22 @@ pub struct Options {
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let ([release, debug, detach, watch], args) =
-            take_switches(args, ["--release", "--debug", "--detach", "--watch"]);
+        let ([release, debug, detach, watch, debug_server], args) = take_switches(
+            args,
+            [
+                "--release",
+                "--debug",
+                "--detach",
+                "--watch",
+                "--debug-server",
+            ],
+        );
         let mut opts = Options {
             app: crate::layout::default_app(),
             device: None,
             release,
-            debug,
+            debug: debug || debug_server,
+            debug_server,
             detach,
             watch,
         };
@@ -310,6 +321,16 @@ pub fn run(opts: &Options) -> Result {
              In LLDB: set breakpoints, then `continue`.",
             device.name
         );
+        if opts.debug_server {
+            // The simulator's app is a process on this Mac: attach by pid.
+            crate::debug_server::announce_and_wait(serde_json::json!({
+                "platform": "ios-simulator",
+                "pid": pid,
+                "app": opts.app,
+                "initCommands": [],
+            }));
+            return Ok(());
+        }
         // rust-lldb: LLDB with the Rust toolchain's pretty-printers.
         exec(cmd("rust-lldb").args(["-o", &format!("process attach --pid {pid}")]))?;
         return Ok(());

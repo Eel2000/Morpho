@@ -51,6 +51,9 @@ pub struct Options {
     full: bool,
     /// Build without optimisations and attach LLDB (`run --debug`).
     debug: bool,
+    /// Like `debug`, for an editor's debugger: print how to attach
+    /// instead of opening LLDB (`run --debug-server`).
+    debug_server: bool,
     /// Return once the app starts instead of showing its log.
     detach: bool,
     /// Rebuild and restart on each change (`run --watch`).
@@ -61,15 +64,18 @@ pub struct Options {
 
 impl Options {
     pub fn parse(args: &[&str]) -> Result<Self> {
-        let ([full, debug, detach, watch], rest) =
-            take_switches(args, ["--full", "--debug", "--detach", "--watch"]);
+        let ([full, debug, detach, watch, debug_server], rest) = take_switches(
+            args,
+            ["--full", "--debug", "--detach", "--watch", "--debug-server"],
+        );
         let mut opts = Options {
             app: crate::layout::default_app(),
             abis: Vec::new(),
             avd: None,
             serial: None,
             full,
-            debug,
+            debug: debug || debug_server,
+            debug_server,
             detach,
             watch,
             in_watch: false,
@@ -294,6 +300,9 @@ fn watch(opts: &Options) -> Result {
 
 /// Starts the installed app, then shows its log or debugs it.
 fn launch(sdk: &Sdk, app: &App, device: &Device, abi: &str, opts: &Options) -> Result {
+    if opts.debug_server {
+        return debug::serve(sdk, device, &fast::lib_path(app, abi), abi);
+    }
     if opts.debug {
         return debug::run(sdk, device, &fast::lib_path(app, abi), abi);
     }

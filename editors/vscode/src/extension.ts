@@ -2,15 +2,25 @@
 // #[preview] functions, templates, and running the app on a device
 // (docs/preview.md).
 
+import { ChildProcess, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 
-import { Action, ACTIONS, cliArgs, quote } from './actions';
+import {
+  Action,
+  ACTIONS,
+  cliArgs,
+  DebugInfo,
+  debugServerArgs,
+  lldbAttachConfig,
+  parseDebugLine,
+  quote,
+} from './actions';
 import { listTargets, RunTarget } from './devices';
 import { DEFAULT_SETTINGS, findPreviewFunctions, packageName, PanelSettings } from './model';
 import { ComponentPanel, PreviewHost } from './panel';
-import { PreviewServer, ServerState } from './server';
+import { PreviewServer, ServerState, stopTree } from './server';
 import { addModule, componentFile, isSnakeCase, pageFile } from './templates';
 import { PreviewTree } from './tree';
 
@@ -36,6 +46,8 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
   private readonly lensesChanged = new vscode.EventEmitter<void>();
   readonly onDidChangeCodeLenses = this.lensesChanged.event;
   private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
+  /** `run --debug-server` processes, by the debug session they serve. */
+  private readonly debugServers = new Map<string, ChildProcess>();
   private readonly buttons = (
     [
       ['$(play)', 'morpho.start', 'Morpho: Start on the device'],
@@ -321,6 +333,110 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
   }
 
   /**
+   * Debugs the app on the chosen phone or simulator with VS Code's
+   * debugger: breakpoints in the editor (docs/debugging.md).
+   */
+  async debugOnDevice(): Promise<void> {
+    let target = this.target();
+    if (!target) {
+      await this.selectDevice();
+      target = this.target();
+      if (!target) return;
+    }
+    const config = await this.prepareDeviceDebug(target);
+    if (!config) return;
+    const app = this.currentApp();
+    const folder = app && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(app.dir));
+    await vscode.debug.startDebugging(folder, config);
+  }
+
+  /**
+   * Builds, installs and starts the app waiting for a debugger
+   * (`run --debug-server`), and gives CodeLLDB's configuration to attach.
+   * The process keeps lldb-server running until the session ends.
+   */
+  async prepareDeviceDebug(target: RunTarget): Promise<vscode.DebugConfiguration | undefined> {
+    const app = this.currentApp();
+    if (!app) {
+      void vscode.window.showWarningMessage('Morpho: open a file of the app to debug.');
+      return undefined;
+    }
+    if (!vscode.extensions.getExtension(CODELLDB)) {
+      const choice = await vscode.window.showInformationMessage(
+        "Morpho: breakpoints in the editor use the CodeLLDB extension. Without it, LLDB runs in the terminal.",
+        'Install CodeLLDB',
+        'Debug in the Terminal',
+      );
+      if (choice === 'Install CodeLLDB') {
+        await vscode.commands.executeCommand('workbench.extensions.installExtension', CODELLDB);
+      } else if (choice === 'Debug in the Terminal') {
+        await vscode.tasks.executeTask(makeTask(app, 'debug', target));
+      }
+      return undefined;
+    }
+    const [command, ...prefix] = app.command;
+    const args = [...prefix, ...debugServerArgs(app.name, target)];
+    this.output.show(true);
+    this.output.appendLine(`> ${[command, ...args].map(quote).join(' ')}`);
+    const child = spawn(command, args, {
+      cwd: app.cwd,
+      shell: process.platform === 'win32',
+      detached: process.platform !== 'win32',
+      env: { ...process.env, CARGO_TERM_COLOR: 'never' },
+    });
+    const info = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: `Morpho: building and starting ${app.name} on ${target.name} for the debugger…`,
+        cancellable: true,
+      },
+      (_progress, token) =>
+        new Promise<DebugInfo | undefined>((resolve) => {
+          let pending = '';
+          child.stdout?.on('data', (chunk: Buffer) => {
+            pending += chunk.toString();
+            let newline: number;
+            while ((newline = pending.indexOf('\n')) >= 0) {
+              const line = pending.slice(0, newline);
+              pending = pending.slice(newline + 1);
+              const parsed = parseDebugLine(line);
+              if (parsed) resolve(parsed);
+              else this.output.appendLine(line);
+            }
+          });
+          child.stderr?.on('data', (chunk: Buffer) => this.output.append(chunk.toString()));
+          child.on('error', (e) => {
+            this.output.appendLine(`Could not run ${command}: ${e.message}`);
+            resolve(undefined);
+          });
+          child.on('exit', () => resolve(undefined));
+          token.onCancellationRequested(() => resolve(undefined));
+        }),
+    );
+    if (!info) {
+      stopTree(child);
+      void vscode.window
+        .showErrorMessage('Morpho: the app did not start for the debugger.', 'Show Output')
+        .then((c) => c && this.output.show());
+      return undefined;
+    }
+    const session = `morpho-${Date.now()}-${info.pid}`;
+    this.debugServers.set(session, child);
+    this.output.appendLine(`Attaching VS Code's debugger to pid ${info.pid}.`);
+    return lldbAttachConfig(info, `Morpho: ${app.name} on ${target.name}`, session) as vscode.DebugConfiguration;
+  }
+
+  /** A device session ended: its `--debug-server` cleans up and exits. */
+  debugEnded(session: vscode.DebugSession): void {
+    const id = session.configuration.morphoSession;
+    const child = typeof id === 'string' ? this.debugServers.get(id) : undefined;
+    if (!child) return;
+    this.debugServers.delete(id);
+    child.stdin?.end();
+    setTimeout(() => stopTree(child), 10_000);
+  }
+
+  /**
    * Debugs the app in its desktop window with VS Code's debugger
    * (CodeLLDB): breakpoints in the editor. Android and iOS debug in the
    * terminal (`run --debug`, the NDK's LLDB or rust-lldb).
@@ -420,6 +536,7 @@ class Controller implements PreviewHost, vscode.CodeLensProvider {
     for (const panel of [...this.panels.values()]) panel.dispose();
     this.status.dispose();
     for (const button of this.buttons) button.dispose();
+    for (const child of this.debugServers.values()) stopTree(child);
     this.output.dispose();
   }
 }
@@ -567,12 +684,11 @@ class DebugProvider implements vscode.DebugConfigurationProvider {
       }
       return desktopDebugConfig(app);
     }
-    // The phones: the CLI attaches LLDB in a terminal; no VS Code session.
+    // The phones: the app waits for the debugger, then CodeLLDB attaches.
     const chosen = this.controller.target();
     const device: RunTarget =
       chosen && chosen.platform === target ? chosen : { platform: target, id: '', name: target === 'ios' ? 'iOS simulator' : 'Android' };
-    await vscode.tasks.executeTask(makeTask(app, 'debug', device));
-    return undefined;
+    return this.controller.prepareDeviceDebug(device);
   }
 }
 
@@ -604,7 +720,8 @@ export function activate(context: vscode.ExtensionContext): void {
   command('morpho.runOnDevice', () => controller.runAction('start'));
   command('morpho.watchOnDevice', () => controller.runAction('watch'));
   command('morpho.start', () => controller.runAction('start'));
-  command('morpho.debug', () => controller.runAction('debug'));
+  command('morpho.debug', () => controller.debugOnDevice());
+  command('morpho.debugInTerminal', () => controller.runAction('debug'));
   command('morpho.watch', () => controller.runAction('watch'));
   command('morpho.build', () => controller.runAction('build'));
   command('morpho.release', () => controller.runAction('release'));
@@ -619,6 +736,7 @@ export function activate(context: vscode.ExtensionContext): void {
       resolveTask: (task) => controller.resolveTask(task),
     }),
     vscode.debug.registerDebugConfigurationProvider('morpho', new DebugProvider(controller)),
+    vscode.debug.onDidTerminateDebugSession((session) => controller.debugEnded(session)),
   );
 }
 

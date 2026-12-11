@@ -72,3 +72,49 @@ export function cliArgs(action: Action, app: string, target?: RunTarget): string
 export function quote(word: string): string {
   return /^[\w./:@=-]+$/.test(word) ? word : `"${word.replace(/(["\\$`])/g, '\\$1')}"`;
 }
+
+/** What `run --debug-server` prints: how to attach to the waiting app. */
+export interface DebugInfo {
+  platform: 'android' | 'ios-simulator';
+  pid: number;
+  /** LLDB commands that reach the device (Android: its platform server). */
+  initCommands: string[];
+  serial?: string;
+  package?: string;
+  app?: string;
+}
+
+/** `MORPHO_DEBUG {json}`, the CLI's line once the app waits. */
+export function parseDebugLine(line: string): DebugInfo | undefined {
+  const prefix = 'MORPHO_DEBUG ';
+  if (!line.startsWith(prefix)) return undefined;
+  try {
+    const info = JSON.parse(line.slice(prefix.length));
+    if (typeof info.pid !== 'number' || info.pid <= 0 || !Array.isArray(info.initCommands)) return undefined;
+    return info as DebugInfo;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The CLI arguments that build, install and start the app waiting for VS Code's debugger. */
+export function debugServerArgs(app: string, target: RunTarget): string[] {
+  return [...cliArgs('start', app, target), '--debug-server'];
+}
+
+/**
+ * CodeLLDB's attach configuration: connect (Android: to lldb-server
+ * through adb), then attach to the waiting pid. Rust's formatters come
+ * with `sourceLanguages`.
+ */
+export function lldbAttachConfig(info: DebugInfo, name: string, session: string): Record<string, unknown> {
+  return {
+    type: 'lldb',
+    request: 'attach',
+    name,
+    pid: info.pid,
+    initCommands: info.initCommands,
+    sourceLanguages: ['rust'],
+    morphoSession: session,
+  };
+}
