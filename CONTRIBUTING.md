@@ -5,7 +5,7 @@ Thanks for your interest in Morpho. It is early, so every bug report, design com
 ## Ways to help
 
 - **Try it and report what you find.** Run the gallery on your phone ([Getting started](docs/getting-started.md)) and [open an issue](https://github.com/Eel2000/Morpho/issues) for anything that looks, feels or behaves wrong. Say which device and OS version you used.
-- **Comment on the design.** The plans live in [docs/](docs): [app-basics.md](docs/app-basics.md), [dsl.md](docs/dsl.md), [architecture.md](docs/architecture.md). An issue that says "this API will hurt because…" is very valuable now, before 1.0.
+- **Comment on the design.** The design is described in [docs/](docs): the [API overview](docs/dsl.md), [navigation and app services](docs/app-basics.md) and the [architecture](docs/architecture.md). An issue that says "this API will hurt because…" is very valuable now, before 1.0.
 - **Improve the docs.** Fix what is unclear, wrong or missing.
 - **Write code.** Pick an open issue, or open one first for a larger change so we can agree on the approach.
 
@@ -30,10 +30,10 @@ Changes that touch touch handling, text input, the hosts or anything visual shou
 
 ## Branches and pull requests
 
-- **One branch per phase.** Each milestone has its branch, `phase/m3`, `phase/m4` and so on, made from `staging`. Branch from the phase branch and open your pull request against it.
+- **One branch per phase.** Work is grouped in phases, each with its own branch made from `staging` (`phase/<name>`, such as `phase/docs`). Branch from the current phase branch and open your pull request against it.
 - A phase branch is tried as a whole, on phones, before it goes further: it is merged into `staging` only with the maintainer's approval. `main` only receives `staging` at release points.
 - Fixes and docs that belong to no phase go to the current phase's branch.
-- **Publishing on crates.io:** a pre-release (`-alpha`, `-beta`, `-rc`) is tagged on `staging`, a release on `main`; never from a phase branch or a pull request (docs/publishing.md, from #71).
+- **Publishing on crates.io:** a pre-release (`-alpha`, `-beta`, `-rc`) is tagged on `staging`, a release on `main`; never from a phase branch or a pull request ([docs/publishing.md](docs/publishing.md)).
 - One feature or fix per pull request, with its tests.
 - Describe what changed, why, and how you tested it. Screenshots help for anything visual.
 - If you add or change a control, add it to the gallery ([examples/gallery](examples/gallery/src)) so it can be tried.
