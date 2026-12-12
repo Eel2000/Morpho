@@ -233,7 +233,7 @@ Internally the list is applied from the last modifier (outermost) to the first (
 | `hstack` | `Row` | Same, with the axes swapped |
 | `zstack` | `Box` | Children measured with loose constraints (`min 0`); size = largest child (at least the parent's min); each child aligned by its `align(..)` or the stack's `alignment`. Children with `match_parent_size()` are measured last, at the stack's final size |
 | `spacer()` | `Spacer(Modifier.weight(1f))` | An empty weighted child; `spacer().weight(2.0)` takes twice the share. Outside a stack it is zero-sized |
-| `layout(children, policy)` | `Layout { measurables, constraints -> }` | App-defined; see dsl.md §6 |
+| `layout(children, policy)` | `Layout { measurables, constraints -> }` | App-defined; see dsl.md §5 |
 
 - **Arrangement** on the main axis: `.spacing(8)` (Compose's `spacedBy`), or `.arrangement(Arrangement::SpaceBetween | SpaceAround | SpaceEvenly | Center | End)`.
 - **Alignment** on the cross axis: `.alignment(..)` on the stack, overridable per child with `.align(..)`.

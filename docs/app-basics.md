@@ -2,7 +2,7 @@
 
 **Status: accepted on 2026-12-09.** Nothing in this document is built yet. It turns the M3 sketches in [dsl.md](dsl.md) §9–13 and [controls.md](controls.md) §6 into decisions; the ones that changed earlier plans are listed in §12.
 
-M3's goal (architecture.md §17): **the todo example from dsl.md §16 runs on both platforms**: screens in a `navigation_stack`, a `list`, data kept in SQLite, loaded by a `.task`.
+M3's goal (architecture.md §17): **the todo example from dsl.md §15 runs on both platforms**: screens in a `navigation_stack`, a `list`, data kept in SQLite, loaded by a `.task`.
 
 ## Contents
 
@@ -105,7 +105,7 @@ view.navigation_title("Inbox").toolbar(button(Icon::Plus, add))
 
 ### 3.2 Screen lifetime
 
-- A **pushed screen** is a component subtree. Popping it tears it down: its state is freed and its `.task`s and body `spawn`s are cancelled (dsl.md §12).
+- A **pushed screen** is a component subtree. Popping it tears it down: its state is freed and its `.task`s and body `spawn`s are cancelled (dsl.md §11).
 - **Covered screens stay built.** Their state and tasks live on, as in SwiftUI. They are not laid out or painted while fully covered, so they cost memory but no frame time. Going back shows them exactly as they were, scroll offset included.
 - Process death loses the path, as it loses all state in V1 (hosts.md §6).
 
@@ -352,7 +352,7 @@ let todos: Vec<Todo> = db.call(|c| Todo::all(c)).await?;
 - `rusqlite` with `bundled`, so it has the same SQLite on both platforms. Each database gets **one dedicated thread** that owns the connection. `db.call(f)` sends the closure there and returns a future that resolves on the UI thread. Calls run in order, so there is a single writer and no `SQLITE_BUSY`.
 - Paths are relative to `paths::data_dir()` unless absolute.
 - **Migrations:** an ordered list of SQL strings, numbered by position. `PRAGMA user_version` records how many have run, and each runs in a transaction on open. WAL mode and foreign keys are on by default.
-- **Live queries** (dsl.md §18, free): `db.watch(|c| Todo::all(c))` returns a `State<Option<Result<T>>>` that runs again when a table it read changes, using SQLite's update hook. The state is owned by the component that called `watch`. It lands as its own pull request right after M3c (§12, decision 6).
+- **Live queries**: `db.watch(|c| Todo::all(c))` returns a `State<Option<Result<T>>>` that runs again when a table it read changes, using SQLite's update hook. The state is owned by the component that called `watch`. It lands as its own pull request right after M3c (§12, decision 6).
 
 **Built (M3b part 4):** as designed, on rusqlite 0.43 (`bundled`, plus `cache` for `prepare_cached`). How it came out:
 - `Db::open(path)` and `Db::memory()` (for previews and tests, as in `.provide(Db::memory())`) return at once: the connection is opened on the database's thread, named `morpho-sqlite <file>`. `.migrations(&[..])` queues the migrations before any later call. `db.call(|c| ..)` takes `&mut Connection`, so `c.transaction()` works, and returns a `Call<T>` future. `db.path()` says where the file is. rusqlite is re-exported (`morpho_sqlite::rusqlite`, `params`, `Connection`, `OptionalExtension`, `Transaction`).

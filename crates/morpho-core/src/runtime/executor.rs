@@ -1,5 +1,5 @@
 //! The UI executor: futures that run on the UI thread between frames
-//! (docs/dsl.md §12, docs/architecture.md §11), and the queue other threads
+//! (docs/dsl.md §11, docs/architecture.md §11), and the queue other threads
 //! use to reach it (`StateSender`, task wake-ups).
 //!
 //! Futures are polled by [`crate::app::App::frame`]. A future woken from any

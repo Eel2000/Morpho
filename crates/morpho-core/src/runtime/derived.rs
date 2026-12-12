@@ -1,5 +1,5 @@
 //! `derived(|| ..)`: a cached value computed from other state (Compose's
-//! `derivedStateOf`, docs/dsl.md §3).
+//! `derivedStateOf`, docs/dsl.md §2).
 
 use std::cell::Cell;
 use std::rc::Rc;

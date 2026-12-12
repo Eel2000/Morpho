@@ -163,7 +163,7 @@ WebSocket on `127.0.0.1` with a random port and a random token passed to the ext
 
 Typical target: under 3 seconds from save to new frames for a small change, dominated by incremental compilation.
 
-**Hot reload later:** instead of restarting the process, changed functions can be patched into the running preview while keeping state. Dioxus's `subsecond` crate shows this is possible for Rust. This is planned as part of the paid developer tools (dsl.md §18).
+**Hot reload later:** instead of restarting the process, changed functions can be patched into the running preview while keeping state. Dioxus's `subsecond` crate shows this is possible for Rust. This is planned for a later version.
 
 ## 4. The extension
 
