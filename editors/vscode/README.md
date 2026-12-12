@@ -1,10 +1,10 @@
 # Morpho for Visual Studio Code
 
-Live previews of [Morpho](https://github.com/Eel2000/Morpho) components, next to the code.
+This extension supports the development of [Morpho](https://github.com/Eel2000/Morpho) apps, a Rust UI framework for Android and iOS. It shows live previews of components beside the code, runs and debugs the app on a phone, an emulator or the iOS simulator, and creates apps, pages and components.
 
-## Previews, docked by component
+## Previews
 
-Put `#[preview]` above a function that returns a view:
+Add `#[preview]` above a function that returns a view. Each attribute adds one preview of the component:
 
 ```rust
 #[preview]
@@ -15,75 +15,71 @@ fn todo_row_preview() -> impl View {
 }
 ```
 
-- **One panel per component.** **▶ Preview** above the function, or **Morpho: Open Preview** (Ctrl+Alt+P, ⌘⌥P on a Mac), opens the component's panel beside the code, with every preview of it side by side.
-- **Docking.** Panels are ordinary editor tabs: split them, stack them, or drag one to another window. **Morpho: Open All Components** opens every component, each in its own panel, spread over two groups.
-- **Toolbar.** Each panel has its own toolbar:
-  - the device: phones and tablets of both platforms;
-  - the theme: light, dark or both;
-  - the look: the device's own, Material, Cupertino, or both;
-  - the text size and the zoom.
-  - What a `#[preview(..)]` sets itself stays fixed.
-- **Live.** Previews are the real app, drawn by Morpho's own renderer:
-  - click to tap, drag to scroll, and use the mouse wheel;
-  - press Escape for back;
-  - animations play.
-- **Refresh on save.** Saving rebuilds the previews. Build errors show in the panel, with the last frames dimmed. A preview that panics shows its message; the others keep running.
-- **Side bar.** The Morpho side bar lists components and their previews. Click a preview to jump to its source; **↗** on a frame does the same.
+The options are `name`, `component`, `device`, `width` and `height`, `dark` or `light`, `look` (`material` or `cupertino`) and `font_scale`.
 
-## Start, debug, watch, release
+**Opening a preview.** Click *Preview* above the function, or run **Morpho: Open Preview** (Ctrl+Alt+P, or Cmd+Alt+P on macOS). The component's panel opens beside the code and shows all of its previews side by side. **Morpho: Open All Components** opens one panel per component, spread over two editor groups.
 
-Choose a phone, an emulator or a simulator with **Morpho: Select Device** (the device in the status bar). Then:
+**Panels.** Panels are ordinary editor tabs: they can be split, stacked or moved to another window. Each panel has a toolbar to choose the device (phones and tablets of both platforms), the theme (light, dark or both), the look (the device's own, Material, Cupertino or both), the text size and the zoom. Options set by a `#[preview(..)]` attribute stay fixed.
 
-| | Command | Status bar | What runs |
-|---|---|---|---|
-| Start | **Morpho: Start on Device** | ▶ | `morpho <platform> run`: builds, installs, launches, shows the log |
-| Debug | **Morpho: Debug on Device** | 🐞 | An unoptimised build, waiting for VS Code's debugger: breakpoints in the editor (below) |
-| Watch | **Morpho: Start on Device and Watch** | 👁 | `run --watch`: restarts the app on each save |
-| Stop | **Morpho: Stop** | ■ | Stops what Morpho runs |
-| Build | **Morpho: Build for Device** | | `<platform> build` |
-| Release | **Morpho: Release Build** | | Android: an unsigned `.aab` through Gradle. iOS: a release build for the simulator |
-| Desktop | **Start in a Desktop Window** (and **…Watch**) | | `morpho preview`: the app in a window |
-| Doctor | **Morpho: Doctor** | | Which tools each platform still needs |
+**Interaction.** Previews run the real app, drawn by Morpho's own renderer. Click to tap, drag or use the mouse wheel to scroll, and press Escape to go back. Animations play.
 
-- Each runs as a VS Code task in its own terminal, and compiler errors go to the Problems view.
-- They are also under **Terminal › Run Task › morpho**, and can go in `tasks.json`:
+**Refreshing.** Saving a `.rs` file or `Cargo.toml` rebuilds the previews. Build errors are shown in the panel, over the last frames. A preview that panics shows its message, and the others keep running.
 
-  ```json
-  { "type": "morpho", "action": "watch", "platform": "android" }
-  ```
+**Side bar.** The Morpho view in the side bar lists the components and their previews. Clicking a preview opens its source; the arrow on a frame does the same.
 
-**F5 and breakpoints, on the phone too.** Debugging goes through the [CodeLLDB](https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb) extension.
+## Running the app
 
-- **Installed for you.** VS Code installs CodeLLDB together with Morpho; it is a dependency.
-- **If it goes missing** (uninstalled since, or Morpho installed from a `.vsix` offline), the first debug session installs it, without asking.
-- **If that fails** (no network, or CodeLLDB disabled), debugging falls back to LLDB in the terminal.
+Choose a phone, an emulator or a simulator with **Morpho: Select Device**; the selected device is shown in the status bar, next to buttons to start, debug, watch and stop the app.
 
-- **Breakpoints in the editor.** You can step, see variables (Rust's types formatted) and use the call stack, on all three targets:
-  - **Android**, a phone or an emulator: the NDK's `lldb-server` runs inside the app, reached through adb.
-  - **The iOS simulator:** a process on the Mac, which LLDB attaches to directly.
-  - **The desktop window.**
-- **How it starts.** **Morpho: Debug on Device** (🐞) builds without optimisations and starts the app *waiting* for the debugger, so breakpoints in startup code hit too. Then VS Code attaches.
-- **Ending.** Stop the session to end it: the app's `lldb-server` is removed, and the next normal start no longer waits.
-- **F5.** Add a Morpho configuration to `launch.json`, with `"target"` set to `desktop`, `android` or `ios`, and press F5.
-- **LLDB in the terminal**, if you prefer it: **Morpho: Debug on Device in the Terminal** runs `run --debug`, with LLDB at a prompt.
-- **Not yet: a real iPhone.** Morpho's CLI does not install on one yet.
+| Command | What it runs |
+|---|---|
+| **Morpho: Start on Device** | `morpho <platform> run`: builds, installs and starts the app, then shows its log |
+| **Morpho: Debug on Device** | An unoptimised build that waits for the debugger, with breakpoints in the editor (see below) |
+| **Morpho: Start on Device and Watch** | `run --watch`: restarts the app each time a file is saved |
+| **Morpho: Stop** | Stops what the extension started |
+| **Morpho: Build for Device** | `morpho <platform> build` |
+| **Morpho: Release Build** | On Android, an unsigned `.aab` built with Gradle; on iOS, an optimised build for the simulator |
+| **Morpho: Start in a Desktop Window** (and **...and Watch**) | `morpho preview`: the app in a desktop window |
+| **Morpho: Doctor: Check the Tools** | `morpho doctor`: the tools each platform still needs |
 
-## Also
+Each command runs as a task in its own terminal, and compiler errors appear in the Problems view. The same tasks are available under **Terminal > Run Task > morpho**, and can be added to `tasks.json`:
 
-- **Morpho: New Project…, New Page…, New Component…** create an app (`morpho new`), or a page or component with its preview, added to its folder's `mod.rs`.
-- **Morpho: Select Device** lists phones and emulators (adb) and, on a Mac, the iOS simulators.
+```json
+{ "type": "morpho", "action": "watch", "platform": "android" }
+```
+
+## Debugging
+
+The extension debugs through [CodeLLDB](https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb), which Visual Studio Code installs together with it. If CodeLLDB is missing later (uninstalled, or the extension installed offline from a `.vsix` file), the first debug session installs it. If that fails, debugging falls back to LLDB in the terminal.
+
+Breakpoints, stepping, variables (with Rust types formatted) and the call stack work on three targets:
+
+- **Android**, on a phone or an emulator: the NDK's `lldb-server` runs inside the app and is reached through adb;
+- **the iOS simulator**: LLDB attaches directly to the app's process on the Mac;
+- **the desktop window**, launched by CodeLLDB.
+
+**Morpho: Debug on Device** builds the app without optimisations and starts it waiting for the debugger, so breakpoints in start-up code are hit too; Visual Studio Code then attaches. Stopping the debug session removes the app's `lldb-server`, and the next normal start no longer waits.
+
+To debug with F5, add a Morpho configuration to `launch.json`, with `"target"` set to `desktop`, `android` or `ios`. **Morpho: Debug on Device in the Terminal** runs `run --debug` instead, with LLDB at a prompt in the terminal.
+
+Debugging on a physical iPhone is not supported yet, because the `morpho` tool cannot install apps on one.
+
+## Creating apps, pages and components
+
+- **Morpho: New Project...** creates an app with `morpho new`.
+- **Morpho: New Page...** and **Morpho: New Component...** create a page or a component with its preview, and add it to the `mod.rs` of its folder.
 
 ## Requirements
 
-Rust, and Morpho's command line tool: `cargo install morpho-cli`. Inside the Morpho repository the extension uses `cargo xtask` instead. Previews build the app's desktop binary, as `cargo run` does.
+Rust, and Morpho's command line tool: `cargo install morpho-cli`. In the Morpho repository, the extension uses `cargo xtask` instead. Previews build the app's desktop binary, as `cargo run` does.
 
 ## Settings
 
-| Setting | Default | |
+| Setting | Default | Description |
 |---|---|---|
-| `morpho.command` | `auto` | `morpho`, `cargo xtask`, or another command |
-| `morpho.preview.defaultDevice` | `pixel-8` | The device panels start with |
-| `morpho.preview.refreshOnSave` | `true` | Rebuild when a `.rs` or `Cargo.toml` is saved |
-| `morpho.preview.scale` | `0` | Pixels per point for frames (0: the screen's) |
+| `morpho.command` | `auto` | The command that runs Morpho: `morpho`, `cargo xtask`, or another one |
+| `morpho.preview.defaultDevice` | `pixel-8` | The device new panels start with |
+| `morpho.preview.refreshOnSave` | `true` | Rebuild the previews when a `.rs` file or `Cargo.toml` is saved |
+| `morpho.preview.scale` | `0` | Pixels per point for the frames; 0 uses the screen's scale |
 
-How it works: [docs/preview.md](https://github.com/Eel2000/Morpho/blob/main/docs/preview.md).
+How previews work: [Previews](https://github.com/Eel2000/Morpho/blob/main/docs/preview.md).

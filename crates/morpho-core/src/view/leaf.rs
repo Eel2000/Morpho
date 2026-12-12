@@ -52,7 +52,7 @@ pub struct Text {
 ///
 /// Given state or a closure (`text(count)`, `text(rx!("Taps: {count}"))`), the
 /// text updates by itself when that state changes, without re-running the
-/// component (a deferred read, docs/dsl.md §4).
+/// component (a deferred read, docs/dsl.md §3).
 pub fn text(text: impl IntoReactive<String>) -> Text {
     Text {
         text: text.into_reactive(),

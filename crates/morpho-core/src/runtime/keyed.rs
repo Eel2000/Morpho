@@ -1,5 +1,5 @@
 //! `key(id, || ..)`: remembered values that follow an item instead of a call
-//! position (Compose's `key {}`, docs/dsl.md §3).
+//! position (Compose's `key {}`, docs/dsl.md §2).
 //!
 //! Inside `key`, `remember`, `state` and `spawn` attach to a *group* named
 //! by the key (and by the group it is nested in), not to the scope's call

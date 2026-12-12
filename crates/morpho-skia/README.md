@@ -1,5 +1,11 @@
 # morpho-skia
 
-Morpho's renderer: draws Morpho's display lists with Skia, and shapes text with Skia's paragraph module.
+Morpho's renderer. It draws the display lists produced by [`morpho-core`](https://crates.io/crates/morpho-core) with [Skia](https://skia.org), through the `skia-safe` crate, and lays out text with Skia's paragraph module: shaping, line breaking, font fallback and bundled font families. Images are decoded once and cached within a memory budget.
 
-Part of **Morpho**, a Rust UI framework for Android and iOS. Apps depend on [`morpho-ui`](https://crates.io/crates/morpho-ui), which re-exports this crate where apps need it. Early alpha. https://github.com/Eel2000/Morpho
+## About Morpho
+
+Morpho is a Rust UI framework for Android and iOS. Apps do not depend on this crate directly: they depend on [`morpho-ui`](https://crates.io/crates/morpho-ui), which uses it. The [repository](https://github.com/Eel2000/Morpho) contains the [getting started guide](https://github.com/Eel2000/Morpho/blob/main/docs/getting-started.md), the [guide](https://github.com/Eel2000/Morpho/blob/main/docs/guide.md) and sample apps.
+
+Morpho is in early development and published as pre-releases: the API can change from one version to the next.
+
+Licensed under either of the [MIT License](https://github.com/Eel2000/Morpho/blob/main/LICENSE-MIT) or the [Apache License, Version 2.0](https://github.com/Eel2000/Morpho/blob/main/LICENSE-APACHE), at your option.

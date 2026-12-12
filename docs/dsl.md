@@ -1,228 +1,230 @@
-# Morpho DSL — V1 design
+# API overview
 
-Status: **Accepted** · Date: 2026-12-02 · Scope: the public API for writing UI in Morpho V1.
+This document describes the shape of Morpho's API: how views, state, modifiers, layout and asynchronous work fit together, and why they are designed this way. The [guide](guide.md) teaches the same API step by step, and the [API reference](https://docs.rs/morpho-ui) documents each item. How the API is implemented is described in [Architecture](architecture.md).
 
-How it works inside is described in [architecture.md](architecture.md). The list of V1 controls is in [controls.md](controls.md).
+**Contents**
 
-This document is the contract the implementation follows. If code and this document disagree, one of them must be changed on purpose.
+1. [Design principles](#1-design-principles)
+2. [Components and state](#2-components-and-state)
+3. [Deferred reads](#3-deferred-reads)
+4. [Bindings](#4-bindings)
+5. [Layout](#5-layout)
+6. [Modifiers](#6-modifiers)
+7. [Control flow](#7-control-flow)
+8. [Lists](#8-lists)
+9. [Events and gestures](#9-events-and-gestures)
+10. [Services](#10-services)
+11. [Asynchronous work and threads](#11-asynchronous-work-and-threads)
+12. [Navigation and presentation](#12-navigation-and-presentation)
+13. [Theming](#13-theming)
+14. [Previews](#14-previews)
+15. [A complete screen](#15-a-complete-screen)
+16. [Trade-offs](#16-trade-offs)
 
----
+## 1. Design principles
 
-## 1. Context
+Morpho takes its vocabulary from SwiftUI and its layout and update model from Jetpack Compose.
 
-Morpho is a mobile-first, cross-platform UI framework for Rust.
-
-| Decision | Choice |
+| Aspect | Choice |
 |---|---|
-| V1 rendering | Skia only (one GPU surface per window) |
-| V1 focus | Text rendering, text editing, IME |
-| Later | MAUI-style handlers and property mappers for native controls |
-| Platforms | Android and iOS, both developed on a Mac (Windows also works for Android and desktop previews) |
-| Android host | A small Kotlin `Activity` and IME view; Rust does the real work |
-| Reactivity | Smart recomposition (Compose / SwiftUI style) with skipping and typed rebuilds over a retained control tree; fine-grained deferred reads (`rx!`) as a fast path |
-| Naming | SwiftUI names: `VStack`, `HStack`, `ZStack`, `Text`, `Button` |
-| Children | Plain tuples: `vstack((a, b, c))` |
-| Modifiers | SwiftUI-style chaining, stored Compose-style as one ordered list per control |
-| Theming | Material on Android, Cupertino on iOS, chosen automatically |
-| Layout and measuring | Jetpack Compose's model: constraints down, sizes up, single-pass measurement, modifiers in layout |
-| Licence | MIT or Apache-2.0 core (dual, the user's choice); paid dev tools, support and commercial terms (see §18) |
-| Crate names | `morpho-*` prefix (see §18) |
+| Views | Values built by functions: `text`, `button`, `vstack`. Names follow SwiftUI |
+| Children | Tuples: `vstack((a, b, c))`, so each child keeps its own type |
+| Modifiers | Chained methods, as in SwiftUI, stored as one ordered list per control, as in Compose |
+| Updates | Recomposition with skipping: a component runs again when state it read changes, and is skipped when its parameters are unchanged. Deferred reads (`rx!`) update a single property without running the component |
+| Layout | Compose's model: constraints go down, sizes come up, each child is measured once |
+| Styling | Material 3 on Android and Cupertino on iOS, chosen at run time |
+| Rendering | Every control is drawn with Skia; a later version may host native controls for some of them |
 
-## 2. Design rules
+Five rules guide the API:
 
-1. **UI is a function of state.** A component is a plain function marked `#[component]`; when state it read changes, it runs again (smart recomposition, as in Compose and SwiftUI). Plain Rust (`format!`, `if`, `match`, iterators) works in the body.
-2. **Everything you capture is `Copy`.** State and service handles are small arena IDs, so closures never need `.clone()` before them.
-3. **Unchanged work is skipped.** Components with equal parameters are skipped, and only changed properties reach the controls.
-4. **Modifiers read like sentences.** `.padding(16).background(Color::CARD).corner_radius(12)`
-5. **The shortest code is the correct code.** Cancellation, threading and keyboard handling are the default behaviour.
+1. **The user interface is a function of state.** A component is a plain Rust function marked `#[component]`. Ordinary Rust (`format!`, `if`, `match`, iterators) works in its body.
+2. **Handles are `Copy`.** State, navigators and similar handles are small identifiers, so closures can capture them with `move` without cloning.
+3. **Unchanged work is skipped.** Components whose parameters are equal are skipped, and only properties that changed reach the controls.
+4. **Modifiers read in order.** `.padding(16.0).background(color).corner_radius(12.0)` describes a card from the inside out.
+5. **The shortest code is correct.** Cancelling work when a view disappears, returning to the UI thread and avoiding the keyboard are the default behaviour, not extra code.
 
-## 3. Components and state
+## 2. Components and state
 
 ```rust
 #[component]
 fn counter() -> impl View {
-    let count = state(0);                               // remembered across recompositions
+    let count = state(0);                               // kept across runs
 
     vstack((
-        text(format!("Taps: {}", count.get())),         // read in the body: this component recomposes when it changes
-        button("Tap", move || count.inc()),
-        (count.get() >= 10).then(|| text("🎉 Ten!")),   // plain Rust control flow
+        text(format!("Taps: {}", count.get())),         // read here: the component runs again on change
+        button("Tap", move || count.update(|c| *c += 1)),
+        (count.get() >= 10).then(|| text("Ten taps")),  // ordinary control flow
     ))
 }
 
 #[component]
-fn todo_row(todo: Todo) -> impl View {                  // skipped when `todo` equals last time
-    hstack((check(todo.done), text(todo.title)))
+fn todo_row(todo: Todo) -> impl View {                  // skipped while `todo` is unchanged
+    hstack((text(todo.title), spacer()))
 }
 ```
 
-How it works (details in [architecture.md](architecture.md) §4–5):
-
-- **Recomposition:** a `#[component]` body re-runs when state it read changes, once per frame at most. Parents run before children.
-- **Skipping:** a child component whose parameters are equal (`PartialEq`) to last time is skipped. Callbacks never prevent skipping; the latest closure is always used.
-- **Only differences reach controls:** the new view value is compared with the previous one by type and property; unchanged properties cost nothing.
-- **Plain functions** without `#[component]` are allowed; they belong to the calling component's scope.
+- **Recomposition.** A component's function runs again when state it read has changed, at most once per frame. Parents run before their children.
+- **Skipping.** A component whose parameters all compare equal (`PartialEq`) to their previous values is skipped. Callback parameters (`impl Fn`) never prevent skipping; a call always reaches the most recent closure.
+- **Minimal updates.** The new views are compared with the previous ones by type and property; properties that did not change cost nothing.
+- **Plain functions.** A function without `#[component]` that returns a view is allowed. It belongs to the scope of the component that calls it.
 
 ### Remembered values
 
-| Function | Meaning | Compose / SwiftUI |
+| Function | Meaning | Compose / SwiftUI equivalent |
 |---|---|---|
-| `state(init)` | Observable value kept across recompositions | `remember { mutableStateOf() }` / `@State` |
-| `derived(\|\| ..)` | Cached value computed from other state; recomposes readers only when the result changes | `derivedStateOf` |
-| `remember(\|\| ..)` | Any value kept across recompositions, not observable | `remember { }` |
-| `key(id, \|\| view)` | Keeps remembered values attached to an item when loops reorder | `key(id) { }` / `.id()` |
+| `state(initial)` | An observable value, kept across runs | `remember { mutableStateOf() }` / `@State` |
+| `derived(\|\| ..)` | A cached value computed from other state; its readers run again only when the result changes | `derivedStateOf` |
+| `remember(\|\| ..)` | Any value, kept across runs, not observable | `remember { }` |
+| `key(id, \|\| view)` | Attaches remembered values to an item, so they follow it when a list is reordered | `key(id) { }` / `.id()` |
 
-Remembered values are identified by their call position (`#[track_caller]`). Inside a loop, wrap the item in `key(..)` or use a keyed `list` / `for_each`; debug builds report unkeyed loops whose length changes.
+Remembered values are identified by the position of the call. In a loop whose items change, wrap each item in `key(..)` or use `for_each` or `list`, which are keyed.
 
-### State methods
+### `State<T>`
 
-`State<T>` is `Copy`, `!Send`, and lives on the main thread.
+`State<T>` is `Copy` and `!Send`: it lives on the UI thread.
 
 | Method | Meaning |
 |---|---|
-| `get()` | Copy or clone out the value (tracked). For small values. |
-| `with(\|v\| ..)` | Borrow the value without copying (tracked). For large values. |
-| `set(v)` | Replace the value and notify. |
-| `update(\|v\| ..)` | Change the value in place and notify. |
-| `inc()` / `dec()` | Numbers. |
-| `toggle()` | `bool`. |
-| `push(x)` / `remove(i)` / `retain(f)` | `Vec`. |
-| `take()` | Return the value and leave `Default` behind, e.g. read and clear a text field. |
+| `get()` | Returns a clone of the value, and subscribes the reader |
+| `with(\|v\| ..)` | Reads the value by reference, and subscribes the reader. For values that are expensive to clone |
+| `with_untracked(\|v\| ..)` | Reads the value without subscribing |
+| `set(v)` | Replaces the value and notifies its readers |
+| `update(\|v\| ..)` | Changes the value in place and notifies its readers |
+| `try_get()` | Like `get`, but returns `None` when the owning component has been removed |
+| `sender()` | Returns a `StateSender<T>`, which other threads use to set or update the value |
 
-`State<T>` implements `Display` when `T: Display`; formatting it reads the current value and is tracked.
+## 3. Deferred reads
 
-## 4. Fast path: deferred reads with `rx!`
+Reading state in a component's function makes the component run again when the state changes. For values that change often, such as a counter shown in one text, a property can instead take a closure: reading state inside the closure updates only that property, without running the component. This is Compose's *deferred state read*.
 
-Normal code reads state in the body and lets the component recompose. For values that change very often (scroll offsets, animations, progress, timers), a property can instead take a closure. Reading state inside the closure updates **only that property**, without re-running the component (Compose's "defer state reads").
+`text` accepts any `IntoReactive<String>`:
 
-Controls take `impl IntoReactive<T>`, which is implemented for:
+- a value: `text("Static")`, `text(format!(..))`;
+- a `State<T>` or a `Derived<T>` whose `T` implements `Display`: `text(count)`;
+- a closure: `text(move || ..)`.
 
-- plain values: `text("Static")`, `text(format!(..))`
-- state: `text(count)` (a deferred read of `count`)
-- closures: `text(move || ...)`
-
-`rx!` is shorthand for a deferred-read closure:
+`rx!` is shorthand for a formatting closure:
 
 ```rust
-rx!("Taps: {count}")              // => move || format!("Taps: {count}")
-rx!(draft.with(String::is_empty)) // => move || draft.with(String::is_empty)
-
-progress_value(rx!(download.get()))             // updates the bar only; the screen does not recompose
-image(photo).offset(rx!((0.0, -scroll.get() * 0.5)))  // parallax without recomposition
+text(rx!("Taps: {count}"))          // move || format!("Taps: {count}")
 ```
 
-`rx!` is an optimisation, never required for correctness.
+`progress_value` accepts a fraction, a `State<f32>`, a `Derived<f32>` or a closure in the same way, and a tab's badge is a closure. Deferred reads are an optimisation: code that reads state in the component's function is also correct.
 
-## 5. Two-way binding
+## 4. Bindings
 
-A `State<T>` is its own binding (SwiftUI's `$value`):
+A `State<T>` is its own binding, like `$value` in SwiftUI. Controls that edit a value take the state and write to it:
 
 ```rust
 text_field(email).placeholder("Email").keyboard(Keyboard::Email)
 secure_field(password)
 toggle("Dark mode", dark)
 slider(volume, 0.0..=1.0)
+picker(sort, [("Newest", Sort::Newest), ("Oldest", Sort::Oldest)])
 ```
 
-## 6. Layout and children
+## 5. Layout
 
-Names follow SwiftUI; layout and measuring follow Jetpack Compose (constraints down, sizes up, each child measured once). Details in [architecture.md](architecture.md) §7.
+Names follow SwiftUI; layout follows Jetpack Compose. Details are in [Architecture](architecture.md).
 
 ```rust
-vstack((a, b, c)).spacing(8).alignment(Alignment::Leading)    // Compose: Column
-hstack((a, spacer(), b))                                       // Compose: Row
-zstack((background, foreground)).alignment(Alignment::Center)  // Compose: Box
+vstack((a, b, c)).spacing(8.0).alignment(Align::Start)          // Compose: Column
+hstack((a, spacer(), b))                                         // Compose: Row
+zstack((background, foreground)).alignment(Alignment::CENTER)    // Compose: Box
 ```
 
-- Children are tuples. `View` is implemented for tuples up to 16; larger groups nest.
-- Possible later sugar, not in V1: `vstack![a, b, c]`.
+Children are tuples of up to ten views; larger groups are written as nested tuples, which are flattened into the same container. A `Vec` of views and the rows of `for_each` are also accepted.
 
-### Sizing
+### Size and position
 
-| Modifier | Compose equivalent |
-|---|---|
-| `.size(48)`, `.size((w, h))` | `Modifier.size(..)` |
-| `.width(120)`, `.height(40)` | `Modifier.width(..)`, `height(..)` |
-| `.size_in(min, max)`, `.width_in(..)`, `.height_in(..)` | `Modifier.sizeIn(..)` |
-| `.fill_max_width()`, `.fill_max_height()`, `.fill_max_size()` (optionally a fraction: `.fill_max_width_fraction(0.5)`) | `Modifier.fillMaxWidth()` ... |
-| `.wrap_content_size()` | `Modifier.wrapContentSize()` |
-| `.aspect_ratio(16.0 / 9.0)` | `Modifier.aspectRatio(..)` |
-| `.width(Intrinsic::Max)`, `.height(Intrinsic::Min)` | `Modifier.width(IntrinsicSize.Max)` ... |
-| `.offset(x, y)` | `Modifier.offset(..)` |
+| Modifier | Effect | Compose equivalent |
+|---|---|---|
+| `.size(w, h)`, `.width(w)`, `.height(h)` | A fixed size | `Modifier.size`, `width`, `height` |
+| `.fill_max_width()`, `.fill_max_height()`, `.fill_max_size()` | All the space the parent allows | `Modifier.fillMaxWidth()` and others |
+| `.weight(w)` | A share of the space left in a stack | `Modifier.weight` |
+| `.align(Alignment::..)` | Placement inside the parent | `Modifier.align` |
+| `.offset(x, y)` | Moves the view without changing the layout | `Modifier.offset` |
+| `.padding(all)`, `.padding_insets(insets)` | Space around the view | `Modifier.padding` |
 
 ### Inside stacks
 
 ```rust
 hstack((
-    image(Icon::Avatar).size(40),
-    vstack((text(name).font(Font::Headline), text(status))).weight(1.0), // takes the remaining width
-    button(Icon::More, menu),
+    icon(Icon::Person).icon_size(40.0),
+    vstack((text(name).font(Font::Headline), text(status))).weight(1.0),   // the remaining width
+    button("Follow", follow),
 ))
-.spacing(12)
-.alignment(Alignment::CenterVertically)
-.padding(16)
+.spacing(12.0)
+.alignment(Align::Center)
+.padding(16.0)
 .fill_max_width()
 ```
 
-- `.weight(w)`: share of the leftover space along the stack's axis. `spacer()` is an empty child with `weight(1.0)`.
-- `.spacing(8)` or `.arrangement(Arrangement::SpaceBetween | SpaceAround | SpaceEvenly | Center | End)` on the main axis.
-- `.alignment(..)` on the stack for the cross axis; `.align(..)` on one child overrides it.
-- In `zstack`, `.align(Alignment::BottomEnd)` positions one child, and `.match_parent_size()` makes a child exactly the stack's size (for overlays and scrims).
-- Weights inside a scroll direction are ignored, with a debug warning.
+- `.weight(w)` gives a child a share of the space left along the stack's axis. `spacer()` is an empty child with a weight of 1.
+- `.spacing(gap)` or `.arrangement(Arrangement::..)` (`Start`, `Center`, `End`, `SpaceBetween`, `SpaceAround`, `SpaceEvenly`) distribute the children along the main axis.
+- `.alignment(Align::..)` on the stack aligns the children on the cross axis; `.align(..)` on one child overrides it.
 
 ### Custom layouts
 
+A `LayoutPolicy` measures and places the children of a custom container. Each child may be measured only once per pass, as in Compose:
+
 ```rust
-fn equal_width_row(children: impl Views) -> impl View {
-    layout(children, |measurables, constraints| {
-        let w = constraints.max_w / measurables.len() as f32;
-        let placeables: Vec<_> = measurables
-            .map(|m| m.measure(Constraints::fixed_width(w).with_height(constraints.height_range())))
-            .collect();
-        let h = placeables.iter().map(|p| p.height()).fold(0.0, f32::max);
-        Layout::new(constraints.max_w, h, move |place| {
-            for (i, p) in placeables.iter().enumerate() {
-                place.at(p, i as f32 * w, 0.0);
-            }
-        })
-    })
+#[derive(Clone, PartialEq)]
+struct EqualWidthRow;
+
+impl LayoutPolicy for EqualWidthRow {
+    fn layout(&self, children: &mut LayoutChildren<'_>, constraints: Constraints) -> Size {
+        let n = children.len().max(1) as f32;
+        let width = constraints.max_w / n;
+        let mut height: f32 = 0.0;
+        for i in 0..children.len() {
+            let size = children.measure(i, Constraints::new(width, width, 0.0, constraints.max_h));
+            children.place(i, i as f32 * width, 0.0);
+            height = height.max(size.height);
+        }
+        Size::new(constraints.max_w, height)
+    }
 }
+
+layout((text("A"), text("B"), text("C")), EqualWidthRow)
 ```
 
-Each child may be measured only once (`measure` consumes the measurable), as in Compose.
+`flow(children)` is a ready-made layout that wraps its children onto new lines.
 
-## 7. Modifiers
+## 6. Modifiers
 
-Modifiers are chained on any view:
+Modifiers are methods available on every view:
 
 ```rust
 text("Hello")
     .font(Font::Title)
-    .foreground(Color::PRIMARY)
-    .padding(16)
-    .background(Color::CARD)
-    .corner_radius(12)
+    .color(colors().primary)
+    .padding(16.0)
+    .background(colors().surface_container)
+    .corner_radius(12.0)
 ```
 
-- **Order matters**, and reads like SwiftUI: each modifier wraps everything before it. `.padding(16).background(..)` puts the background behind the text *and* the padding (a card); `.background(..).padding(16)` puts it behind the text only. Internally this is Compose's modifier chain applied outermost-first (architecture.md §7).
-- **Storage:** each control holds one ordered modifier list. Modifiers do not create wrapper nodes.
-- **Why:** a future native handler receives one control plus its list. It applies what the platform supports (padding, background, corner radius) to the native view and draws the rest with Skia. Each modifier is therefore one mapper entry.
+- **Order matters**, and reads like SwiftUI: each modifier applies to everything written before it. `.padding(16.0).background(..)` draws the background behind the text and the padding, which makes a card; `.background(..).padding(16.0)` draws it behind the text only.
+- **Storage.** Each control holds one ordered list of modifiers. Modifiers do not create additional nodes in the tree.
+- **Reason.** A later version may host native controls. A native control would receive its modifier list, apply what the platform supports (padding, background, corner radius) to the native view, and draw the rest with Skia, so each modifier maps to one operation.
 
-### Custom modifiers
-
-A custom modifier is a plain function, applied with `.apply`:
+A reusable combination of modifiers is an ordinary function:
 
 ```rust
-fn card(v: impl View) -> impl View {
-    v.padding(16).background(Color::CARD).corner_radius(12).shadow(Shadow::SMALL)
+fn card(content: impl View) -> impl View {
+    content
+        .padding(16.0)
+        .background(colors().surface_container_low)
+        .corner_radius(12.0)
+        .shadow(Shadow::soft())
 }
 
-text("Hello").apply(card)
+card(text("Hello"))
 ```
 
-## 8. Control flow
+## 7. Control flow
 
-Control flow is plain Rust in the component body:
+Control flow is ordinary Rust in the component's function:
 
 ```rust
 #[component]
@@ -230,256 +232,231 @@ fn profile_screen(id: u64) -> impl View {
     let load = state(Load::Loading);
 
     vstack((
-        show_banner.get().then(|| banner()),          // `if` without else: Option<V>
-
+        show_banner.get().then(banner),               // `if` without `else`: Option<V>
         match load.get() {                            // several branches: .any()
-            Load::Loading   => progress().any(),
-            Load::Ready(u)  => profile_card(u).any(),
-            Load::Failed(e) => error_view(e).any(),
+            Load::Loading => progress().any(),
+            Load::Ready(user) => profile_card(user).any(),
+            Load::Failed(error) => error_view(error).any(),
         },
-
-        if compact { compact_footer().left() } else { full_footer().right() }, // two branches, no allocation
     ))
     .task(async move { load.set(fetch_profile(id).await.into()) })
 }
 ```
 
-- `cond.then(|| view)` gives `Option<V>`: shown or not.
-- `.left()` / `.right()` give `Either<A, B>` for two branches without allocation.
-- `.any()` erases the type so `match` arms agree. It is also used at component boundaries to keep generic types, and compile times, small.
-- When the branch changes, the old subtree is removed (its state and tasks are dropped) and the new one is built.
+- `condition.then(|| view)` returns an `Option<V>`, which shows the view or nothing.
+- `.any()` erases a view's type, so that the arms of a `match` have the same type.
+- When the branch changes, the previous view is removed, with its state and tasks, and the new one is built.
 
-## 9. Lists
+## 8. Lists
 
 ```rust
-list(todos, |t| t.id, todo_row)     // lazy: only on-screen rows exist
-for_each(tags, |t| t.clone(), chip) // eager: for short lists
+list(todos.get(), |t| t.id, todo_row)        // lazy: only the visible rows are built
+for_each(tags.get(), |t| t.clone(), chip)    // every row is built: for short lists
 ```
 
-Rows are keyed. Each row is its own recomposition scope: a row is rebuilt when its key is new or its value changed, and skipped otherwise. For a plain loop in a body, use `key(id, || view)` around each item.
+Rows are keyed. Each row is a component: it is built when its key is new, rebuilt when its item changed, and skipped otherwise. In an ordinary loop, wrap each item in `key(id, || view)`.
 
-## 10. Events and gestures
+## 9. Events and gestures
 
 ```rust
 button("Save", save)
-button(Icon::Plus, add)
-view.clickable(move || count.inc())   // built: any view, with the Material press ripple
-view.on_long_press(..)
+view.clickable(move || count.update(|c| *c += 1))   // any view, with the platform's press feedback
 text_field(draft).on_submit(add).submit_label(Submit::Done)
-row.swipe_actions((button("Delete", delete).role(Role::Destructive),))
+list(..).swipe_actions(|t| [button("Delete", ..).role(Role::Destructive)])
+list(..).refreshable(move || async move { reload().await })
 ```
 
-Because callbacks capture only `Copy` handles, they are themselves `Copy` and can be reused (`add` above is used twice).
+Callbacks that capture only `Copy` handles are themselves `Copy`, and can be passed to several controls.
 
-## 11. Services and context
+## 10. Services
 
-SwiftUI's `@Environment` / Compose's `CompositionLocal`:
+Services play the role of SwiftUI's environment and Compose's `CompositionLocal`. They are provided once, where the app is built, and read by any screen:
 
 ```rust
-app(root)
-    .provide(Db::open("app.db").migrations(MIGRATIONS))
-    .provide(Api::new(BASE_URL))
-    .run();
+pub fn my_app() -> impl IntoRoot {
+    app(my_app_root)
+        .provide(Db::open("app.db").migrations(MIGRATIONS))
+        .provide(Http::new())
+}
 
-let db = use_ctx::<Db>(); // Copy handle
+let db = use_ctx::<Db>();
 ```
 
-## 12. Async
+A service is a value that implements `Clone`, and cloning it should be cheap. `view.provide(value)` provides a value to one part of the screen only.
 
-Two executors:
+## 11. Asynchronous work and threads
 
-1. **UI executor** on the main thread, driven by Android's main looper and iOS's main run loop. Code that reads or sets state runs here.
-2. **Background runtime:** one single-threaded Tokio runtime thread for I/O, plus one dedicated SQLite thread.
+Morpho uses two executors:
+
+1. **The UI executor**, on the main thread, driven by Android's main looper and iOS's main run loop. Code that reads or sets state runs here.
+2. **The I/O thread** (`morpho-io`), a single-threaded Tokio runtime for network and file I/O. Each SQLite database has its own thread.
 
 ```rust
-.task(async move {
-    let result = background(api::get_user(id)).await; // runs on the I/O thread
-    user.set(result.into());                          // back on the main thread
+view.task(async move {
+    let profile = background(api::fetch_profile(id)).await;   // runs on the I/O thread
+    user.set(profile.into());                                 // back on the UI thread
 })
 
-spawn(async move { ... }) // UI-executor task owned by the current view
+spawn(async move { .. })                                      // a UI task owned by the current component
 ```
 
-- `.task` starts when the view appears and is **cancelled when it disappears**.
-- `spawn` tasks started in a component body are also cancelled when the component is removed. Started in a tap handler, they run to their end; setting state that is gone does nothing.
-- `background(fut)` runs `fut` on the background runtime and returns a future the UI side can await.
+- `.task(future)` starts when the view appears and is cancelled when it disappears. `.task_id(id, future)` also restarts when `id` changes.
+- `spawn(future)` in a component's function is cancelled when the component is removed. In a tap handler, the task runs to completion; setting state that no longer exists does nothing.
+- `background(future)` runs a `Send` future on the I/O thread and returns a future the UI side can await.
 
-### Threads and heavy work
-
-Details in [architecture.md](architecture.md) §11.
+CPU-heavy work and plain threads:
 
 ```rust
-let thumbs = compute(move || resize_all(&photos)).await;   // CPU work on the worker pool
+let thumbnails = compute(move || resize_all(&photos)).await;   // on another thread
 
-let progress_tx = progress.sender();                        // Send handle to a State
+let tx = progress.sender();                                     // a Send handle to the state
 std::thread::spawn(move || {
-    for p in import_files() { progress_tx.set(p); }          // applied on the UI thread, latest value per frame
+    for p in import_files() {
+        tx.set(p);                                              // applied on the UI thread; the latest value wins
+    }
 });
 ```
 
-`State<T>` cannot leave the main thread; trying to move it into another thread is a compile error that points to `.sender()`.
+`State<T>` cannot leave the UI thread: moving it into another thread does not compile, and `.sender()` is the alternative.
 
-### HTTP
-
-`reqwest` with `rustls` and `rustls-platform-verifier` (system trust store). Shipped as an optional crate.
-
-### SQLite
-
-`rusqlite` with `bundled`, on one dedicated thread behind an async API (single writer). Shipped as an optional crate.
+**HTTP** (`morpho-http`) is reqwest with rustls, with certificates verified by the platform's trust store. **SQLite** (`morpho-sqlite`) is rusqlite with the library bundled, on one thread per database, behind an asynchronous API:
 
 ```rust
-let todos: Vec<Todo> = db.call(|c| {
-    c.prepare("SELECT id, title, done FROM todos")?
-     .query_map([], Todo::from_row)?
-     .collect()
-}).await?;
+let todos: Vec<Todo> = db
+    .call(|c| {
+        c.prepare("SELECT id, title, done FROM todos")?
+            .query_map([], Todo::from_row)?
+            .collect()
+    })
+    .await?;
 ```
 
-`paths::data_dir()` maps to Android's `getFilesDir()` and iOS's Application Support folder.
+`paths::data_dir()` is Android's `getFilesDir()` and iOS's Application Support folder.
 
-## 13. Navigation and presentation
+## 12. Navigation and presentation
 
 ```rust
-navigation_stack(home())
+navigation_stack(home()).destination(|route: Route| match route {
+    Route::Detail(id) => detail(id).any(),
+})
+
 view.navigation_title("Todos")
-view.toolbar(button(Icon::Plus, add))
-view.sheet(show_settings, settings_screen)
-let nav = use_navigator::<Route>(); // typed routes; push, pop, pop_to_root, set_path
+view.toolbar([button("Add", add)])
+
+let nav = use_navigator::<Route>();       // typed routes: push, pop, pop_to_root, set_path
 nav.push(Route::Detail(id));
+
+view.sheet(show_settings, settings_screen)
+view.alert(confirm, "Delete this task?", [button("Cancel", || {}).role(Role::Cancel)])
 ```
 
-Design and decisions: [app-basics.md](app-basics.md) §3.
+The design of navigation, sheets, dialogs and back handling is described in [Navigation and app services](app-basics.md).
 
-## 14. Theming
+## 13. Theming
 
-- Semantic tokens only in app code: `Color::PRIMARY`, `Color::SECONDARY`, `Color::CARD`, `Font::Title`, `Font::Body`.
-- Each control is split into **behaviour** (state, gestures, text editing) and a **style** that paints it. The platform picks the style: Material 3 on Android, Cupertino on iOS.
-- V1 gives full platform styles to `Button`, `TextField`, `Toggle` and navigation bars; other controls share a neutral style at first.
-- Fonts: system fonts through Skia's font manager (Roboto on Android, San Francisco via CoreText on iOS). Apple fonts are never bundled.
+- App code uses roles rather than fixed colours: `colors().primary`, `colors().surface`, `colors().on_surface_variant`, and text styles such as `Font::Title` and `Font::Body`. Roles follow the platform's light and dark appearance.
+- Each control is split into its behaviour (state, gestures, text editing) and a style that draws it. The theme chooses the style: Material 3 on Android and Cupertino on iOS by default, or one of them everywhere with `Theme::material()` or `Theme::cupertino()`.
+- Text uses the system fonts through Skia's font manager (Roboto on Android, San Francisco on iOS), or families bundled with `app(..).font(..)`. Apple's fonts are never bundled into an app.
 
-## 15. Previews
+## 14. Previews
 
 ```rust
 #[preview]
+#[preview(name = "Dark, large text", dark, font_scale = 1.5)]
 fn todo_row_preview() -> impl View {
     todo_row(Todo::sample())
 }
 ```
 
-Each `#[preview(..)]` is one preview of the component; options: `name`, `component`, `device`, `width` and `height`, `dark` or `light`, `look`, `font_scale`. Previews are docked in VS Code, a panel per component: a CodeLens above each `#[preview]` opens it beside the editor, with the device, light and dark, Material and Cupertino side by side, live and refreshed on save. `morpho preview` opens the same previews in a standalone desktop window (Windows or Mac) for other editors. Both use the same Skia renderer; this is the foundation for hot reload later. Design in [preview.md](preview.md).
+Each `#[preview(..)]` attribute adds one preview of a component. Its options are `name`, `component`, `device`, `width` and `height`, `dark` or `light`, `look` and `font_scale`. The [Visual Studio Code extension](../editors/vscode) shows the previews of each component in a panel beside the code, refreshed on save, and `morpho preview --serve` serves them to it. The design is described in [Previews](preview.md).
 
-## 16. Complete example
+## 15. A complete screen
+
+A list of tasks kept in memory: a field to add one, a row that toggles it, a swipe to delete it.
 
 ```rust
-use morpho::prelude::*;
+use morpho_ui::prelude::*;
 
-#[derive(Clone, PartialEq)]
-struct Todo { id: i64, title: String, done: bool }
-
-fn main() {
-    app(|| navigation_stack(todo_screen()))
-        .provide(Db::open("todos.db").migrations(MIGRATIONS))
-        .run();
+#[derive(Clone, Debug, PartialEq)]
+pub struct Todo {
+    id: u32,
+    title: String,
+    done: bool,
 }
 
 #[component]
-fn todo_screen() -> impl View {
-    let db    = use_ctx::<Db>();
+pub fn todo_screen() -> impl View {
     let todos = state(Vec::<Todo>::new());
+    let next_id = state(1u32);
     let draft = state(String::new());
 
-    let add = move || spawn(async move {
-        let title = draft.take();
-        if title.trim().is_empty() { return; }
-        if let Ok(todo) = db.call(move |c| Todo::insert(c, &title)).await {
-            todos.push(todo);
+    let add = move || {
+        let title = draft.get();
+        if title.trim().is_empty() {
+            return;
         }
-    });
+        let id = next_id.get();
+        next_id.set(id + 1);
+        todos.update(|v| v.push(Todo { id, title, done: false }));
+        draft.set(String::new());
+    };
 
     vstack((
         hstack((
             text_field(draft)
                 .placeholder("What needs doing?")
                 .submit_label(Submit::Done)
-                .on_submit(add),
-            button(Icon::Plus, add).disabled(draft.with(String::is_empty)),
+                .on_submit(add)
+                .weight(1.0),
+            button("Add", add).disabled(draft.with(|d| d.trim().is_empty())),
         ))
-        .spacing(8),
-
-        list(todos, |t| t.id, move |t| todo_row(t).on_tap(move || toggle_done(db, todos, t.id))),
-
+        .spacing(8.0)
+        .padding(16.0),
         todos.with(Vec::is_empty).then(|| {
-            text("Nothing to do 🎉").foreground(Color::SECONDARY)
+            text("Nothing to do.").color(colors().on_surface_variant).padding(16.0)
         }),
+        list(todos.get(), |t| t.id, move |t: Todo| {
+            let id = t.id;
+            todo_row(t, move || {
+                todos.update(|v| {
+                    if let Some(t) = v.iter_mut().find(|t| t.id == id) {
+                        t.done = !t.done;
+                    }
+                })
+            })
+        })
+        .swipe_actions(move |t| {
+            let id = t.id;
+            [button("Delete", move || todos.update(|v| v.retain(|t| t.id != id)))
+                .role(Role::Destructive)]
+        })
+        .weight(1.0),
     ))
-    .padding(16)
+    .fill_max_size()
     .navigation_title("Todos")
-    .task(async move {
-        todos.set(db.call(Todo::all).await.unwrap_or_default());
-    })
 }
 
 #[component]
-fn todo_row(todo: Todo) -> impl View {   // skipped unless this todo changed
+fn todo_row(todo: Todo, on_toggle: impl Fn()) -> impl View {   // skipped unless this task changed
     hstack((
-        image(if todo.done { Icon::CheckCircle } else { Icon::Circle }),
-        text(todo.title).strikethrough(todo.done),
+        text(todo.title).color(if todo.done {
+            colors().on_surface_variant
+        } else {
+            colors().on_surface
+        }),
         spacer(),
+        todo.done.then(|| icon(Icon::Check).color(colors().primary)),
     ))
-    .padding_vertical(8)
+    .padding(16.0)
+    .clickable(move || on_toggle())
 }
 ```
 
-## 17. Known trade-offs
+The [todo sample](../examples/todo) is a complete version of this screen, with the tasks stored in SQLite, a details screen, a sheet to create a task and filters.
 
-- `vstack((...))` uses double parentheses. Optional `vstack![...]` may be added later.
-- `match` arms need `.any()` (or `.left()` / `.right()`) because Rust requires one type per expression; SwiftUI hides this with `@ViewBuilder`.
-- `#[component]` is the one attribute in everyday use; `rx!` is an optional optimisation. Everything else is ordinary function calls.
-- Remembered values follow call position, so loops that create state need `key(..)`, as in Compose (debug builds report misuse).
+## 16. Trade-offs
 
-## 18. Business and packaging decisions
-
-Settled on 2026-12-02.
-
-### Licence and paid parts
-
-- **Core framework:** MIT or Apache-2.0, at the user's option (dual-licensed since 2026-12-11, like Rust's own crates; Apache-2.0 adds a patent grant). Free for everyone, including commercial apps.
-- **Paid:**
-  - developer tools: hot reload, visual inspector, advanced previews;
-  - support contracts and commercial terms for companies.
-- **Not paid:** pro widgets and cloud iOS builds are not planned for now.
-- **Possible later:** a paid licence for companies, depending on how the Rust community responds.
-  - Code already released under MIT (or MIT or Apache-2.0) stays so forever, so a company licence could only apply to new versions.
-  - To keep that option open, decide before the first public release, and require a Contributor License Agreement (CLA) from outside contributors. Without a CLA, their code cannot be relicensed.
-
-### Name and crates
-
-The framework is called **Morpho**, after the blue morpho butterfly: it "morphs" per platform (Material on Android, Cupertino on iOS) and later from Skia-drawn to native controls. Earlier working names were "Rusty" and "Butterfly".
-
-Checked on crates.io on 2026-12-02:
-
-| Name | Status |
-|---|---|
-| `morpho` | Taken: a blog generator, last updated 2022 |
-| `morpho-ui`, `morpho-core`, `morpho-skia`, `morpho-android`, `morpho-ios`, `morpho-http`, `morpho-sqlite`, `morpho-cli` | Free |
-
-Proposed layout:
-
-| Crate | Contents |
-|---|---|
-| `morpho-ui` | Umbrella crate apps depend on. Its library name is set to `morpho`, so code writes `use morpho::prelude::*`. |
-| `morpho-core` | State, views, modifiers, layout seam, handler traits. No Skia, no platform code. |
-| `morpho-skia` | Skia backend: handlers, text layout, Material and Cupertino styles. |
-| `morpho-android`, `morpho-ios` | Platform hosts: windowing, input, IME bridges, lifecycle. |
-| `morpho-http` | Optional: `reqwest` + `rustls`. |
-| `morpho-sqlite` | Optional: `rusqlite` on a dedicated thread, live queries. |
-
-To do before publishing: reserve these names with placeholder releases, optionally ask the owner of `morpho` about transferring it, and run a trademark search on the name.
-
-### HTTP and SQLite
-
-Optional crates (`morpho-http`, `morpho-sqlite`). The core has no networking or database dependencies.
-
-### Live queries
-
-Free, part of `morpho-sqlite`. A query's state refreshes automatically when its tables change, using SQLite's change notifications.
+- `vstack((..))` needs double parentheses, because the children are one tuple argument.
+- The arms of a `match` need `.any()`, because Rust requires one type per expression; SwiftUI hides this with `@ViewBuilder`.
+- Remembered values follow the position of the call, so loops that create state need `key(..)`, as in Compose.
+- `#[component]` is the only attribute in everyday use, and `rx!` the only macro; the rest of the API is ordinary functions and methods.
