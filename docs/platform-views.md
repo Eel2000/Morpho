@@ -292,10 +292,32 @@ The forwarding code lives in `morpho-android` and `morpho-ios`, not in the app's
 
 **Versions.** Each plugin declares the plugin API version its native code was written for. At startup the host compares it with the versions it supports and stops with a message naming the plugin, its version and the supported range, instead of failing later on a missing method. This version is separate from the hosts' JNI protocol version.
 
+**Using any native library.** *Added 2026-12-12.* The point of plugins is that an app can use any Android or iOS library, not only those a Morpho plugin wraps. No framework that isn't native gets that for free: some glue is always written. Morpho keeps it short, in the library's own language, and inside the app, with three levels:
+
+1. **Native dependencies, declared by the app.** Almost every SDK (maps, Firebase, payments) is a Maven artifact or a Swift package. The app lists them in its `Cargo.toml`; a plugin crate can list its own the same way, and xtask merges them.
+
+   ```toml
+   [package.metadata.morpho]
+   android.dependencies = ["com.google.android.gms:play-services-maps:19.0.0"]
+   ios.packages = [
+       { url = "https://github.com/stripe/stripe-ios", from = "24.0.0", products = ["StripePaymentSheet"] },
+   ]
+   ```
+
+2. **Native code in the app, with no crate.** An app may have its own `android/` (Kotlin) and `ios/` (Swift) folders with `MorphoPlugin` subclasses, built like a plugin crate's. A Google Maps screen is a factory and a few calls in each language, next to the app's Rust code, with nothing to publish. Its Rust side registers it with `app(root).plugin(Plugin::local("app.maps"))`. Crates (`morpho-maps`, ..) are for sharing a plugin between apps.
+
+3. **Rust only, for those who prefer it.** `platform::android()` gives the `JNIEnv`, the `Activity` and the context; `platform::ios()` gives the root `UIViewController` and the window. With the `jni` crate and the `objc2-*` framework crates (the iOS host already uses `objc2-ui-kit`), an app calls platform APIs without Kotlin or Swift. Swift-only APIs still need level 2.
+
+*Accepted on 2026-12-12 ([plugin-generator.md](plugin-generator.md)):* `cargo xtask plugin add` generates the plugin itself (Kotlin and Swift that call the library, and a typed Rust API) into the app's `plugins/` folder, like Entity Framework migrations, and the developer registers it in Rust. A Rust developer then writes only Rust; levels 2 and 3 become escape hatches.
+
+This is the approach Microsoft now recommends for .NET MAUI too (a thin native wrapper exposing what the app needs) after years of generated bindings that were fragile to maintain.
+
 **Building.**
 
-- **Android:** the `cargo xtask android` fast path finds each plugin's `android/` folder with `cargo metadata`, as it already does for `morpho-android`, and compiles it with kotlinc. Plugins with Maven dependencies, such as CameraX in M6, need the Gradle path or a cached-jar step in xtask (§13). `morpho new` will add the plugin module to `settings.gradle.kts`.
-- **iOS:** xtask already links the app with `swiftc` and the host's Swift files; it adds each plugin's `ios/*.swift` to that call. Plugins share one Swift module in v1, so their type names carry a prefix, and xtask stops with a clear error on a duplicate. Third-party Swift packages are out of scope for v1, like Maven downloads; a plugin can ship an `.xcframework` in `ios/Frameworks`, which xtask links.
+- **Android:** the `cargo xtask android` fast path finds each plugin's `android/` folder, and the app's own, with `cargo metadata`, as it already does for `morpho-android`, and compiles them with kotlinc. As soon as the app or a plugin declares Maven dependencies, xtask builds through the Gradle path instead, which resolves them, their transitive dependencies, AAR resources and manifests. The fast path stays for apps without dependencies. `morpho new` will add plugin modules to `settings.gradle.kts`.
+- **iOS:** xtask links the app with `swiftc` and the host's Swift files, and adds the plugins' and the app's `ios/*.swift` to that call. They share one Swift module in v1, so plugin type names carry a prefix, and xtask stops with a clear error on a duplicate. **Swift packages** are the hard part, because Morpho builds without an Xcode project. The plan: xtask writes a small `Package.swift` that depends on the declared packages, builds it for the simulator or the device with `xcodebuild`, and links the resulting products and their resources into the app. This is the first thing M5d proves (§12), on CI's macOS runner. A library shipped only as an `.xcframework` is placed in `ios/Frameworks` and linked directly.
+
+**Later: plugins of other ecosystems.** Flutter and React Native plugins have their native half already written. A compatibility layer imitating Flutter's `MethodChannel` and platform view registry would let Morpho reuse that Kotlin and Swift as is, with only the thin Dart side rewritten in Rust. It is a large, separate project with compatibility to maintain; not planned.
 
 **Decisions (2026-12-11)**
 
@@ -306,6 +328,9 @@ The forwarding code lives in `morpho-android` and `morpho-ios`, not in the app's
 5. Typed values with `serde`, which `morpho-core` takes as a new dependency (without `derive`).
 6. Plugin answers in the test host, and `Unsupported` on the desktop.
 7. A plugin API version, checked at startup.
+8. *(2026-12-12)* Native dependencies (Maven, Swift packages) declared in `Cargo.toml` by apps and plugins; Gradle path when there are Maven dependencies; Swift packages through a generated `Package.swift` and `xcodebuild`.
+9. *(2026-12-12)* Apps can hold native code (`android/`, `ios/`) without a plugin crate.
+10. *(2026-12-12)* `platform::android()` and `platform::ios()` give Rust the native handles.
 
 ## 9. Permissions
 
@@ -390,7 +415,7 @@ These are milestone **M5**. Each phase is its own branch and pull request into `
 1. **M5a, core seam.** `platform_view`, `PlatformViewOp` delivered with its frame (§14), `DrawCmd::Hole`, hit transparency, the test host and the desktop placeholder. Core tests.
 2. **M5b, Android host.** `MorphoRootLayout` with input moved into it, `MorphoPlatformViews`, the image path and the switch to it, the Android 8 and 9 fallback, touch fall-through (next JNI protocol version). Checked with a plain coloured Android `View` and a `TextView` as a test factory in the gallery: scroll it, clip it, draw a button over it, put a sheet over it. The sync check passes on the A15 and the Note20.
 3. **M5c, iOS host.** The same on the simulator, with Morpho's frame as layer contents while platform views exist. The sync check passes on the simulator.
-4. **M5d, plugins and permissions.** `app(..).plugin(..)`, the Kotlin and Swift `MorphoPlugin` base classes, typed `host_call`, `host_events`, lifecycle forwarding, R8 rules, plugin answers in the test host, the plugin API version check, Swift plugin files in the xtask iOS build, the permissions API, manifest declarations in xtask.
+4. **M5d, plugins and permissions.** It starts with the risk: a Swift package (Stripe's, which has resources) built through a generated `Package.swift` and linked into a simulator app, on CI's macOS runner. Then native dependencies in `Cargo.toml` (Gradle path on Android), native code in the app, `platform::android()` and `platform::ios()`, `app(..).plugin(..)`, the Kotlin and Swift `MorphoPlugin` base classes, typed `host_call`, `host_events`, lifecycle forwarding, R8 rules, plugin answers in the test host, the plugin API version check, Swift plugin files in the xtask iOS build, the permissions API, manifest declarations in xtask.
 5. **M5e, `morpho-webview`, the first plugin.** Android's `WebView` and iOS's `WKWebView`, both system components, so nothing is downloaded. `web_view(&controller)` with `load(url)`, `go_back()` and a `state()` with the title, progress and whether it can go back. The gallery's Web page shows a page under a Morpho toolbar, with a floating button over it and a sheet opened over it. Checked on the A15, the Note20 and the iOS simulator.
 
 The camera is not in M5: it moves to M6, after GPU rendering (§10).
@@ -401,7 +426,7 @@ M5a to M5c are M2.5 in practice: they prove the native seam with a real use inst
 
 These were open questions; all were settled on 2026-12-09 as recommended.
 
-1. **CameraX and other Maven dependencies:** xtask downloads the jars/AARs a plugin lists once and caches them, as it does for kotlinc, so the fast build path keeps working without Gradle. The download is part of phase 5. *With the camera in M6, this moves to M6; `morpho-webview` needs no download.*
+1. **CameraX and other Maven dependencies:** xtask downloads the jars/AARs a plugin lists once and caches them, as it does for kotlinc, so the fast build path keeps working without Gradle. The download is part of phase 5. *With the camera in M6, this moves to M6; `morpho-webview` needs no download. Replaced on 2026-12-12 by §8 decision 8: Maven dependencies go through the Gradle path.*
 2. **One-frame lag on Android:** accepted for V1. If it shows on a phone, the surface post will wait for the UI thread to apply that frame's ops. *Replaced on 2026-12-11 by §14: no lag on Android 10+, and this decision only for Android 8 and 9. Waiting before the post would not have helped: the `SurfaceView`'s buffer and the window reach the screen separately.*
 3. **Where plugins live:** in this repository (`crates/morpho-camera`) until the API settles.
 4. **Where permissions are declared:** `[package.metadata.morpho]` in the app's `Cargo.toml`; no new file.
