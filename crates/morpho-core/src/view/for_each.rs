@@ -1,5 +1,5 @@
 //! `for_each(items, key, row)`: keyed rows for short collections inside a
-//! stack (docs/dsl.md §9, docs/controls.md).
+//! stack (docs/dsl.md §8, docs/controls.md).
 
 use std::collections::HashMap;
 use std::hash::Hash;
