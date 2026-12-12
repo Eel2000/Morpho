@@ -308,6 +308,8 @@ The forwarding code lives in `morpho-android` and `morpho-ios`, not in the app's
 
 3. **Rust only, for those who prefer it.** `platform::android()` gives the `JNIEnv`, the `Activity` and the context; `platform::ios()` gives the root `UIViewController` and the window. With the `jni` crate and the `objc2-*` framework crates (the iOS host already uses `objc2-ui-kit`), an app calls platform APIs without Kotlin or Swift. Swift-only APIs still need level 2.
 
+*Proposed on 2026-12-12 ([native-bindings.md](native-bindings.md)):* xtask generates Rust bindings for the libraries the app declares, and the Kotlin or Swift glue they need, so a Rust developer writes only Rust. Level 2 then becomes the escape hatch for what the generator can't express.
+
 This is the approach Microsoft now recommends for .NET MAUI too (a thin native wrapper exposing what the app needs) after years of generated bindings that were fragile to maintain.
 
 **Building.**
