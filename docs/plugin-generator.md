@@ -1,6 +1,6 @@
 # Plugin generator: any Android or iOS library, used from Rust: design
 
-**Status: approach accepted (2026-12-12): Morpho generates plugins, not bindings.** Nothing here is built yet. The other decisions in §8 are still to settle. This replaces the generated-bindings idea discussed the same day.
+**Status: accepted (2026-12-12), all decisions in §8, until the first results say otherwise.** Nothing here is built yet. This replaces the generated-bindings idea discussed the same day.
 
 A Morpho developer adds an Android or iOS library to the project, and Morpho **generates a plugin** for it: the Kotlin and Swift that call the library, and a typed Rust API over them. The developer registers the plugin in Rust, in the app's shared entry point, as an Android developer would in an `Activity` or an iOS developer in an `AppDelegate`, and calls it from Rust. They never write Kotlin or Swift.
 
@@ -15,7 +15,7 @@ It works like Entity Framework migrations: a command reads the source of truth a
 5. [Updating a plugin](#5-updating-a-plugin)
 6. [Compared with bindings](#6-compared-with-bindings)
 7. [Phases](#7-phases)
-8. [Decisions to settle](#8-decisions-to-settle)
+8. [Decisions](#8-decisions)
 
 ## 1. At the root: what each platform allows
 
@@ -195,13 +195,13 @@ A normal build never runs the generator: it compiles the committed files. Builds
 
 Phases 1 and 2 belong with M5d; 3 to 5 are a milestone after M5.
 
-## 8. Decisions to settle
+## 8. Decisions
 
 1. **Generate plugins (Kotlin, Swift and a Rust API), not bindings.** *Accepted (2026-12-12).*
-2. **Generated files are committed in `plugins/`**, regenerated only by `plugin add` and `plugin update`, never by a normal build; `custom/` is the developer's. *Recommended.*
-3. **Only values and handles cross the boundary,** through `host_call` and `host_events`. *Recommended.*
-4. **A fixed set of shapes (§3);** what fits none is listed as skipped, not guessed. *Recommended.*
-5. **A Rust entry point shared by both platforms** where plugins are registered and system callbacks arrive. *Recommended.*
-6. **Start with the hand-written spike** for Firebase Messaging, then the generator. *Recommended.*
+2. **Generated files are committed in `plugins/`**, regenerated only by `plugin add` and `plugin update`, never by a normal build; `custom/` is the developer's. *Accepted (2026-12-12).*
+3. **Only values and handles cross the boundary,** through `host_call` and `host_events`. *Accepted (2026-12-12).*
+4. **A fixed set of shapes (§3);** what fits none is listed as skipped, not guessed. *Accepted (2026-12-12).*
+5. **A Rust entry point shared by both platforms** where plugins are registered and system callbacks arrive. *Accepted (2026-12-12).*
+6. **Start with the hand-written spike** for Firebase Messaging, then the generator. *Accepted (2026-12-12).*
 7. **Subclasses and delegates (§3a):** void methods become events, methods returning a value become synchronous Rust closures on the calling thread, completion handlers become async closures; without a closure, the library's default behaviour. *Accepted (2026-12-12).*
 8. **System components (§3b):** generated subclass and manifest entry, a headless Rust start without UI, handlers registered with `#[morpho::handler]`. *Accepted (2026-12-12).*
