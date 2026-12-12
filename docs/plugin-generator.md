@@ -203,5 +203,5 @@ Phases 1 and 2 belong with M5d; 3 to 5 are a milestone after M5.
 4. **A fixed set of shapes (§3);** what fits none is listed as skipped, not guessed. *Recommended.*
 5. **A Rust entry point shared by both platforms** where plugins are registered and system callbacks arrive. *Recommended.*
 6. **Start with the hand-written spike** for Firebase Messaging, then the generator. *Recommended.*
-7. **Subclasses and delegates (§3a):** void methods become events, methods returning a value become synchronous Rust closures on the calling thread, completion handlers become async closures; without a closure, the library's default behaviour. *Recommended.*
-8. **System components (§3b):** generated subclass and manifest entry, a headless Rust start without UI, handlers registered with `#[morpho::handler]`. *Recommended.*
+7. **Subclasses and delegates (§3a):** void methods become events, methods returning a value become synchronous Rust closures on the calling thread, completion handlers become async closures; without a closure, the library's default behaviour. *Accepted (2026-12-12).*
+8. **System components (§3b):** generated subclass and manifest entry, a headless Rust start without UI, handlers registered with `#[morpho::handler]`. *Accepted (2026-12-12).*
