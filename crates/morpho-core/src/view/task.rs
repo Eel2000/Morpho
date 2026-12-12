@@ -1,5 +1,5 @@
 //! `.task(async { .. })`: a future that runs while a view is in the tree
-//! (docs/dsl.md §12).
+//! (docs/dsl.md §11).
 
 use std::cell::RefCell;
 use std::future::Future;

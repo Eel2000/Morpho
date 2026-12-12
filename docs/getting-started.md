@@ -1,165 +1,197 @@
 # Getting started
 
-This page takes you from a fresh clone to your own Morpho app running on a phone. It takes about ten minutes when the platform tools are already installed.
-
-> Morpho is on crates.io as a pre-release: `morpho-ui = "0.1.0-alpha.2"` (and the nine crates under it). A crate outside this repository can depend on it and run the desktop preview. Phone builds still go through this repository's `cargo xtask`, so apps live here under `examples/` and depend on the crates by path. The `morpho` command line tool (`morpho new my_app`), which builds apps anywhere, comes with M4.
+This guide installs the tools Morpho needs, creates an app with the `morpho` command line tool, and runs it in the desktop preview, on an Android phone or emulator, and on the iOS simulator. With the platform tools already installed, it takes about ten minutes, most of it spent on the first build.
 
 **Contents**
 
-1. [Prerequisites](#1-prerequisites)
-2. [Run the gallery on your computer](#2-run-the-gallery-on-your-computer)
-3. [Run it on Android](#3-run-it-on-android)
-4. [Run it on iOS](#4-run-it-on-ios)
-5. [Create your own app](#5-create-your-own-app)
-6. [The everyday loop](#6-the-everyday-loop)
-7. [Troubleshooting](#7-troubleshooting)
-8. [Where to go next](#8-where-to-go-next)
+1. [Requirements](#1-requirements)
+2. [Installing the morpho tool](#2-installing-the-morpho-tool)
+3. [Creating an app](#3-creating-an-app)
+4. [Running in the desktop preview](#4-running-in-the-desktop-preview)
+5. [Running on Android](#5-running-on-android)
+6. [Running on the iOS simulator](#6-running-on-the-ios-simulator)
+7. [Declaring permissions](#7-declaring-permissions)
+8. [Release builds](#8-release-builds)
+9. [Day-to-day work](#9-day-to-day-work)
+10. [Troubleshooting](#10-troubleshooting)
+11. [Working in the Morpho repository](#11-working-in-the-morpho-repository)
 
-## 1. Prerequisites
+## 1. Requirements
 
-| For | You need |
+| Platform | Requirements |
 |---|---|
-| Everything | [Rust](https://rustup.rs) (stable) and Git |
-| Android | The Android SDK and NDK (Android Studio installs both), a JDK 17 or newer (Android Studio's own is enough), `cargo install cargo-ndk`, and `rustup target add aarch64-linux-android x86_64-linux-android` |
-| iOS | A Mac with Xcode, and `rustup target add aarch64-apple-ios-sim x86_64-apple-ios` |
+| All | [Rust](https://rustup.rs) 1.89 or later, installed with rustup |
+| Android | The Android SDK and NDK, a JDK 17 or later, [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk), and the Rust targets `aarch64-linux-android` and `x86_64-linux-android` |
+| iOS | A Mac with Xcode and its command line tools, and the Rust targets `aarch64-apple-ios-sim` and `x86_64-apple-ios` |
 
-The desktop preview needs nothing beyond Rust. Android builds work from Windows, macOS or Linux; iOS builds need a Mac.
+Android apps can be built on Windows, macOS and Linux. iOS apps can only be built on a Mac.
+
+**Android.** The simplest way to get the SDK, the NDK and a JDK is to install [Android Studio](https://developer.android.com/studio), then the NDK from its SDK Manager (*SDK Tools*, *NDK (Side by side)*). Morpho uses NDK 27.2.12479018 when it is installed, and the newest installed NDK otherwise. It looks for the SDK in `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then Android Studio's default location; `ANDROID_NDK_HOME` selects a specific NDK. Android Studio's own JDK is found without configuration; any other JDK is used through `JAVA_HOME` or the `PATH`. Then install the Rust parts:
+
+```bash
+rustup target add aarch64-linux-android x86_64-linux-android
+cargo install cargo-ndk
+```
+
+The Kotlin compiler, which builds Morpho's small Android host, is not needed in advance: the first Android build downloads a pinned version into `~/.morpho` and checks its SHA-256 checksum. A `kotlinc` on the `PATH`, or in `KOTLINC_HOME`, is used instead when present.
+
+**iOS.** Install Xcode from the App Store, open it once to accept its licence, then add the simulator targets:
+
+```bash
+rustup target add aarch64-apple-ios-sim x86_64-apple-ios
+```
+
+**Linux.** The desktop preview needs the development packages for fontconfig, X11 and xkbcommon. On Debian and Ubuntu:
+
+```bash
+sudo apt-get install libfontconfig1-dev libx11-dev libxkbcommon-dev
+```
+
+## 2. Installing the morpho tool
+
+```bash
+cargo install morpho-cli
+```
+
+This installs the `morpho` command. Check what each platform still needs with:
+
+```bash
+morpho doctor
+```
+
+`doctor` lists every requirement from section 1 as found (`[ok]`) or missing (`[--]`), with what to install for each missing one. It changes nothing on the system. `morpho help` lists all commands and options.
+
+## 3. Creating an app
+
+```bash
+morpho new my_app
+cd my_app
+```
+
+The name must start with a lowercase letter and contain only lowercase letters, digits, `_` and `-`. `--path DIR` creates the app in another folder. The new app depends on `morpho-ui` from crates.io, at the version of the `morpho` tool that created it, and builds without changes:
+
+| Path | Contents |
+|---|---|
+| `Cargo.toml` | The package, built both as a library (the app, for Android and iOS) and as the `my_app-desktop` binary (the desktop preview) |
+| `src/lib.rs` | The root view, a navigation stack, and the Android and iOS entry points |
+| `src/main.rs` | The desktop preview |
+| `src/routes.rs` | The screens the navigation stack can open |
+| `src/theme.rs` | Sizes shared by all screens |
+| `src/pages/` | One file per screen: `home.rs` and `details.rs` |
+| `src/components/` | Views shared by several screens: `card.rs` |
+| `assets/` | Files bundled into the app, such as images and fonts |
+
+The home screen shows a counter and five cards; tapping a card opens its details screen. [Project structure](project-structure.md) explains how to organise the app as it grows.
+
+## 4. Running in the desktop preview
+
+```bash
+cargo run
+```
+
+A window opens with the app. The first build compiles Morpho and its dependencies and takes a few minutes; later builds take seconds. Click to tap, drag or use the mouse wheel to scroll, and press Escape to go back.
+
+The preview is the fastest way to work on layout and logic, but it is a development tool: touch, the keyboard and scrolling behave differently on a phone, so check there regularly. `morpho preview --watch` rebuilds and restarts the app each time a source file is saved.
+
+## 5. Running on Android
+
+Connect a phone with USB debugging enabled (*Settings*, *About phone*, tap *Build number* seven times, then *Developer options*, *USB debugging*), or create an emulator in Android Studio's Device Manager. Then:
+
+```bash
+morpho android run
+```
+
+`run` builds the Rust library for the device's processor with `cargo-ndk`, packages it with Morpho's Android host into an APK, installs the APK and starts the app. It then shows the app's log in the terminal until you press Ctrl-C. When no device is connected, it starts an emulator. When only Rust code changed since the last run, it copies the new library to the device and restarts the app instead of reinstalling it.
+
+| Option | Effect |
+|---|---|
+| `--serial ID` | Uses this device (as listed by `adb devices`) |
+| `--avd NAME` | Starts this emulator when no device is connected |
+| `--abi ABI` | Builds for this ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`); repeatable |
+| `--full` | Reinstalls the whole APK |
+| `--watch` | Rebuilds and restarts the app each time a source file is saved |
+| `--detach` | Returns once the app has started instead of showing its log |
+| `--debug` | Builds without optimisations and attaches LLDB ([Debugging](debugging.md)) |
+
+`morpho android build` only builds the APK, into `target/android/my_app`. The app's Android application ID is `dev.morpho.my_app`; section 8 explains how to change it.
+
+## 6. Running on the iOS simulator
+
+```bash
+morpho ios run
+```
+
+`run` builds the Rust library as a static library, links it with Morpho's iOS host, installs the app on the simulator and starts it, then shows its output until it exits or you press Ctrl-C. It uses the simulator that is already running, or starts the newest iPhone simulator. No Xcode project is involved.
+
+| Option | Effect |
+|---|---|
+| `--device NAME` | Uses this simulator, by name (`"iPhone 16 Pro"`) or UDID |
+| `--release` | Builds with optimisations |
+| `--watch` | Rebuilds, reinstalls and restarts the app each time a source file is saved |
+| `--detach` | Returns once the app has started |
+| `--debug` | Attaches LLDB before the app's first instruction ([Debugging](debugging.md)) |
+
+The bundle identifier is `dev.morpho.my-app`. To use your own `Info.plist` or app icon, put an `Info.plist` or an `Assets.xcassets` folder in an `ios/` folder at the root of the app. Builds for physical iPhones are not supported yet.
+
+## 7. Declaring permissions
+
+An app that asks for runtime permissions (with `morpho-ui`'s `permissions` feature) declares them in `Cargo.toml`, each with the sentence iOS shows when it asks the user:
+
+```toml
+[package.metadata.morpho.permissions]
+camera = "Scan receipts with the camera."
+location = "Show the shops near you."
+
+[package.metadata.morpho]
+# Android permissions without a Morpho name, written as they are.
+android-permissions = ["android.permission.VIBRATE"]
+```
+
+`morpho android run` and `morpho ios run` write these declarations into the Android manifest and the iOS `Info.plist`. An undeclared permission is denied immediately on Android, and makes iOS terminate the app when it is requested.
+
+## 8. Release builds
+
+**Android.** `morpho android release` builds an Android App Bundle (`.aab`) with Gradle. It needs a Gradle project in the app's `android/` folder, which `morpho new` does not create yet: copy `examples/counter/android` from the [Morpho repository](https://github.com/Eel2000/Morpho) into the app, then set the application ID (`applicationId` in `android/app/build.gradle.kts`), the app's name (`android:label` in its manifest) and its icon. When this project exists, `morpho android run` also uses its application ID and name. The bundle is unsigned: add a release `signingConfig` to the Gradle project to sign it. Android Studio can open and run the same project.
+
+**iOS.** Release builds for physical devices and the App Store are not supported yet.
+
+## 9. Day-to-day work
+
+- Work on screens in the desktop preview with `morpho preview --watch`, or in Visual Studio Code with the [Morpho extension](../editors/vscode), which shows live previews of each component beside the code. Put `#[preview]` above a function that returns a view to add it to the previews; the generated `card.rs` contains an example.
+- Run the app on a device regularly with `morpho android run --watch` or `morpho ios run --watch`. These restart the app from its first screen on each change.
+- Keep the app's logic in plain functions and types, and test it with `cargo test`.
+- `log::info!` and `println!` output appears in the terminal while `run` is attached to the app. [Debugging](debugging.md) explains how to use LLDB and how to read crashes.
+
+## 10. Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| `Android SDK not found` | Install Android Studio, or set `ANDROID_HOME` to the SDK folder |
+| `Android NDK not found` | Install the NDK from Android Studio's SDK Manager, or set `ANDROID_NDK_HOME` |
+| `cargo-ndk` is not installed | `cargo install cargo-ndk` |
+| `error[E0463]: can't find crate for core` | The Rust target is missing: add it with `rustup target add`, as in section 1 |
+| No device is found | Run `adb devices`, accept the USB debugging prompt on the phone and keep it unlocked |
+| The app starts and closes immediately | Read the panic message in the terminal; on Android, `adb logcat` shows earlier output |
+| A build fails after updating Morpho | Run `cargo clean -p my_app` and build again |
+
+If a problem remains, [open an issue](https://github.com/Eel2000/Morpho/issues) with the command you ran, its complete output and your operating system.
+
+## 11. Working in the Morpho repository
+
+The repository contains Morpho's sample apps under `examples/`. They depend on the crates by path, and the repository runs the `morpho` commands as `cargo xtask`:
 
 ```bash
 git clone https://github.com/Eel2000/Morpho.git
 cd Morpho
+cargo run -p gallery                      # the desktop preview
+cargo xtask android run --app gallery     # Android
+cargo xtask ios run --app gallery         # the iOS simulator
 ```
 
-## 2. Run the gallery on your computer
+`cargo xtask` accepts the same commands and options as `morpho`; `--app` selects the sample, and defaults to `counter`. The gallery shows every control, one screen each, and is organised the way [Project structure](project-structure.md) describes.
 
-```bash
-cargo run -p gallery
-```
+## Next steps
 
-A window opens with the gallery: every control Morpho has, one screen each. Click a row to push its screen; press Escape or the bar's back arrow to go back. This window is a development preview: it is the fastest way to work on views, but V1 ships on Android and iOS only.
-
-The first build compiles Skia and takes a few minutes. Later builds take seconds.
-
-## 3. Run it on Android
-
-Plug in a phone with USB debugging turned on (or start an emulator), then:
-
-```bash
-cargo xtask android run --app gallery
-```
-
-`run` builds the Rust library with cargo-ndk, packages an APK without Gradle, installs it and launches it. It then shows the app's logs in the terminal until Ctrl-C. When only Rust changed, the next `run` pushes the new library and restarts the app without reinstalling.
-
-Useful options:
-
-```bash
-cargo xtask android run --app gallery --avd Pixel_8   # a specific emulator
-cargo xtask android run --app gallery --full          # reinstall the whole APK
-cargo xtask android release --app counter             # a release .aab through Gradle (needs the app's android/ project)
-```
-
-## 4. Run it on iOS
-
-```bash
-cargo xtask ios run --app gallery                          # the booted simulator, or the newest iPhone
-cargo xtask ios run --app gallery --device "iPhone 16 Pro"
-```
-
-No Xcode project is involved: cargo builds a static library, `swiftc` links it with a small host, and the app is installed on the simulator.
-
-## 5. Create your own app
-
-Every Morpho app has the same shape. The gallery is the reference ([project-structure.md](project-structure.md)):
-
-```
-examples/my_app/
-├── Cargo.toml
-└── src/
-    ├── lib.rs          the root view and the Android / iOS entry points
-    ├── main.rs         the desktop preview
-    ├── routes.rs       the screens the navigation stack can push
-    ├── theme.rs        shared colours
-    ├── pages/          one file per screen
-    └── components/     reusable views, one file each
-```
-
-**Step 1: copy the counter sample**, the smallest complete app:
-
-```bash
-cp -r examples/counter examples/my_app
-rm -rf examples/my_app/android/build
-```
-
-**Step 2: rename it.** In `examples/my_app/Cargo.toml`, set `name = "my_app"` and the binary's name to `my_app-desktop`. Add `"examples/my_app"` to `members` in the root `Cargo.toml`.
-
-**Step 3: write your root view** in `src/lib.rs`:
-
-```rust
-use morpho_core::prelude::*;
-
-#[component]
-pub fn my_app() -> impl View {
-    let count = state(0);
-
-    vstack((
-        text(rx!("Taps: {count}")).font_size(24.0),
-        button("Tap", move || count.update(|c| *c += 1)),
-    ))
-    .spacing(12.0)
-    .padding(16.0)
-}
-
-#[cfg(target_os = "android")]
-morpho_android::main!(my_app);
-#[cfg(target_os = "ios")]
-morpho_ios::main!(my_app);
-```
-
-and point `src/main.rs` at it:
-
-```rust
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn main() {
-    morpho_desktop::run(my_app::my_app);
-}
-
-#[cfg(any(target_os = "android", target_os = "ios"))]
-fn main() {}
-```
-
-**Step 4: run it** anywhere:
-
-```bash
-cargo run -p my_app                       # desktop preview
-cargo xtask android run --app my_app      # Android
-cargo xtask ios run --app my_app          # iOS
-```
-
-The Android package id is `dev.morpho.my_app`. To change the id, the name or the icon, edit the Gradle project in `examples/my_app/android` (used by `release`). For iOS, put your own `Info.plist` and `Assets.xcassets` in `examples/my_app/ios/`.
-
-## 6. The everyday loop
-
-1. Write views with the desktop preview open: `cargo run -p my_app`.
-2. Check on a real phone often: touch, the keyboard and scrolling feel different there.
-3. Keep tests next to the code: `cargo test -p my_app`. Views can be built and laid out in tests without a window (see the tests in `crates/morpho-core`).
-4. Read the logs: `log::info!` and `println!` show in the terminal while `cargo xtask ... run` is attached. [debugging.md](debugging.md) covers LLDB.
-
-## 7. Troubleshooting
-
-| Problem | Fix |
-|---|---|
-| `cargo-ndk` not found | `cargo install cargo-ndk` |
-| `ANDROID_HOME` or the NDK cannot be found | Install the NDK from Android Studio's SDK Manager and set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to the SDK folder |
-| `error[E0463]: can't find crate for core` | The target is missing: `rustup target add aarch64-linux-android` (or the iOS target) |
-| No device found | Check `adb devices`; accept the USB debugging prompt on the phone and keep it unlocked |
-| The app starts and closes at once | Run again and read the panic in the terminal, or `adb logcat` |
-| A build after updating Morpho fails oddly | `cargo clean -p <your app>` and build again |
-
-`cargo xtask help` lists every option. If you are stuck, [open an issue](https://github.com/Eel2000/Morpho/issues) with the command, the output and your platform.
-
-## 8. Where to go next
-
-- [The Morpho guide](guide.md): the tutorial, from a first view to lists, async work, text fields and custom layouts.
-- [dsl.md](dsl.md): the full public API.
-- [app-basics.md](app-basics.md): navigation, sheets, dialogs and back.
-- The [gallery's source](../examples/gallery/src): a working example of every control.
+- The [guide](guide.md) builds an app step by step, from a first view to lists, navigation, asynchronous work and text input.
+- The [API overview](dsl.md) and the [API reference](https://docs.rs/morpho-ui) describe every view, modifier and function.
+- The [gallery's source code](../examples/gallery/src) shows a working example of every control.

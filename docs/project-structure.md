@@ -1,50 +1,103 @@
-# How a Morpho app is laid out
+# Project structure
 
-A Morpho app is one Rust crate. Its files follow one layout, so any screen or reusable piece is where you expect it. [examples/gallery](../examples/gallery) is the reference. In M4, `morpho new my_app` (from `morpho-cli`) generates this layout, depending on `morpho-ui` from crates.io, so an app no longer lives inside a clone of the Morpho repository.
+A Morpho app is a single Rust crate. Its files follow a fixed layout, so that every screen, shared view and service has an obvious place. `morpho new` creates this layout, and the [gallery](../examples/gallery) follows it at a larger scale.
 
 ```
 my_app/
 ├── Cargo.toml
-├── assets/                  files bundled into the app (images, fonts)
+├── assets/                  files bundled into the app: images, fonts
 │   └── logo.png
+├── ios/                     optional: the app's own Info.plist and Assets.xcassets
+├── android/                 optional: a Gradle project, needed for release builds
 └── src/
-    ├── lib.rs               the root view and the Android / iOS entry points
-    ├── main.rs              the desktop preview (`cargo run -p my_app`)
-    ├── routes.rs            what the navigation stack can push
-    ├── theme.rs             colours and sizes shared by every screen
+    ├── lib.rs               the root view and the Android and iOS entry points
+    ├── main.rs              the desktop preview
+    ├── routes.rs            the screens the navigation stack can open
+    ├── theme.rs             sizes and colours shared by all screens
+    ├── data/                services: storage, network clients, models
+    │   ├── mod.rs
+    │   └── notes.rs
     ├── pages/               one file per screen
     │   ├── mod.rs
     │   ├── home.rs
     │   └── settings.rs
-    └── components/          reusable views, one file each
+    └── components/          views shared by several screens, one file each
         ├── mod.rs
-        ├── primary_button.rs
+        ├── card.rs
         └── section_row.rs
 ```
 
-## The files
+## Files and their roles
 
-| File | Holds | Rules |
+| Path | Contents | Rules |
 |---|---|---|
-| `lib.rs` | The root view (usually a `navigation_stack`) and `morpho_android::main!` / `morpho_ios::main!` | Wiring only: it maps each route to its page and declares the modules. No screen code |
-| `main.rs` | `morpho_desktop::run(root)` | Nothing else |
-| `routes.rs` | The route enum (`#[derive(Clone, PartialEq)]`) and what belongs to a route: its title, its icon | One enum per navigation stack |
-| `theme.rs` | `const` colours, spacings, corner radii | No views |
-| `data/` | The services the app provides with `app(root).provide(..)` (a notes store, later a database or an HTTP client), one file each, and `data/mod.rs` re-exporting them | No views. Pages read them with `use_ctx::<T>()`. A service is a cheap `Clone` handle |
-| `pages/<name>.rs` | One screen: a `#[component] pub fn <name>(..) -> impl View` named after the file | Its state, its bar (`.navigation_title`, `.toolbar`) and what it presents (`.sheet`, `.alert`). Helpers only this screen uses stay private in its file |
-| `pages/mod.rs` | `mod <name>;` and `pub use <name>::<name>;` for each page | Nothing else |
-| `components/<name>.rs` | A view used by **two or more** pages: a `pub fn <name>(..) -> impl View` (or a `#[component]` when it has state) | No navigation: a component takes values and callbacks (it may read display data, such as a route's title) and never pushes or pops, so any page can use it |
-| `components/mod.rs` | `mod` and `pub use` for each component | Nothing else |
-| `assets/` | Files loaded with `include_bytes!("../../assets/..")` | |
+| `Cargo.toml` | The package, built as a `cdylib` (loaded by the Android app), an `rlib` (linked by the desktop preview) and a `-desktop` binary; the dependency on `morpho-ui` and its features; the [permissions](getting-started.md#7-declaring-permissions) the app declares | |
+| `src/lib.rs` | The function that builds the app and provides its services, the root view (usually a `navigation_stack`), and `morpho_ui::main!` | Wiring only: it declares the modules and maps each route to its page. No screen code |
+| `src/main.rs` | `morpho_ui::preview(..)`, behind `#[cfg(not(any(target_os = "android", target_os = "ios")))]` | Nothing else |
+| `src/routes.rs` | The route enum, which derives at least `Clone` and `PartialEq`, and what belongs to a route, such as its title or icon | One enum per navigation stack |
+| `src/theme.rs` | Constants for spacing, corner radii and any colours the platform theme does not provide | No views |
+| `src/data/` | The services the app provides: a database, an HTTP client, a store, and their models. One file per service, re-exported by `data/mod.rs` | No views. A service is a cheap `Clone` handle, provided in `lib.rs` and read by pages with `use_ctx::<T>()` |
+| `src/pages/<name>.rs` | One screen: `#[component] pub fn <name>(..) -> impl View`, named after its file | The screen's state, its bar (`.navigation_title`, `.toolbar`) and what it presents (`.sheet`, `.alert`). Helpers used only by this screen stay private in its file |
+| `src/pages/mod.rs` | `mod <name>;` and `pub use <name>::<name>;` for each page | Nothing else |
+| `src/components/<name>.rs` | A view used by two or more pages: `pub fn <name>(..) -> impl View`, or a `#[component]` when it has its own state | No navigation: a component receives values and callbacks, and never pushes or pops a screen itself, so that any page can use it |
+| `src/components/mod.rs` | `mod` and `pub use` for each component | Nothing else |
+| `assets/` | Files embedded in the app with `include_bytes!` | |
+| `ios/` | An `Info.plist` and an `Assets.xcassets` folder that replace the defaults of Morpho's iOS host | |
+| `android/` | A Gradle project, copied from `examples/counter/android`, which sets the application ID, name and icon and builds release bundles ([Release builds](getting-started.md#8-release-builds)) | |
 
-## When something moves
+## The entry points
+
+`lib.rs` builds the app and declares the entry points. The services are provided once, around the root view, and every screen below it can read them:
+
+```rust
+mod components;
+mod data;
+mod pages;
+mod routes;
+mod theme;
+
+use morpho_ui::prelude::*;
+use morpho_ui::view::IntoRoot;
+
+pub use routes::Route;
+
+/// The app, with its services.
+pub fn my_app() -> impl IntoRoot {
+    app(my_app_root).provide(data::Notes::open())
+}
+
+/// The home screen at the root of a navigation stack, and the screen each
+/// route opens.
+#[component]
+pub fn my_app_root() -> impl View {
+    navigation_stack(pages::home()).destination(|route: Route| match route {
+        Route::Settings => pages::settings().any(),
+    })
+}
+
+morpho_ui::main!(my_app());
+```
+
+`main.rs` opens the same app in the desktop preview. On Android and iOS the library is the app, so the binary is empty there:
+
+```rust
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn main() {
+    morpho_ui::preview(my_app::my_app());
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn main() {}
+```
+
+## As the app grows
 
 - A helper starts in the page that needs it. When a second page needs it, it moves to `components/`.
-- A page that grows its own pieces can become a folder: `pages/settings/mod.rs` holds the page, and `pages/settings/<piece>.rs` the pieces only it uses.
-- Data and services (a database, an HTTP client, models) live in `src/data/`, beside `pages/`. `lib.rs` provides them: `pub fn gallery() -> impl IntoRoot { app(gallery_app).provide(data::Notes::file()) }`, and `main!(gallery())` (docs/app-basics.md §7).
+- A page that grows its own parts can become a folder: `pages/settings/mod.rs` holds the page, and `pages/settings/<part>.rs` the parts only it uses.
+- Code that talks to a database, a server or the file system belongs in `data/`, not in pages. Pages read services with `use_ctx::<T>()` and keep only the state of the screen itself.
 
 ## Names
 
-- Pages and components are functions in `snake_case`, named after their file: `pages/home.rs` → `pages::home()`.
-- A page whose name is also a Morpho view (`text`, `image`) is still named after its file. Inside that file, call the Morpho view by its full path (`morpho_core::view::text(..)`).
-- Rust keywords cannot name a module, so the async demo is `pages/tasks.rs`.
+- Pages and components are `snake_case` functions named after their file: `pages/home.rs` defines `pages::home()`.
+- A page whose name is also the name of a Morpho view, such as `text` or `image`, is still named after its file. Inside that file, call the Morpho view by its full path: `morpho_ui::view::text(..)`.
+- A Rust keyword cannot name a module. Choose a close name instead: the gallery's screen about asynchronous tasks is `pages/tasks.rs`, not `pages/async.rs`.

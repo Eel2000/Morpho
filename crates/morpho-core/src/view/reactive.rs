@@ -1,4 +1,4 @@
-//! Deferred reads (`rx!`, docs/dsl.md §4): a property given as a closure is
+//! Deferred reads (`rx!`, docs/dsl.md §3): a property given as a closure is
 //! read by a small effect bound to that property, so changing the state it
 //! reads updates that property only, without re-running the component.
 
