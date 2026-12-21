@@ -690,7 +690,10 @@ The [API reference](https://docs.rs/morpho-ui) on docs.rs documents every item. 
 
 | Crate | Role |
 |---|---|
-| `morpho-core` | The reactive runtime, views, the control tree, layout, painting into a display list, input and gestures, theming. It contains no Skia or platform code, which CI checks |
+| `morpho-runtime` | The reactive runtime: state, derived values, recomposition and the UI-thread executor |
+| `morpho-draw` | The display list and its values: colours, rectangles, text styles, images. All a renderer needs |
+| `morpho-edit` | The text editing model: selection, IME composition, undo |
+| `morpho-core` | Views, the control tree, layout, painting into a display list, input and gestures, theming; re-exports the three above. It contains no Skia or platform code, which CI checks |
 | `morpho-macros` | `#[component]` and `#[preview]` |
 | `morpho-skia` | Draws display lists with Skia, and lays out text with Skia's paragraph module |
 | `morpho-android` | The JNI side of the Android host: the surface, frames from the Choreographer, touches, insets, the keyboard, back, and the wake pipe |
