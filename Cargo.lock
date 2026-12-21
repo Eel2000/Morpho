@@ -768,6 +768,7 @@ dependencies = [
  "morpho-android",
  "morpho-core",
  "morpho-desktop",
+ "morpho-files",
  "morpho-http",
  "morpho-io",
  "morpho-ios",
@@ -1382,6 +1383,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "morpho-files"
+version = "0.1.0-alpha.3"
+dependencies = [
+ "block2 0.6.2",
+ "log",
+ "morpho-android",
+ "morpho-core",
+ "morpho-io",
+ "morpho-ios",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-ui-kit 0.3.2",
+]
+
+[[package]]
 name = "morpho-http"
 version = "0.1.0-alpha.3"
 dependencies = [
@@ -1492,6 +1508,7 @@ dependencies = [
  "morpho-android",
  "morpho-core",
  "morpho-desktop",
+ "morpho-files",
  "morpho-http",
  "morpho-io",
  "morpho-ios",

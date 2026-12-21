@@ -27,7 +27,7 @@ use morpho_core::view::IntoRoot;
 use morpho_skia::Renderer;
 use objc2::rc::Retained;
 use objc2::MainThreadMarker;
-use objc2_ui_kit::{UIWindow, UIWindowScene};
+use objc2_ui_kit::{UIViewController, UIWindow, UIWindowScene};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
@@ -43,7 +43,7 @@ struct Host {
 
 /// UIKit objects the app keeps for its lifetime.
 struct Ui {
-    _window: Retained<UIWindow>,
+    window: Retained<UIWindow>,
     _observer: Retained<MorphoSceneObserver>,
 }
 
@@ -121,11 +121,22 @@ pub unsafe fn start<A: IntoRoot>(window_scene: *mut c_void, app: impl FnOnce() -
     window.setRootViewController(Some(&controller));
     window.makeKeyAndVisible();
     UI.set(Some(Ui {
-        _window: window,
+        window,
         _observer: MorphoSceneObserver::register(mtm),
     }));
     request_frame();
     PROTOCOL_VERSION
+}
+
+/// Calls `f` with the view controller that is in front, to present another
+/// over the app (docs/hosts.md §11): the app's own, or the last one
+/// presented over it. `None` off the main thread, or before the app starts.
+pub fn with_view_controller<R>(f: impl FnOnce(&UIViewController) -> R) -> Option<R> {
+    let mut front = UI.with_borrow(|ui| ui.as_ref()?.window.rootViewController())?;
+    while let Some(over) = front.presentedViewController() {
+        front = over;
+    }
+    Some(f(&front))
 }
 
 pub(crate) fn set_view(view: Retained<MorphoView>) {

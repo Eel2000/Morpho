@@ -73,11 +73,11 @@ It is tested on Android phones (Samsung Galaxy A15 and Galaxy Note20) and on the
 | Motion and touch | `animate(..)` with tweens and springs, enter and leave transitions, scroll-driven effects such as parallax. Press feedback: the Material ripple, highlight, dimming and spring scaling. Drag and fling scrolling, with Android's stretch and iOS's bounce at the edges. |
 | Text input | The platform keyboard, IME composition (Chinese, Japanese, Korean), caret and selection handles, the magnifier, cut, copy and paste, hardware keyboard shortcuts, and keyboard avoidance. |
 | Asynchronous work and data | `spawn`, `.task`, `compute`, `sleep` and `StateSender` on the UI thread; `background` and `background_stream` on an I/O thread. An HTTP client that checks certificates against the platform's trust store. SQLite with migrations and live queries. The app's data, cache and temporary folders. Services shared through `provide` and `use_ctx`. |
-| Platform services | Runtime permissions (camera, microphone, location, notifications, photos, contacts) and local notifications, shown at once or scheduled. |
+| Platform services | The system's file and folder pickers: open files by type or extension, save one, and keep access to a folder after a restart. Runtime permissions (camera, microphone, location, notifications, photos, contacts) and local notifications, shown at once or scheduled. |
 | Accessibility | Every control reports its role, label, value and state to TalkBack and VoiceOver. This has not yet been tested with the screen readers on devices. |
 | Tools | The `morpho` command line tool: `morpho new` creates an app, `morpho doctor` checks the platform tools, `morpho android run` and `morpho ios run` build, install and launch it, with `--watch` to restart it on every change. A [Visual Studio Code extension](editors/vscode) shows live previews of components beside the code and runs, debugs and releases the app on a device. |
 
-Not available yet: file and folder pickers, large navigation titles, builds for physical iPhones and the App Store, and native platform views inside a Morpho layout ([design](docs/platform-views.md)).
+Not available yet: large navigation titles, builds for physical iPhones and the App Store, and native platform views inside a Morpho layout ([design](docs/platform-views.md)).
 
 ## Getting started
 
@@ -126,6 +126,7 @@ morpho-ui = { version = "0.1.0-alpha.3", features = ["http", "sqlite"] }
 | `chrono` | `Date` and `Time` convert to and from chrono's `NaiveDate` and `NaiveTime` |
 | `permissions` | Runtime permissions |
 | `notifications` | Local notifications (enables `permissions`) |
+| `files` | The system's file and folder pickers |
 
 The other crates are its building blocks:
 
@@ -147,6 +148,7 @@ The other crates are its building blocks:
 | [`morpho-sqlite`](crates/morpho-sqlite) | SQLite, one thread per database |
 | [`morpho-permissions`](crates/morpho-permissions) | Runtime permissions on Android and iOS |
 | [`morpho-notifications`](crates/morpho-notifications) | Local notifications on Android and iOS |
+| [`morpho-files`](crates/morpho-files) | The system's file and folder pickers on Android and iOS |
 | [`morpho-cli`](crates/morpho-cli) | The `morpho` command line tool |
 
 ## Screenshots

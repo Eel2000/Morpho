@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 12;
+pub const PROTOCOL_VERSION: i32 = 13;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -235,9 +235,11 @@ macro_rules! main {
                 id: jlong,
                 code: jint,
                 data: jintArray,
+                text: jstring,
             ) {
-                // SAFETY: called by the JVM with a live env and an int[] or null.
-                unsafe { $crate::platform::platform_callback(env, id, code, data) }
+                // SAFETY: called by the JVM with a live env, an int[] or
+                // null, and a String or null.
+                unsafe { $crate::platform::platform_callback(env, id, code, data, text) }
             }
 
             #[unsafe(no_mangle)]

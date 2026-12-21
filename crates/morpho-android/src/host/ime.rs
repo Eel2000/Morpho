@@ -138,7 +138,7 @@ pub(super) unsafe fn init(env: *mut JNIEnv) {
     }
 }
 
-/// The main thread's JNI env.
+/// This thread's JNI env, if the JVM knows it: always on the main thread.
 pub(super) fn main_env() -> Option<*mut JNIEnv> {
     let vm = ndk_context::android_context()
         .vm()
@@ -147,7 +147,8 @@ pub(super) fn main_env() -> Option<*mut JNIEnv> {
         return None;
     }
     let mut env: *mut std::ffi::c_void = std::ptr::null_mut();
-    // SAFETY: `vm` is the process's JavaVM; the main thread is attached.
+    // SAFETY: `vm` is the process's JavaVM; GetEnv fails, and changes
+    // nothing, on a thread that is not attached.
     let ok = unsafe { ((**vm).GetEnv.unwrap())(vm, &mut env, JNI_VERSION_1_6) };
     (ok == JNI_OK && !env.is_null()).then_some(env.cast())
 }

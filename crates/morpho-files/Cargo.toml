@@ -1,0 +1,31 @@
+[package]
+name = "morpho-files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["gui", "mobile", "files", "picker", "android"]
+categories = ["gui", "filesystem"]
+description = "Morpho's file and folder pickers: the system's own, on Android and iOS"
+
+[dependencies]
+morpho-core.workspace = true
+morpho-io.workspace = true
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+morpho-android.workspace = true
+
+# UIKit comes with morpho-ios, which shows the picker over the app;
+# UniformTypeIdentifiers is loaded at run time.
+[target.'cfg(target_os = "ios")'.dependencies]
+morpho-ios.workspace = true
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-ui-kit = "0.3"
+block2 = "0.6"
+
+[lints]
+workspace = true

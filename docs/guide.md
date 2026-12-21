@@ -559,6 +559,7 @@ The data crates are enabled as features of `morpho-ui`:
 - **`http`**: `Http::new()` is an HTTP client that runs on the I/O thread and checks certificates against the platform's trust store. `http.get(url).send().await?` sends a request; `response.error_for_status()?.json::<T>().await?` decodes the body. `http.image_loader()`, provided as a service, lets `image(Image::url(..))` load images from the network.
 - **`sqlite`**: `Db::open(name)` opens a SQLite database in the app's data folder, on its own thread, and `.migrations(&[..])` brings its schema up to date. `db.call(|connection| ..)` runs a closure on the database thread and returns its result; `db.watch(..)` re-runs a query when the tables it reads change.
 - **`permissions`** and **`notifications`**: runtime permissions and local notifications ([Declaring permissions](getting-started.md#7-declaring-permissions)).
+- **`files`**: the system's file and folder pickers. `files().pick_file(FileFilter::images()).await` gives a file to read, `save_file(name, filter)` one to write, and `pick_folder()` a folder that `keep()` and `reopen(..)` bring back after a restart ([File and folder pickers](controls.md#file-and-folder-pickers)).
 
 `morpho_ui::paths::data_dir()`, `cache_dir()` and `temp_dir()` return the app's folders: kept and backed up, cleared by the system when space runs low, and temporary.
 
@@ -710,6 +711,7 @@ The [API reference](https://docs.rs/morpho-ui) on docs.rs documents every item. 
 | `morpho-sqlite` | SQLite through rusqlite, with the library bundled: one thread per database, migrations, live queries |
 | `morpho-pickers` | The date and time pickers, `Date` and `Time` |
 | `morpho-permissions`, `morpho-notifications` | Runtime permissions and local notifications, through the platform's APIs |
+| `morpho-files` | The system's file and folder pickers, and the files behind them |
 | `morpho-ui` | Re-exports the above behind features, and the `main!` macro |
 | `morpho-cli` | The `morpho` tool, and `cargo xtask` in the repository |
 
@@ -756,7 +758,8 @@ When nothing changed, no frame runs.
 - Rendering uses Skia on the CPU; GPU rendering is planned. App size and memory use have not been measured yet.
 - iOS builds target the simulator only. Running on a physical iPhone requires signing, which is not supported yet, and there is no App Store build.
 - The desktop window is a development preview, not a supported platform.
-- There are no file pickers and no large navigation titles yet.
+- There are no large navigation titles yet.
+- The file pickers have not been tested with cloud providers, nor on a physical iPhone.
 - A scroll container inside a sheet does not hand a drag over to the sheet in the middle of the drag.
 - `.clickable` has no long press; text fields do.
 - `compute` and `sleep` use one thread per call; a worker pool and a timer thread are planned.

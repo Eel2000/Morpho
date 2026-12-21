@@ -288,6 +288,23 @@ spawn(async move {
 - **How:** a new host bridge: core sends a request (kind, filters, multiple) and awaits the answer the host sends back (`App::files_picked(id, result)`), like the keyboard bridges. Kotlin: a `MorphoFiles` component with activity results; iOS: a `UIDocumentPickerViewController` delegate in the Rust host (objc2). Reads and writes run on the I/O thread (`morpho-io`). The desktop preview uses the system's dialogs (`rfd`).
 - **Crate:** `morpho-files`, so apps that do not pick files carry none of it (§10, decision 8).
 
+**Built (M4d part 2):** `crates/morpho-files`, behind `morpho-ui`'s `files` feature. As designed, with these details.
+
+- **The bridge is the plugins' one (§13), not core's.** The crate asks the host through `morpho_android::platform` or UIKit and awaits the answer; core has no `App::files_picked`. Inside the crate a `Host` trait separates the two platforms from the rest, and the tests put a fake one behind it.
+- **A mismatch is an error when the file is used.** `pick_file` returns an `Option`, as above, so the `FileError::WrongType` of decision 7 comes from `read`, `open` and `write`, or from `file.check()` to know sooner. Only Android's picks are checked; iOS's picker filters exactly. An extension with two spellings counts as one (`jpg` and `jpeg`).
+- **What Android's picker offers for an extension:** its MIME type and `application/octet-stream`, the type of files Android does not recognise. An extension without a MIME type lets every file through.
+- **Reads and writes run on the I/O runtime's blocking threads**, not on the I/O thread itself: a file being downloaded from the cloud would otherwise hold up every HTTP request.
+- **`open()` gives a `FileReader`**: `next().await` returns up to 64 KB at a time.
+- **`save_file` on iOS** exports an empty file, then writes to the copy where the user put it. On both platforms the file exists, empty, from the moment the user confirms.
+- **Folders:** `create` never replaces a file (`FileError::Exists`), and `delete` only takes a file listed or created in that folder. A subfolder is a `PickedFolder` too. iOS leaves out names that start with a dot.
+- **A picker that cannot be shown** (a device without one, or a second picker over the first on iOS) is logged and counts as closed.
+- **The desktop preview** has no pickers, and each call is cancelled at once: v1 is for phones, and `rfd` would be a new dependency.
+- **The gallery's "Files and folders" page** opens images, PDFs and files by extension, saves a file, and reopens a folder after a restart.
+- **Still to come:**
+  - giving up a kept folder (`releasePersistableUriPermission`): Android keeps 512 per app at most;
+  - reading a file as a `std::io::Read`, for crates that take one;
+  - checks with cloud providers, and on a physical iPhone.
+
 ## 9. Shipping: `morpho-ui`, `morpho-cli`, crates.io, budgets
 
 **`morpho-ui`**, the one crate an app depends on (decided 2026-12-10):
@@ -412,7 +429,7 @@ Two plugin crates, each optional behind a `morpho-ui` feature: an app that uses 
   - iOS: `UNUserNotificationCenter` with a time-interval trigger, and a delegate so notifications also show while the app is open.
 - **The platform bridge** (`morpho_android::platform`):
   - `call_static_void` and `call_static_int` call a static Kotlin method through the app's class loader;
-  - `on_result` keeps a closure until Kotlin answers with `MorphoPlatform.result(id, code, data)`, through the new native `nativeCallback` (JNI protocol 11).
+  - `on_result` keeps a closure until Kotlin answers with `MorphoPlatform.result(id, code, data)`, through the new native `nativeCallback` (JNI protocol 11; protocol 13 added a text to the answer, for §8).
   - The activity forwards `onRequestPermissionsResult` to `MorphoPermissions`.
 - **Declaring them** in the app's `Cargo.toml`, read by `morpho` (`crates/morpho-cli/src/device.rs`):
 

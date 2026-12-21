@@ -27,8 +27,9 @@
 //! re-exports `morpho-http` as `http`, `sqlite` re-exports `morpho-sqlite`
 //! as `sqlite`, `permissions` re-exports `morpho-permissions` as
 //! `permissions`, `notifications` re-exports `morpho-notifications` as
-//! `notifications`, `chrono` converts [`pickers::Date`] and
-//! [`pickers::Time`] to and from chrono's types.
+//! `notifications`, `files` re-exports `morpho-files` as `files`, `chrono`
+//! converts [`pickers::Date`] and [`pickers::Time`] to and from chrono's
+//! types.
 
 pub use morpho_core::*;
 pub use morpho_pickers as pickers;
@@ -53,6 +54,9 @@ pub use morpho_permissions as permissions;
 
 #[cfg(feature = "notifications")]
 pub use morpho_notifications as notifications;
+
+#[cfg(feature = "files")]
+pub use morpho_files as files;
 
 #[doc(hidden)]
 #[cfg(target_os = "android")]

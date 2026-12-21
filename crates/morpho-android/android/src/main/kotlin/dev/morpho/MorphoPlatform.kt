@@ -5,8 +5,8 @@ import java.lang.ref.WeakReference
 
 /**
  * What Morpho's plugin crates need from the host (docs/polish.md §13): the
- * activity (permission requests need one), and a way to answer a call from
- * Rust later ([result]).
+ * activity (permission requests and file pickers need one), and a way to
+ * answer a call from Rust later ([result], [textResult]).
  */
 internal object MorphoPlatform {
     private var activity: WeakReference<Activity>? = null
@@ -24,6 +24,15 @@ internal object MorphoPlatform {
         code: Int,
         data: IntArray?,
     ) {
-        MorphoNative.nativeCallback(id, code, data)
+        MorphoNative.nativeCallback(id, code, data, null)
+    }
+
+    /** The same, with a text for an answer. Call both on the main thread. */
+    fun textResult(
+        id: Long,
+        code: Int,
+        text: String?,
+    ) {
+        MorphoNative.nativeCallback(id, code, null, text)
     }
 }
