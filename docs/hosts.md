@@ -298,6 +298,8 @@ Consequences:
 
 **Version check:** kept as a safety net. At startup `nativeCreate` returns the Rust side's JNI protocol version and `MorphoActivity` compares it with its own `MorphoNative.PROTOCOL_VERSION`; a mismatch (for example a stale Gradle cache) stops the app with a clear message instead of a mysterious JNI crash.
 
+**Locale:** `nativeLocale(text, utcOffset)` carries the names and patterns for dates and times, one per line in the order of `Locale::from_lines` (core's `env.rs`), and the time zone's offset in seconds. The activity sends it in `onResume` (the 24-hour setting changes without a configuration change) and in `onConfigurationChanged`. On iOS the host builds the same `Locale` itself, when the view loads and when the scene becomes active.
+
 **Default branding.** The module's `res/` carries the Morpho logo as an adaptive launcher icon (`@mipmap/morpho_icon`), the Android 12+ splash icon and a launch screen for older versions (`@style/Theme.Morpho`). The app template points its manifest at them; an app replaces them with its own icon and theme.
 
 ### Two build paths

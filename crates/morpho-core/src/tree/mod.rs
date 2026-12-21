@@ -833,6 +833,27 @@ impl Tree {
         self.node(id).segments.iter().map(|s| s.0)
     }
 
+    /// The node that has `segment` now: a branch that changes hands its
+    /// segments to a new node.
+    pub(crate) fn segment_node(&self, segment: SegmentId) -> Option<NodeId> {
+        self.slots.iter().zip(0..).find_map(|(slot, index)| {
+            let node = slot.node.as_ref()?;
+            node.segments
+                .iter()
+                .any(|s| s.0 == segment)
+                .then_some(NodeId {
+                    index,
+                    generation: slot.generation,
+                })
+        })
+    }
+
+    /// How many modifiers were written before `segment`.
+    fn segment_start(&self, id: NodeId, segment: SegmentId) -> usize {
+        let node = self.node(id);
+        node.segment_start(node.segment_index(segment))
+    }
+
     fn splice_modifiers(&mut self, id: NodeId, range: Range<usize>, new: &[Modifier]) {
         let node = self.node_mut(id);
         if node.modifiers[range.clone()] != *new {

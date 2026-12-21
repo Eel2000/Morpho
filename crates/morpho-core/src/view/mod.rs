@@ -27,6 +27,7 @@ mod modified;
 mod navigation;
 mod option;
 mod picker;
+mod popover;
 mod present;
 mod press;
 mod provide;
@@ -40,6 +41,7 @@ pub(crate) mod symbols;
 mod tabs;
 mod task;
 mod text_field;
+mod touch;
 mod transitioned;
 mod url_image;
 
@@ -74,7 +76,6 @@ pub use leaf::{
 };
 pub use list::{list, List, Refreshable, RefreshableState, Spinner};
 pub(crate) use list::{spinner_size, RefreshCtl, SwipeCtl};
-pub(crate) use menu::PopupCtl;
 pub use menu::{menu, Menu, MenuItems, MenuTrigger};
 pub use modified::{Modified, ViewExt};
 pub use morpho_macros::component;
@@ -85,6 +86,8 @@ pub use navigation::{
 pub(crate) use navigation::{NavHost, EDGE_SWIPE_WIDTH};
 pub use option::OptionState;
 pub use picker::{picker, Picker, PickerStyle};
+pub(crate) use popover::PopupCtl;
+pub use popover::{Popover, PopoverState};
 pub use present::{Present, PresentState};
 pub use press::PressEffect;
 pub(crate) use press::RippleKind;
@@ -103,6 +106,8 @@ pub(crate) use text_field::Field;
 pub use text_field::{
     secure_field, text_field, FieldPaint, TextField, TextFieldState, TextFieldStyle,
 };
+pub(crate) use touch::TouchCtl;
+pub use touch::{OnTouch, OnTouchState, TouchEvent, TouchPhase};
 pub use transitioned::Transitioned;
 pub use url_image::{ImageLoadError, ImageLoader};
 
@@ -145,6 +150,8 @@ pub struct Cx {
     pub(crate) spinners: Vec<std::rc::Weak<SpinnerCtl>>,
     /// Sliders the finger can move. Dead ones are dropped.
     pub(crate) sliders: Vec<std::rc::Weak<SliderCtl>>,
+    /// Views that take the finger (`.on_touch(..)`). Dead ones are dropped.
+    pub(crate) touches: Vec<std::rc::Weak<TouchCtl>>,
     /// Open menus and pickers, placed next to their button after layout.
     pub(crate) popups: Vec<std::rc::Weak<PopupCtl>>,
 }
@@ -176,6 +183,7 @@ impl Cx {
             refreshers: Vec::new(),
             spinners: Vec::new(),
             sliders: Vec::new(),
+            touches: Vec::new(),
             popups: Vec::new(),
         }
     }

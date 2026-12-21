@@ -73,7 +73,7 @@ Related documents: [API overview](dsl.md), [text input](text-ime.md), [navigatio
 
 **Icons:**
 
-- `Icon` provides 49 Material Symbols (`Home`, `Search`, `Settings`, `Person`, `Add`, `Close`, `Check`, `ArrowBack` and others), drawn from their vector paths on both platforms. They are distributed under the Apache License 2.0.
+- `Icon` provides 50 Material Symbols (`Home`, `Search`, `Settings`, `Person`, `Add`, `Close`, `Check`, `ArrowBack` and others), drawn from their vector paths on both platforms. They are distributed under the Apache License 2.0.
 - Line glyphs: `Icon::Glyph(Glyph::CHECK)`.
 - Custom icons: `Icon::path(svg_path, width, height)`.
 - Planned: SF Symbols on iOS. Apple's licence allows them on Apple platforms only.
@@ -150,22 +150,33 @@ slider(volume, 0.0..=1.0).step(0.1).on_editing_changed(|editing| ..)
 
 The Material 3 slider and the iOS slider. `.on_editing_changed(..)` reports when a drag starts and ends. Native counterpart: `Slider` / `UISlider`.
 
-### Date, time, file and folder pickers
-
-Planned, not built yet:
+### Date and time pickers
 
 ```rust
-date_picker("Birthday", birthday).range(min_date..=today)
-time_picker("Reminder", reminder_time).minute_interval(5)
+let birthday = state(None::<Date>);           // empty until a day is chosen
+let reminder = state(Time::new(9, 30).unwrap());
+
+date_picker("Birthday", birthday).range(..=Date::today())
+date_picker("Trip", trip).date_picker_style(DatePickerStyle::Graphical)
+time_picker("Reminder", reminder).minute_interval(5)
 ```
 
 | Style | Material 3 | Cupertino | Native counterpart |
 |---|---|---|---|
 | `Compact` | A field that opens the modal date picker | A rounded button that opens the calendar | `MaterialDatePicker` / `UIDatePicker` (`.compact`) |
 | `Graphical` | Docked calendar | Inline calendar | `CalendarView` / `UIDatePicker` (`.inline`) |
-| Time | Clock dial dialog | Wheels | `MaterialTimePicker` / `UIDatePicker` (`.time`) |
+| Time | Clock dial dialog | A rounded button that opens columns of hours and minutes | `MaterialTimePicker` / `UIDatePicker` (`.time`) |
 
-File and folder pickers will use the system's pickers (Android's document picker, `UIDocumentPickerViewController`), with filters by type or extension.
+- The selection is a `State<Date>` or a `State<Option<Date>>` (`Time` for times).
+- On Android the choice is set by OK; the pencil or keyboard button in the dialog lets you type the value instead. On iOS each tap sets it.
+- `.range(..)` takes any range of dates; the days, months and years outside it are grey. Without one, the years are 1900 to 2100.
+- `Date` and `Time` are small types: `Date::today()`, `Date::new(2026, 12, 21)`, `"2026-12-21".parse()`, `.add_days(7)`, `.localized()`. The `chrono` feature of `morpho-ui` converts them to and from `chrono::NaiveDate` and `NaiveTime`.
+- Names, the order of a date, the first day of the week and the 12- or 24-hour clock follow the phone's settings.
+- Planned: a wheel style, a range of dates, digits other than 0 to 9.
+
+### File and folder pickers
+
+Planned, not built yet. They will use the system's pickers (Android's document picker, `UIDocumentPickerViewController`), with filters by type or extension.
 
 ## 5. Text input
 
@@ -353,7 +364,7 @@ app(root)
 
 | Area | Planned |
 |---|---|
-| Controls | `date_picker`, `time_picker`, file and folder pickers, `search_field`, `divider`, `canvas`, a stepper, a wheel picker |
+| Controls | File and folder pickers, `search_field`, `divider`, `canvas`, a stepper, a wheel picker |
 | Navigation | Large titles; icons and leading items in the navigation bar; search in the navigation bar |
 | Containers | Grouped settings lists (`form` and `section`); a horizontal pager and carousel |
 | Interaction | Context menus on a long press; drag and drop; a snackbar or toast |

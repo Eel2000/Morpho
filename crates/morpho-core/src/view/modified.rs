@@ -134,6 +134,28 @@ macro_rules! modifier_methods {
             ) -> Present<Self, Dialog> {
                 super::dialog::dialog(self, show, title.into(), actions, true)
             }
+            /// A small panel next to this view while `show` is true: below
+            /// it, or above when there is no room, inside the window. A tap
+            /// outside it or back sets `show` to false. For a few controls
+            /// about this view (a calendar under a date); a list of actions
+            /// is a [`crate::view::menu`].
+            fn popover<W: View>(
+                self,
+                show: State<bool>,
+                content: impl FnOnce() -> W,
+            ) -> super::Popover<Self, W> {
+                super::Popover::new(self, show, content)
+            }
+            /// Gives the view every touch that starts on it, from the finger
+            /// going down until it lifts: a dial, a joystick, a signature.
+            /// While it has the finger nothing scrolls, and views inside it
+            /// get no taps. See [`super::TouchEvent`].
+            fn on_touch(
+                self,
+                on_touch: impl FnMut(super::TouchEvent) + 'static,
+            ) -> super::OnTouch<Self> {
+                super::OnTouch::new(self, on_touch)
+            }
             /// The title of this screen's bar, in a `navigation_stack`.
             fn navigation_title(self, title: impl Into<String>) -> BarPref<Self> {
                 BarPref::new(self, BarEdit::Title(title.into()))

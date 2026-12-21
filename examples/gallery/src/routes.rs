@@ -16,6 +16,8 @@ pub enum Page {
     Chips,
     /// Switches, sliders and progress.
     Controls,
+    /// Date and time pickers.
+    Dates,
     /// Tabs.
     Tabs,
     /// Images.
@@ -50,13 +52,14 @@ pub enum Page {
 
 impl Page {
     /// The sections, in the order the home screen lists them.
-    pub const SECTIONS: [Page; 21] = [
+    pub const SECTIONS: [Page; 22] = [
         Page::Text,
         Page::Buttons,
         Page::Fields,
         Page::Stacks,
         Page::Chips,
         Page::Controls,
+        Page::Dates,
         Page::Tabs,
         Page::Image,
         Page::Async,
@@ -83,6 +86,7 @@ impl Page {
             Page::Stacks => "Stacks",
             Page::Chips => "Chips in a flow",
             Page::Controls => "Toggles, sliders and progress",
+            Page::Dates => "Dates and times",
             Page::Tabs => "Tabs",
             Page::Image => "Image",
             Page::Async => "Async",
@@ -111,6 +115,7 @@ impl Page {
             Page::Stacks => "Weights share a row; a zstack layers views and aligns them",
             Page::Chips => "flow wraps its children onto new lines; tap a chip to pick it",
             Page::Controls => "Switches, checkboxes, a radio group, a slider, labels, menus, pickers, a spinner and a progress bar",
+            Page::Dates => "A calendar and a clock, in the phone's language and on its 12- or 24-hour clock",
             Page::Tabs => "A tab_view: each tab keeps its screen, its scroll and its state",
             Page::Image => "A PNG bundled with the app, and a JPEG fetched from a URL",
             Page::Async => "A .task that ticks, and a thread that reports progress",

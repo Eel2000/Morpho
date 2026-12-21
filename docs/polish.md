@@ -256,6 +256,13 @@ Drawn by Morpho in each look, like the other controls (native pickers are the "n
 - **Dates without a big dependency:** core has small `Date` and `Time` types; with the `chrono` feature they convert to and from `chrono::NaiveDate` / `NaiveTime`.
 - **Locale:** the hosts report the device locale; month and day names, the first day of the week, the order of day, month and year, and 12- or 24-hour time follow it. The names come from the platform at start (Android's `DateFormatSymbols`, iOS's `DateFormatter`), so core carries no locale data.
 
+**Built (M4d part 1):**
+
+- The pickers are their own crate, `morpho-pickers`, written on core's public API; `morpho-ui` re-exports them. `Date` and `Time` live there, not in core.
+- Core gained what they needed, public for any control: `.popover(show, || content)` (the popup of `menu`), `.on_touch(..)` (a finger's position inside a view, for the dial) and `locale()`.
+- Android's host sends the locale through `nativeLocale` when the activity resumes and when the configuration changes (`java.text.DateFormatSymbols`, `DateFormat.getBestDateTimePattern`, `is24HourFormat`). iOS's reads `NSDateFormatter`, `NSCalendar` and `NSTimeZone` when the view loads and when the scene becomes active.
+- The gallery's "Dates and times" page shows them.
+
 ## 8. File and folder pickers
 
 The system's pickers, not drawn by Morpho: they give access to files the app could not otherwise read (other apps' files, cloud providers, USB drives), and both platforms require them for that.

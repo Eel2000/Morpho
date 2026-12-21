@@ -55,6 +55,7 @@ Two seams matter:
 | `morpho-draw` | — | The display list and its values (colours, geometry, text styles, images, font families), the `TextSystem` trait |
 | `morpho-edit` | draw, `ropey` | Text editing model: selection, composition, grapheme movement, undo |
 | `morpho-core` | runtime, draw, edit | Control tree, `View`, modifiers, layout protocol, gestures, controls, navigation; re-exports the three above |
+| `morpho-pickers` | core, `chrono` (optional) | `date_picker`, `time_picker`, `Date`, `Time`: controls built on core's public API alone |
 | `morpho-skia` | draw, `skia-safe` | Skia handlers, painting, `TextLayout` via SkParagraph, Material and Cupertino styles, GPU context |
 | `morpho-android` | core, skia, `jni`, `ndk` | Android host + Kotlin sources (Activity, surface view, IME view) |
 | `morpho-ios` | core, skia, `objc2` | iOS host (view controller, Metal layer, `UITextInput` view) |

@@ -309,7 +309,7 @@ pub fn editor_info(config: &InputConfig) -> (i32, i32) {
 
 /// # Safety
 /// `env` live; `s` null or a `java.lang.String`.
-unsafe fn from_java(env: *mut JNIEnv, s: jstring) -> String {
+pub(super) unsafe fn from_java(env: *mut JNIEnv, s: jstring) -> String {
     if s.is_null() {
         return String::new();
     }

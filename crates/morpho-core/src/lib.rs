@@ -64,7 +64,7 @@ pub mod prelude {
     };
     pub use crate::app::App;
     pub use crate::edit::{Capitalization, Keyboard, Submit};
-    pub use crate::env::{look, safe_area, Look};
+    pub use crate::env::{locale, look, safe_area, Look};
     pub use crate::font::{Font, FontFamily, FontWeight};
     pub use crate::image::ImageData;
     pub use crate::layer::Curve;
@@ -82,8 +82,8 @@ pub mod prelude {
         radio_group, scroll, secure_field, slider, spacer, tab, tab_view, text, text_field, toggle,
         try_use_ctx, use_ctx, use_navigator, vstack, zstack, ButtonSize, ButtonStyle, Columns,
         Detent, Glyph, Icon, Image, ImageLoader, Navigator, Overscroll, PickerStyle, PressEffect,
-        Role, ScrollPhase, Shadow, TaskExt, TextFieldStyle, ToggleStyle, View, ViewExt,
-        VisualEffect,
+        Role, ScrollPhase, Shadow, TaskExt, TextFieldStyle, ToggleStyle, TouchEvent, TouchPhase,
+        View, ViewExt, VisualEffect,
     };
     pub use crate::{Color, Size};
     pub use morpho_macros::preview;

@@ -229,6 +229,7 @@ define_class!(
             self.setView(Some(&view));
             host::set_view(view);
             self.report_appearance();
+            host::system::report_locale();
         }
 
         /// Light or dark changed in Settings or Control Centre.
@@ -306,6 +307,7 @@ define_class!(
         #[unsafe(method(didActivate:))]
         fn did_activate(&self, _n: &NSNotification) {
             host::system::report_reduce_motion();
+            host::system::report_locale();
             host::lifecycle::changed(host::lifecycle::ACTIVE);
         }
 
