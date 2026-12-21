@@ -131,7 +131,10 @@ The other crates are its building blocks:
 | Crate | Contents |
 |---|---|
 | [`morpho-ui`](crates/morpho-ui) | The crate apps depend on: re-exports the core and the platform hosts, and the optional crates behind features |
-| [`morpho-core`](crates/morpho-core) | The reactive runtime, views, layout, gestures, navigation and theming. It builds without Skia or any platform crate, so its tests run anywhere |
+| [`morpho-core`](crates/morpho-core) | Views, layout, gestures, navigation and theming, built on the next three crates. It builds without Skia or any platform crate, so its tests run anywhere |
+| [`morpho-runtime`](crates/morpho-runtime) | The reactive runtime: state, derived values, recomposition and the UI-thread executor |
+| [`morpho-draw`](crates/morpho-draw) | The display list and its values: colours, rectangles, text styles, images, font families. All a renderer needs |
+| [`morpho-edit`](crates/morpho-edit) | The text editing model: selection, IME composition, undo |
 | [`morpho-macros`](crates/morpho-macros) | The `#[component]` and `#[preview]` attributes |
 | [`morpho-skia`](crates/morpho-skia) | Drawing and text layout with Skia |
 | [`morpho-android`](crates/morpho-android) | The Android host: a small Kotlin activity and the JNI bridge for the surface, frames, touches, insets, the keyboard and back |

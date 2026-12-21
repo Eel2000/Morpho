@@ -63,7 +63,7 @@ pub use for_each::{for_each, ForEach, Row};
 pub use grid::{lazy_vgrid, Columns, LazyGrid};
 pub(crate) use icon::{glyph_icon, tinted};
 pub use icon::{icon, Glyph, IconView};
-pub use keyed::Keyed;
+pub use keyed::{key, Keyed};
 pub use label::{label, Label};
 pub use layout::{flow, layout, CustomLayout};
 pub(crate) use lazy::LazyHost;

@@ -1,6 +1,11 @@
 //! Morpho core: platform-neutral types, the reactive runtime, views, the
 //! control tree, layout and the display list.
 //!
+//! Three smaller crates hold what does not need views, and are re-exported
+//! here under the names they always had: `morpho-runtime` ([`runtime`]),
+//! `morpho-draw` ([`DisplayList`], [`Color`], [`text`], [`image`], font
+//! families) and `morpho-edit` ([`edit`]).
+//!
 //! This crate must compile without Skia and without any platform crate.
 
 // `#[component]` and `#[preview]` expand to `::morpho_core::..` paths;
@@ -12,28 +17,37 @@ pub mod accessibility;
 pub mod animation;
 pub mod app;
 pub mod demo;
-mod display_list;
-pub mod edit;
 pub mod env;
 pub mod font;
 mod frame;
-mod geometry;
-pub mod image;
 pub mod layer;
 pub mod layout;
 pub mod paths;
 /// `#[preview]`'s registry and devices: on the desktop only.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod preview;
-pub mod runtime;
-pub mod text;
 pub mod theme;
 pub mod tree;
 pub mod view;
 
-pub use display_list::{DisplayList, DrawCmd};
 pub use frame::FrameScheduler;
-pub use geometry::{Color, Rect, Size};
+pub use morpho_draw::{image, text, Color, DisplayList, DrawCmd, Rect, Size};
+pub use morpho_edit as edit;
+
+/// The reactive runtime (`morpho-runtime`): state, derived values, tasks,
+/// and [`key`](runtime::key), which gives an item's state and view a name.
+pub mod runtime {
+    pub use crate::view::key;
+    pub(crate) use morpho_runtime::host::{
+        apply_sent, grouped, has_work, invalidate_all, recompose_with, request_frame, run_ready,
+        spawn_unowned,
+    };
+    pub use morpho_runtime::{
+        compute, derived, has_invalid_scopes, recompose, remember, set_frame_requester,
+        set_wake_hook, sleep, spawn, state, Compute, Derived, Scope, State, StateSender, Task,
+    };
+}
+
 /// Shows a component on its own in the VS Code preview (docs/preview.md).
 pub use morpho_macros::preview;
 

@@ -1335,9 +1335,10 @@ name = "morpho-core"
 version = "0.1.0-alpha.3"
 dependencies = [
  "inventory",
+ "morpho-draw",
+ "morpho-edit",
  "morpho-macros",
- "ropey",
- "unicode-segmentation",
+ "morpho-runtime",
 ]
 
 [[package]]
@@ -1349,6 +1350,19 @@ dependencies = [
  "serde_json",
  "softbuffer",
  "winit",
+]
+
+[[package]]
+name = "morpho-draw"
+version = "0.1.0-alpha.3"
+
+[[package]]
+name = "morpho-edit"
+version = "0.1.0-alpha.3"
+dependencies = [
+ "morpho-draw",
+ "ropey",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -1427,10 +1441,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "morpho-runtime"
+version = "0.1.0-alpha.3"
+
+[[package]]
 name = "morpho-skia"
 version = "0.1.0-alpha.3"
 dependencies = [
  "morpho-core",
+ "morpho-draw",
  "skia-safe",
 ]
 

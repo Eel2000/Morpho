@@ -51,8 +51,11 @@ Two seams matter:
 
 | Crate | Depends on | Contents |
 |---|---|---|
-| `morpho-core` | — | Reactive runtime, control tree, `View`, modifiers, layout protocol, editing model, gestures, executors, `Backend`/`Handler`/`Host` traits |
-| `morpho-skia` | core, `skia-safe` | Skia handlers, painting, `TextLayout` via SkParagraph, Material and Cupertino styles, GPU context |
+| `morpho-runtime` | — | Reactive runtime: state, `derived`, `remember`, recomposition scopes, the UI-thread executor |
+| `morpho-draw` | — | The display list and its values (colours, geometry, text styles, images, font families), the `TextSystem` trait |
+| `morpho-edit` | draw, `ropey` | Text editing model: selection, composition, grapheme movement, undo |
+| `morpho-core` | runtime, draw, edit | Control tree, `View`, modifiers, layout protocol, gestures, controls, navigation; re-exports the three above |
+| `morpho-skia` | draw, `skia-safe` | Skia handlers, painting, `TextLayout` via SkParagraph, Material and Cupertino styles, GPU context |
 | `morpho-android` | core, skia, `jni`, `ndk` | Android host + Kotlin sources (Activity, surface view, IME view) |
 | `morpho-ios` | core, skia, `objc2` | iOS host (view controller, Metal layer, `UITextInput` view) |
 | `morpho-desktop` | core, skia, `winit` | Preview and test host for Windows and Mac |
@@ -62,7 +65,16 @@ Two seams matter:
 | `morpho-cli` | — | `morpho new / run / build / preview`; drives Gradle, Xcode and cargo |
 | `morpho-macros` | — | `#[component]`, `rx!`, `#[preview]` |
 
-Rule: **`morpho-core` must compile without Skia and without any platform crate.** CI enforces it.
+Rules, which CI enforces:
+
+- **`morpho-core` must compile without Skia and without any platform crate.**
+- **`morpho-skia` must not depend on `morpho-core`.** The backend seam (§2) is the display list, so a second renderer needs `morpho-draw` alone.
+
+### How a crate is cut (added 2026-12-21)
+
+A module becomes its own crate when it needs nothing above it and someone could use or test it alone. `morpho-runtime`, `morpho-draw` and `morpho-edit` met that and left `morpho-core`; their names in the public API did not change.
+
+`view`, `app` and `tree` did not. A view builds tree nodes, the tree stores press effects and shadows that views define, and the app moves sliders, sheets, swipes and popups through controllers the views register in `Cx`. Splitting the controls out needs a public way to register such a controller first; until then a separate crate would only turn some 200 crate-private items public.
 
 ## 4. Reactive runtime: smart recomposition
 

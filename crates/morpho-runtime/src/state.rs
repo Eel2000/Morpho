@@ -45,7 +45,8 @@ impl<T: 'static> State<T> {
     }
 
     /// A slot that lives until disposed by hand (environment values).
-    pub(crate) fn new_unowned(value: T) -> Self {
+    #[doc(hidden)]
+    pub fn new_unowned(value: T) -> Self {
         let (index, generation) = with_inner(|rt| rt.alloc_unowned(Rc::new(RefCell::new(value))));
         Self::from_slot(index, generation)
     }

@@ -1,7 +1,6 @@
 //! Lists of views as stack children: `Vec<Keyed<K, V>>` from [`key`]
 //! matched by key, and plain `Vec<V>` matched by position.
 //!
-//! [`key`]: crate::runtime::key
 
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -9,7 +8,7 @@ use std::hash::Hash;
 use super::{Cx, View, ViewSeq};
 use crate::tree::NodeId;
 
-/// A view with a key, made by [`key`](crate::runtime::key). As a child of a
+/// A view with a key, made by [`key`]. As a child of a
 /// stack, a `Vec` of them is matched to the previous pass by key, so each
 /// view keeps its node when items move.
 #[derive(Debug)]
@@ -19,10 +18,6 @@ pub struct Keyed<K, V> {
 }
 
 impl<K, V> Keyed<K, V> {
-    pub(crate) fn new(key: K, view: V) -> Self {
-        Keyed { key, view }
-    }
-
     /// The key.
     pub fn key(&self) -> &K {
         &self.key
@@ -32,6 +27,35 @@ impl<K, V> Keyed<K, V> {
     pub fn into_inner(self) -> V {
         self.view
     }
+}
+
+/// Runs `f` with remembered values attached to `id`, so they follow an item
+/// when a loop reorders, inserts or removes items:
+///
+/// ```ignore
+/// vstack(
+///     todos.get().into_iter()
+///         .map(|t| key(t.id, move || {
+///             let editing = state(false);   // belongs to this todo
+///             todo_row(t, editing)
+///         }))
+///         .collect::<Vec<_>>(),
+/// )
+/// ```
+///
+/// A key not used in a run of the body is dropped with its values at the
+/// end of that run. Keys must be unique among their siblings; debug builds
+/// panic on a key used twice in one run. Outside a component body `f` just
+/// runs.
+///
+/// As a child of a stack, a `Vec` of `key(..)` views is also matched by key,
+/// so the views' nodes and components move with their items.
+pub fn key<K, R>(id: K, f: impl FnOnce() -> R) -> Keyed<K, R>
+where
+    K: Hash + Eq + Clone + 'static,
+{
+    let view = crate::runtime::grouped(&id, f);
+    Keyed { key: id, view }
 }
 
 /// Views matched by key: a key seen last pass rebuilds its view in place
@@ -98,7 +122,7 @@ fn check_unique<K: Eq + Hash, V>(items: &[Keyed<K, V>]) {
 
 /// Views matched by position: the first view rebuilds the first node, and so
 /// on; extra views are built at the end, missing ones torn down. For lists
-/// whose items move, use [`key`](crate::runtime::key).
+/// whose items move, use [`key`].
 impl<V: View> ViewSeq for Vec<V> {
     type State = Vec<V::State>;
 

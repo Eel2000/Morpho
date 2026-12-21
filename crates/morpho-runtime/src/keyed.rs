@@ -116,33 +116,14 @@ impl Inner {
     }
 }
 
-/// Runs `f` with remembered values attached to `id`, so they follow an item
-/// when a loop reorders, inserts or removes items:
-///
-/// ```ignore
-/// vstack(
-///     todos.get().into_iter()
-///         .map(|t| key(t.id, move || {
-///             let editing = state(false);   // belongs to this todo
-///             todo_row(t, editing)
-///         }))
-///         .collect::<Vec<_>>(),
-/// )
-/// ```
-///
-/// A key not used in a run of the body is dropped with its values at the
-/// end of that run. Keys must be unique among their siblings; debug builds
-/// panic on a key used twice in one run. Outside a component body `f` just
-/// runs.
-///
-/// As a child of a stack, a `Vec` of `key(..)` views is also matched by key,
-/// so the views' nodes and components move with their items.
-pub fn key<K, R>(id: K, f: impl FnOnce() -> R) -> crate::view::Keyed<K, R>
+/// Runs `f` with remembered values attached to the group `id` names. The
+/// public `key(..)` in `morpho-core` wraps it and keeps the key with the view.
+pub fn grouped<K, R>(id: &K, f: impl FnOnce() -> R) -> R
 where
     K: Hash + Eq + Clone + 'static,
 {
-    let entered = with_inner(|rt| enter(rt, &id));
-    let view = f();
+    let entered = with_inner(|rt| enter(rt, id));
+    let value = f();
     if entered {
         with_inner(|rt| {
             if let Some(&scope) = rt.current.last() {
@@ -150,7 +131,7 @@ where
             }
         });
     }
-    crate::view::Keyed::new(id, view)
+    value
 }
 
 fn enter<K: Hash + Eq + Clone + 'static>(rt: &mut Inner, id: &K) -> bool {

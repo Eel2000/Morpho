@@ -5,9 +5,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use morpho_core::image::ImageData;
-use morpho_core::text::{TextAlign, TextStyle, TextSystem};
-use morpho_core::{Color, DisplayList, DrawCmd, Rect, Size};
+use morpho_draw::image::ImageData;
+use morpho_draw::text::{TextAlign, TextStyle, TextSystem};
+use morpho_draw::{Color, DisplayList, DrawCmd, Rect, Size};
 use skia_safe::font_style::{Slant, Weight, Width};
 use skia_safe::textlayout::{
     FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle,
@@ -136,7 +136,7 @@ impl ParagraphKey {
             italic: style.italic,
             family: style
                 .family
-                .or_else(morpho_core::font::default_family)
+                .or_else(morpho_draw::font::default_family)
                 .map(|f| f.0),
             align: style.align as u8,
             max_lines: style.max_lines,
@@ -153,7 +153,7 @@ impl ParagraphKey {
 pub struct SkiaText {
     fonts: RefCell<FontCollection>,
     cache: RefCell<HashMap<ParagraphKey, Rc<Paragraph>>>,
-    /// `morpho_core::font::fonts_generation()` when the bundled fonts were
+    /// `morpho_draw::font::fonts_generation()` when the bundled fonts were
     /// last loaded.
     loaded: Cell<u64>,
 }
@@ -188,14 +188,14 @@ impl SkiaText {
     /// changed: in front of the system's fonts, which still supply what a
     /// bundled font lacks.
     fn load_fonts(&self) {
-        let generation = morpho_core::font::fonts_generation();
+        let generation = morpho_draw::font::fonts_generation();
         if self.loaded.get() == generation {
             return;
         }
         self.loaded.set(generation);
         let system = FontMgr::new();
         let mut provider = TypefaceFontProvider::new();
-        for family in morpho_core::font::families() {
+        for family in morpho_draw::font::families() {
             for face in family.faces() {
                 match system.new_from_data(Data::new_copy(face.data), None) {
                     Some(typeface) => {
@@ -237,8 +237,8 @@ impl SkiaText {
         // The bundled family first, the system's after it for what it lacks.
         match style
             .family
-            .or_else(morpho_core::font::default_family)
-            .and_then(morpho_core::font::family_name)
+            .or_else(morpho_draw::font::default_family)
+            .and_then(morpho_draw::font::family_name)
         {
             Some(name) => {
                 let mut families = vec![name.as_str()];
@@ -997,7 +997,7 @@ mod tests {
         let b = text.paragraph("Hello", &bold, 100.0);
         assert!(!Rc::ptr_eq(&a, &b), "a weight is part of the key");
         let missing = TextStyle {
-            family: Some(morpho_core::font::family_id("Not A Font")),
+            family: Some(morpho_draw::font::family_id("Not A Font")),
             italic: true,
             ..style
         };

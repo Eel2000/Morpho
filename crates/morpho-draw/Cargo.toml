@@ -1,0 +1,14 @@
+[package]
+name = "morpho-draw"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Morpho's display list and the values it is drawn with: colours, geometry, text styles, images and fonts"
+readme = "README.md"
+keywords = ["gui", "ui", "rendering", "graphics", "display-list"]
+categories = ["gui", "graphics"]
+
+[lints]
+workspace = true
