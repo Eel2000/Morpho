@@ -9,7 +9,7 @@ This branch holds the project's internal documents: the build log, the milestone
 | [milestones.md](milestones.md) | The milestones M0 to M6: their goals, their pull requests, where each stands |
 | [decisions.md](decisions.md) | The decisions taken, dated, with their reasons and where they are recorded |
 | [discussions/](discussions) | Summaries of working sessions: what was asked, what was done, what is open |
-| [docs/progress.md](docs/progress.md) | The build log, pull request by pull request, with the device checks, as it stood on 2026-12-11 |
+| [docs/progress.md](docs/progress.md) | The build log, pull request by pull request, with the device checks, up to 2026-12-24 |
 | [docs/dsl.md](docs/dsl.md) | The V1 API design as accepted on 2026-12-02, including section 18, business and packaging decisions |
 | [docs/controls.md](docs/controls.md) | The control catalogue with its milestones and dated decisions, as of the end of M4 |
 | [docs/code-review.md](docs/code-review.md) | The code review of M4 (#112) and its eleven recommendations |
