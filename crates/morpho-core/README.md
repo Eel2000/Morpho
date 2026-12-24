@@ -1,6 +1,8 @@
 # morpho-core
 
-The core of Morpho: the reactive runtime (state, recomposition, the UI executor), views and modifiers, the control tree, layout, gestures and scrolling, text editing, navigation and presentation, theming, animation and accessibility semantics. Each frame produces a display list, which a renderer such as [`morpho-skia`](https://crates.io/crates/morpho-skia) draws.
+The core of Morpho: views and modifiers, the control tree, layout, gestures and scrolling, text fields, navigation and presentation, theming, animation and accessibility semantics. Each frame produces a display list, which a renderer such as [`morpho-skia`](https://crates.io/crates/morpho-skia) draws.
+
+It is built on three smaller crates and re-exports them: [`morpho-runtime`](https://crates.io/crates/morpho-runtime) (state and recomposition), [`morpho-draw`](https://crates.io/crates/morpho-draw) (the display list) and [`morpho-edit`](https://crates.io/crates/morpho-edit) (the text editing model).
 
 The crate contains no Skia or platform code. Its tests build views, lay them out and simulate touches without a window, so they run on any machine.
 

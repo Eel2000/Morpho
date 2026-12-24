@@ -94,6 +94,11 @@ pub struct Color {
 }
 
 impl Color {
+    /// The same colour with alpha `a` (0 transparent to 255 opaque).
+    pub const fn with_alpha(self, a: u8) -> Color {
+        Color::rgba(self.r, self.g, self.b, a)
+    }
+
     /// An opaque colour.
     pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b, a: 255 }

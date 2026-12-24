@@ -138,6 +138,8 @@ pub struct App {
     /// What the finger does to list rows with swipe actions.
     swipe: swipe::SwipeTouch,
     slider: slider::SliderTouch,
+    /// The view that has the finger (`.on_touch(..)`).
+    view_touch: Option<touch::ViewTouch>,
     /// A tap ran its action and no frame has shown the result yet. Taps
     /// until then are ignored: they would act on a screen that is out of
     /// date (a second tap on a row that already pushed a screen would push
@@ -199,6 +201,7 @@ impl App {
             sheet_drag: None,
             swipe: swipe::SwipeTouch::default(),
             slider: slider::SliderTouch::default(),
+            view_touch: None,
             tapped: false,
         }
     }
@@ -250,6 +253,19 @@ impl App {
     pub fn set_reduce_motion(&mut self, reduce: bool) {
         crate::animation::set_reduce_motion(reduce);
         self.needs_frame.set(true);
+    }
+
+    /// The names and formats of dates and times in the user's language and
+    /// region ([`crate::env::locale`]).
+    pub fn set_locale(&mut self, locale: crate::env::Locale) {
+        crate::env::set_locale(locale);
+        self.needs_frame.set(true);
+    }
+
+    /// How far local time is ahead of UTC, in seconds
+    /// ([`crate::env::utc_offset`]).
+    pub fn set_utc_offset(&mut self, seconds: i32) {
+        crate::env::set_utc_offset(seconds);
     }
 
     /// The system bars and cutouts, in logical pixels: content stays inside them unless the root
@@ -672,6 +688,12 @@ impl App {
             self.pressed = None;
             self.ime.pressed = None;
         }
+        if !stopped_fling && self.view_touch_down(x, y) {
+            self.pressed = None;
+            self.ime.pressed = None;
+            self.pointer = None;
+            return;
+        }
         if let Some(node) = self.pressed {
             self.press(node, x, y, !scrolls.is_empty());
         }
@@ -691,6 +713,9 @@ impl App {
     /// and the pending tap is cancelled.
     pub fn pointer_move(&mut self, x: f32, y: f32) {
         if self.ime.menu.pressed.is_some() {
+            return;
+        }
+        if self.view_touch_move(x, y) {
             return;
         }
         if self.drag_field(x, y) {
@@ -820,6 +845,9 @@ impl App {
             }
             return;
         }
+        if self.view_touch_end(Some((x, y))) {
+            return;
+        }
         // Whatever the touch became, what it pulled past an edge or caught
         // springs back; a drag that pulled does not fling.
         let held = self
@@ -903,6 +931,7 @@ impl App {
     /// The system took the pointer (a gesture elsewhere). A drag stops where
     /// it is.
     pub fn pointer_cancel(&mut self) {
+        self.view_touch_end(None);
         self.overscroll_release(None);
         self.edge_swipe_cancel();
         self.swipe_cancel();
@@ -1022,6 +1051,7 @@ mod slider;
 mod spinner;
 mod stacks;
 mod swipe;
+mod touch;
 
 pub use select::TextGestures;
 #[cfg(test)]
@@ -1054,3 +1084,5 @@ mod tab_tests;
 mod tests;
 #[cfg(test)]
 mod tick_tests;
+#[cfg(test)]
+mod touch_tests;

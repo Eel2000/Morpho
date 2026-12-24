@@ -11,23 +11,21 @@
 //!
 //! **In the tree** the list is a presented layer (§2.1) that takes the
 //! input while it shows, so a tap outside closes it and reaches nothing
-//! below; back closes it too. The layer lays the list out at the window's
-//! top left; after layout the app moves it next to the button
-//! (`app/popup.rs`), below it, or above when there is no room.
+//! below; back closes it too. `popover.rs` places it next to the button.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::any::{AnyView, AnyViewState};
 use super::label::Label;
+use super::popover::popup;
 use super::{
-    component, glyph_icon, hstack, text, tinted, vstack, zstack, Button, Cx, Glyph, Icon, Present,
-    Role, Text, View, ViewExt,
+    component, glyph_icon, hstack, text, tinted, vstack, zstack, Button, Cx, Glyph, Icon, Role,
+    Text, View, ViewExt,
 };
 use crate::env::{look, Look};
-use crate::layer::{Appearance, Curve, LayerStyle, Timing};
-use crate::layout::{Align, Alignment, Insets};
-use crate::runtime::{remember, state, State};
+use crate::layout::{Align, Insets};
+use crate::runtime::{state, State};
 use crate::tree::NodeId;
 use crate::Color;
 
@@ -292,15 +290,6 @@ pub(crate) struct PopupRow {
     pub(crate) run: Run,
 }
 
-/// Where the app finds a popup's button and list after layout, to put the
-/// list next to the button.
-#[doc(hidden)]
-pub struct PopupCtl {
-    pub(crate) anchor: Cell<Option<NodeId>>,
-    pub(crate) list: Cell<Option<NodeId>>,
-    pub(crate) look: Cell<Look>,
-}
-
 /// `anchor` opens (`open`) a list of `rows` on a layer placed next to it.
 pub(crate) fn anchored(
     anchor: AnyView,
@@ -308,59 +297,9 @@ pub(crate) fn anchored(
     rows: Vec<PopupRow>,
     look: Look,
 ) -> AnyView {
-    let ctl = remember(|| {
-        Rc::new(PopupCtl {
-            anchor: Cell::new(None),
-            list: Cell::new(None),
-            look: Cell::new(look),
-        })
-    });
-    ctl.look.set(look);
-    let button = Mark {
-        view: anchor.clickable(move || open.set(true)).any(),
-        slot: Slot::Anchor(ctl.clone()),
-    };
-    let list = open.get().then(|| Mark {
-        view: popup_list(rows, open, look),
-        slot: Slot::List(ctl.clone()),
-    });
-    Present::new(button, list, popup_style(look), move || open.set(false)).any()
-}
-
-/// Opaque to taps outside it (which close it), closed by back; it grows in
-/// from a little smaller and fades in.
-fn popup_style(look: Look) -> LayerStyle {
-    let (hidden, enter, exit) = match look {
-        Look::Material => (
-            Appearance {
-                scale: 0.85,
-                opacity: 0.0,
-                ..Appearance::SHOWN
-            },
-            Timing::new(0.15, Curve::EMPHASIZED_DECELERATE),
-            Timing::new(0.1, Curve::EMPHASIZED_ACCELERATE),
-        ),
-        Look::Cupertino => (
-            Appearance {
-                scale: 0.6,
-                opacity: 0.0,
-                ..Appearance::SHOWN
-            },
-            Timing::new(0.3, Curve::IOS_EASE_OUT),
-            Timing::new(0.2, Curve::IOS_EASE_OUT),
-        ),
-    };
-    LayerStyle {
-        alignment: Alignment::TOP_START,
-        modal: true,
-        scrim: None,
-        dismiss_on_scrim_tap: true,
-        dismiss_on_back: true,
-        ignores_safe_area: true,
-        hidden,
-        enter,
-        exit,
-    }
+    let button = anchor.clickable(move || open.set(true));
+    let list = open.get().then(|| popup_list(rows, open, look));
+    popup(button, list, open, look).any()
 }
 
 /// Material: 112 to 280 dp wide in steps of 56, as wide as the longest
@@ -478,57 +417,4 @@ fn cupertino_row(row: &PopupRow) -> impl View {
         .alignment(Align::Center)
         .padding_insets(Insets::symmetric(16.0, 0.0))
         .height(44.0)
-}
-
-// --- Marking nodes ----------------------------------------------------------
-
-enum Slot {
-    Anchor(Rc<PopupCtl>),
-    List(Rc<PopupCtl>),
-}
-
-/// A view whose node is written to its popup's control: the button's, or
-/// the list's (which also makes the app place it).
-struct Mark {
-    view: AnyView,
-    slot: Slot,
-}
-
-impl Mark {
-    fn note(&self, node: NodeId, cx: &mut Cx) {
-        match &self.slot {
-            Slot::Anchor(ctl) => ctl.anchor.set(Some(node)),
-            Slot::List(ctl) => {
-                if ctl.list.replace(Some(node)).is_none() {
-                    cx.popups.push(Rc::downgrade(ctl));
-                }
-            }
-        }
-    }
-}
-
-impl View for Mark {
-    type State = AnyViewState;
-
-    fn build(&self, cx: &mut Cx) -> (NodeId, Self::State) {
-        let (node, state) = self.view.build(cx);
-        self.note(node, cx);
-        (node, state)
-    }
-
-    fn rebuild(&self, prev: &Self, state: &mut Self::State, cx: &mut Cx) {
-        self.view.rebuild(&prev.view, state, cx);
-        self.note(AnyView::node(state), cx);
-    }
-
-    fn teardown(&self, state: Self::State, cx: &mut Cx) {
-        if let Slot::List(ctl) = &self.slot {
-            ctl.list.set(None);
-        }
-        self.view.teardown(state, cx);
-    }
-
-    fn node(state: &Self::State) -> NodeId {
-        AnyView::node(state)
-    }
 }

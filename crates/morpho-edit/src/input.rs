@@ -1,7 +1,7 @@
 //! What a focused field asks of the platform keyboard (text-ime.md §8, §9),
 //! and what the app tells the host bridge.
 
-use crate::Rect;
+use morpho_draw::Rect;
 
 /// Which keyboard layout to show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -108,7 +108,7 @@ pub enum ImeRequest {
     },
     /// Show the platform's own edit menu (iOS `UIEditMenuInteraction`) at
     /// `rect`, the selection's bounds in window coordinates, offering
-    /// `actions`. Only hosts that use [`crate::app::TextGestures::Ios`] get
+    /// `actions`. Only hosts that use `TextGestures::Ios` (in `morpho-core`) get
     /// it; Android's menu is drawn by Morpho.
     ShowMenu {
         /// The keyboard session.

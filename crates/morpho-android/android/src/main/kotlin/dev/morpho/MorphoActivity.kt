@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.util.Log
 import android.view.View
 import android.view.WindowInsetsController
@@ -15,6 +16,11 @@ import android.view.WindowManager
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import java.io.File
+import java.text.DateFormatSymbols
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.TimeZone
 
 /**
  * The activity every Morpho app uses (docs/hosts.md §3). It loads the app's Rust
@@ -62,6 +68,52 @@ open class MorphoActivity : Activity() {
             reduceMotion(),
         )
         barIcons(dark)
+    }
+
+    /**
+     * Tells Rust how the user writes dates and times (names, order, 12- or
+     * 24-hour clock) and the time zone: Morpho draws its own date and time
+     * pickers and carries no locale data.
+     */
+    private fun reportLocale() {
+        val locale = resources.configuration.locales[0]
+        val utc = TimeZone.getTimeZone("UTC")
+
+        fun names(
+            pattern: String,
+            count: Int,
+            step: Int,
+        ): String {
+            // 1 January 2024 was a Monday: seven days from it are a week,
+            // twelve months from it a year.
+            val day = GregorianCalendar(utc, locale).apply { set(2024, Calendar.JANUARY, 1, 12, 0) }
+            val format = SimpleDateFormat(pattern, locale).apply { calendar = GregorianCalendar(utc, locale) }
+            return (0 until count).joinToString("\t") { format.format(day.time).also { _ -> day.add(step, 1) } }
+        }
+
+        fun best(skeleton: String): String = DateFormat.getBestDateTimePattern(locale, skeleton)
+        val (am, pm) = DateFormatSymbols.getInstance(locale).amPmStrings
+        val lines =
+            listOf(
+                locale.toLanguageTag(),
+                names("LLLL", 12, Calendar.MONTH),
+                names("MMM", 12, Calendar.MONTH),
+                names("EEE", 7, Calendar.DAY_OF_MONTH),
+                names("ccccc", 7, Calendar.DAY_OF_MONTH),
+                // Calendar counts from Sunday (1), Morpho from Monday (0).
+                ((Calendar.getInstance(locale).firstDayOfWeek + 5) % 7).toString(),
+                am,
+                pm,
+                best("yMMMd"),
+                best("yMMMM"),
+                best("EEEMMMd"),
+                best("yMMdd"),
+                best(if (DateFormat.is24HourFormat(this)) "Hm" else "hm"),
+                getString(android.R.string.ok),
+                getString(android.R.string.cancel),
+            )
+        val offset = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000
+        MorphoNative.nativeLocale(lines.joinToString("\n"), offset)
     }
 
     /** "Remove animations" (Accessibility) sets the animator scale to 0. */
@@ -291,12 +343,15 @@ open class MorphoActivity : Activity() {
         super.onConfigurationChanged(newConfig)
         MorphoNative.nativeDensity(resources.displayMetrics.density)
         reportAppearance()
+        reportLocale()
     }
 
     override fun onResume() {
         super.onResume()
-        // "Remove animations" changes no configuration: read it again here.
+        // "Remove animations", the 24-hour clock and the time zone change no
+        // configuration: read them again here.
         reportAppearance()
+        reportLocale()
         MorphoNative.nativeLifecycle(Lifecycle.RESUMED)
     }
 

@@ -1,6 +1,6 @@
 //! Paint pass: turns a laid-out tree into a display list.
 
-use super::{Axis, Content, Kind, NodeId, Tree};
+use super::{Axis, Content, Kind, NodeId, SegmentId, Tree};
 use crate::env::Look;
 use crate::layout::Modifier;
 use crate::view::{RippleKind, Shadow};
@@ -213,7 +213,8 @@ impl Tree {
                     push_shadows(&Shadow::material(dp + lift), rect, radius, list);
                 }
                 Modifier::Shadow(shadow) => push_shadows(&[shadow], rect, radius, list),
-                Modifier::Border { width, color } => {
+                // Skia draws a stroke of width 0 one pixel wide.
+                Modifier::Border { width, color } if width > 0.0 => {
                     list.push(DrawCmd::StrokeRoundRect {
                         rect,
                         radius,
@@ -368,14 +369,25 @@ impl Tree {
         boxes
     }
 
-    /// Where a `.clickable(..)` node takes taps and ripples, absolute: the
-    /// box inside its outermost `Ripple` modifier, or its frame.
     /// A node's content box (inside its padding) in window coordinates.
     pub(crate) fn content_box(&self, id: NodeId) -> Rect {
         let frame = self.frame(id);
         self.layer_rects(id, frame.x, frame.y)[0]
     }
 
+    /// The box of what was written before `segment`, in window coordinates:
+    /// the frame when the modifiers changed and no layout followed yet.
+    pub(crate) fn segment_area(&self, id: NodeId, segment: SegmentId) -> Rect {
+        let frame = self.frame(id);
+        let node = self.node(id);
+        if node.layer_boxes.len() != node.modifiers.len() + 1 {
+            return frame;
+        }
+        self.layer_rects(id, frame.x, frame.y)[self.segment_start(id, segment)]
+    }
+
+    /// Where a `.clickable(..)` node takes taps and ripples, absolute: the
+    /// box inside its outermost `Ripple` modifier, or its frame.
     pub(crate) fn press_area(&self, id: NodeId) -> Rect {
         let frame = self.frame(id);
         match self

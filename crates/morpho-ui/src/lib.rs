@@ -27,13 +27,16 @@
 //! re-exports `morpho-http` as `http`, `sqlite` re-exports `morpho-sqlite`
 //! as `sqlite`, `permissions` re-exports `morpho-permissions` as
 //! `permissions`, `notifications` re-exports `morpho-notifications` as
-//! `notifications`.
+//! `notifications`, `chrono` converts [`pickers::Date`] and
+//! [`pickers::Time`] to and from chrono's types.
 
 pub use morpho_core::*;
+pub use morpho_pickers as pickers;
 
 /// Everything an app needs: `use morpho_ui::prelude::*;`
 pub mod prelude {
     pub use morpho_core::prelude::*;
+    pub use morpho_pickers::{date_picker, time_picker, Date, DatePickerStyle, Time};
 }
 
 #[cfg(feature = "io")]

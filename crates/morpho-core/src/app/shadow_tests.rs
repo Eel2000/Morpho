@@ -126,3 +126,21 @@ fn ios_filled_buttons_have_a_soft_shadow_and_overrides_win() {
     assert!(shadows(&app.frame()).0.is_empty(), "disabled: flat");
     set_look(Look::Material);
 }
+
+#[test]
+fn a_border_without_width_draws_nothing() {
+    let strokes = |width: f32| {
+        let mut app = App::new(
+            text("a").border(width, Color::BLACK),
+            Rc::new(FixedWidthText),
+        );
+        app.resize(Size::new(400.0, 800.0));
+        app.frame()
+            .commands()
+            .iter()
+            .filter(|c| matches!(c, DrawCmd::StrokeRoundRect { .. }))
+            .count()
+    };
+    // Skia would draw a hairline.
+    assert_eq!((strokes(0.0), strokes(1.0)), (0, 1));
+}

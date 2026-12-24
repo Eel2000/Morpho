@@ -25,7 +25,7 @@
 /// The JNI protocol spoken with the Kotlin host. Must equal
 /// `MorphoNative.PROTOCOL_VERSION`; bump both when a native signature or its
 /// meaning changes.
-pub const PROTOCOL_VERSION: i32 = 11;
+pub const PROTOCOL_VERSION: i32 = 12;
 
 /// Defines the JNI entry points of `dev.morpho.MorphoNative` for an app whose
 /// root view comes from `root` (a function returning `impl View`). Expands to
@@ -116,6 +116,18 @@ macro_rules! main {
                 unsafe {
                     $crate::appearance(env, dark != 0, palettes, font_scale, reduce_motion != 0)
                 }
+            }
+
+            #[unsafe(no_mangle)]
+            extern "system" fn Java_dev_morpho_MorphoNative_nativeLocale(
+                env: *mut JNIEnv,
+                _class: jclass,
+                locale: jstring,
+                utc_offset: jint,
+            ) {
+                // SAFETY: `env` is the live JNI env of this call and
+                // `locale` a Java string.
+                unsafe { $crate::locale(env, locale, utc_offset) }
             }
 
             #[unsafe(no_mangle)]
@@ -246,7 +258,7 @@ pub use host::platform;
 pub use host::{
     accessibility_action, accessibility_enabled, accessibility_nodes, appearance, back, create,
     density, destroy, ime_config, ime_edit, ime_state, ime_text, insets, keyboard_inset, lifecycle,
-    surface_changed, surface_destroyed, touch,
+    locale, surface_changed, surface_destroyed, touch,
 };
 #[cfg(target_os = "android")]
 #[doc(hidden)]

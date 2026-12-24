@@ -77,7 +77,7 @@ It is tested on Android phones (Samsung Galaxy A15 and Galaxy Note20) and on the
 | Accessibility | Every control reports its role, label, value and state to TalkBack and VoiceOver. This has not yet been tested with the screen readers on devices. |
 | Tools | The `morpho` command line tool: `morpho new` creates an app, `morpho doctor` checks the platform tools, `morpho android run` and `morpho ios run` build, install and launch it, with `--watch` to restart it on every change. A [Visual Studio Code extension](editors/vscode) shows live previews of components beside the code and runs, debugs and releases the app on a device. |
 
-Not available yet: date and time pickers, file and folder pickers, large navigation titles, builds for physical iPhones and the App Store, and native platform views inside a Morpho layout ([design](docs/platform-views.md)).
+Not available yet: file and folder pickers, large navigation titles, builds for physical iPhones and the App Store, and native platform views inside a Morpho layout ([design](docs/platform-views.md)).
 
 ## Getting started
 
@@ -123,6 +123,7 @@ morpho-ui = { version = "0.1.0-alpha.3", features = ["http", "sqlite"] }
 | `io` (default) | `background` and `background_stream`, which run work on the I/O thread |
 | `http` | The HTTP client, and images loaded from a URL |
 | `sqlite` | SQLite databases with migrations and live queries |
+| `chrono` | `Date` and `Time` convert to and from chrono's `NaiveDate` and `NaiveTime` |
 | `permissions` | Runtime permissions |
 | `notifications` | Local notifications (enables `permissions`) |
 
@@ -131,7 +132,11 @@ The other crates are its building blocks:
 | Crate | Contents |
 |---|---|
 | [`morpho-ui`](crates/morpho-ui) | The crate apps depend on: re-exports the core and the platform hosts, and the optional crates behind features |
-| [`morpho-core`](crates/morpho-core) | The reactive runtime, views, layout, gestures, navigation and theming. It builds without Skia or any platform crate, so its tests run anywhere |
+| [`morpho-core`](crates/morpho-core) | Views, layout, gestures, navigation and theming, built on the next three crates. It builds without Skia or any platform crate, so its tests run anywhere |
+| [`morpho-runtime`](crates/morpho-runtime) | The reactive runtime: state, derived values, recomposition and the UI-thread executor |
+| [`morpho-draw`](crates/morpho-draw) | The display list and its values: colours, rectangles, text styles, images, font families. All a renderer needs |
+| [`morpho-edit`](crates/morpho-edit) | The text editing model: selection, IME composition, undo |
+| [`morpho-pickers`](crates/morpho-pickers) | Date and time pickers, and their `Date` and `Time` |
 | [`morpho-macros`](crates/morpho-macros) | The `#[component]` and `#[preview]` attributes |
 | [`morpho-skia`](crates/morpho-skia) | Drawing and text layout with Skia |
 | [`morpho-android`](crates/morpho-android) | The Android host: a small Kotlin activity and the JNI bridge for the surface, frames, touches, insets, the keyboard and back |

@@ -1,0 +1,14 @@
+[package]
+name = "morpho-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Morpho's reactive runtime: state, derived values, recomposition scopes and a UI-thread executor"
+readme = "README.md"
+keywords = ["reactive", "state", "signals", "gui", "ui"]
+categories = ["gui"]
+
+[lints]
+workspace = true

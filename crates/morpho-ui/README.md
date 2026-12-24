@@ -37,6 +37,7 @@ On a computer, `morpho_ui::preview(counter)` opens the same view in a window. Th
 | `io` (default) | `background` and `background_stream`, which run work on the I/O thread ([`morpho-io`](https://crates.io/crates/morpho-io)) |
 | `http` | An HTTP client, and images loaded from a URL ([`morpho-http`](https://crates.io/crates/morpho-http)) |
 | `sqlite` | SQLite databases with migrations and live queries ([`morpho-sqlite`](https://crates.io/crates/morpho-sqlite)) |
+| `chrono` | `Date` and `Time` convert to and from chrono's `NaiveDate` and `NaiveTime` |
 | `permissions` | Runtime permissions ([`morpho-permissions`](https://crates.io/crates/morpho-permissions)) |
 | `notifications` | Local notifications ([`morpho-notifications`](https://crates.io/crates/morpho-notifications)); enables `permissions` |
 

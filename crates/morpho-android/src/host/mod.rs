@@ -29,7 +29,7 @@ pub use back::pressed as back;
 pub use frame::{surface_changed, surface_destroyed};
 pub use ime::{ime_config, ime_edit, ime_state, ime_text, keyboard_inset};
 pub use lifecycle::lifecycle;
-pub use system::{appearance, density, insets};
+pub use system::{appearance, density, insets, locale};
 pub use touch::touch;
 
 use frame::request_frame;

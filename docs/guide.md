@@ -229,6 +229,7 @@ fn preferences() -> impl View {
 - `slider(value, range)` edits an `f32`; `.step(s)` snaps it to steps.
 - `picker(selection, options)` opens a menu of options, or shows segments with `PickerStyle::Segmented`.
 - `menu(trigger, items)` opens a menu of buttons from an icon, a text or a label.
+- `date_picker(label, date)` and `time_picker(label, time)` choose a `Date` and a `Time`, in the user's language and clock. `.range(..=Date::today())` limits the days, `.minute_interval(5)` the minutes, and `DatePickerStyle::Graphical` puts the calendar in the page.
 - `progress()` shows an indeterminate spinner, and `progress_value(fraction)` a bar from 0 to 1.
 - `icon(Icon::Search)` draws one of the bundled Material Symbols icons; `.icon_size(size)` and `.color(color)` style it.
 
@@ -629,6 +630,8 @@ The [API reference](https://docs.rs/morpho-ui) on docs.rs documents every item. 
 | `slider(value, range)` | `.step(s)` |
 | `picker(selection, options)` | A menu of options, or segments with `.picker_style(PickerStyle::Segmented)` |
 | `menu(trigger, items)` | A menu of buttons |
+| `date_picker(label, selection)` | A day. `.range(..)`, `.date_picker_style(DatePickerStyle::Graphical)` |
+| `time_picker(label, selection)` | A time of day. `.minute_interval(minutes)` |
 | `progress()`, `progress_value(fraction)` | An indeterminate spinner; a bar from 0 to 1 |
 | `navigation_stack(root).destination(\|route\| view)` | A stack of screens under a navigation bar. `.path(State<Vec<Route>>)` |
 | `tab_view((tab(label, icon, content), ..))` | Tabs, each with its own state. `tab(..).badge(..)` |
@@ -648,10 +651,12 @@ The [API reference](https://docs.rs/morpho-ui) on docs.rs documents every item. 
 | `.opacity(o)`, `.scale(s)`, `.rotation(degrees)` | Drawing transforms that do not change the layout |
 | `.transition(Transition::..)` | Animates the view when it appears or disappears |
 | `.clickable(action)` | Makes the view tappable, with a press effect |
+| `.on_touch(\|event\| ..)` | Follows a finger on the view: its `phase`, its `position` in the view and the view's `size` |
 | `.ignores_safe_area()` | Extends the view under the system bars |
 | `.any()` | Erases the view's type |
 | `.navigation_title(text)`, `.toolbar([..])`, `.navigation_bar_hidden(bool)` | The navigation bar of the current screen |
 | `.sheet(show, \|\| content)`, `.sheet_item(item, \|v\| content)`, `.full_screen_cover(show, \|\| content)` | Presented screens. `.detents([..])`, `.interactive_dismiss(bool)` |
+| `.popover(show, \|\| content)` | A small panel next to the view, closed by a tap outside |
 | `.alert(show, title, [..])`, `.confirmation_dialog(show, title, [..])` | Dialogs. `.message(text)` |
 | `.task(future)`, `.task_id(id, future)` | Asynchronous work tied to the view |
 | `.provide(value)` | A service for this part of the screen |
@@ -670,6 +675,7 @@ The [API reference](https://docs.rs/morpho-ui) on docs.rs documents every item. 
 | `State::sender()` | A `StateSender<T>` for other threads |
 | `animate(target, animation)`, `animation_controller(value)` | Animated values |
 | `colors()`, `appearance()`, `look()` | The colour scheme, light or dark, Material or Cupertino |
+| `locale()` | The user's month and day names, date and time patterns |
 | `safe_area()` | The system bars and cutouts, as insets |
 | `use_navigator::<R>()`, `use_ctx::<T>()` | The nearest navigation stack; a provided service |
 
@@ -690,7 +696,10 @@ The [API reference](https://docs.rs/morpho-ui) on docs.rs documents every item. 
 
 | Crate | Role |
 |---|---|
-| `morpho-core` | The reactive runtime, views, the control tree, layout, painting into a display list, input and gestures, theming. It contains no Skia or platform code, which CI checks |
+| `morpho-runtime` | The reactive runtime: state, derived values, recomposition and the UI-thread executor |
+| `morpho-draw` | The display list and its values: colours, rectangles, text styles, images. All a renderer needs |
+| `morpho-edit` | The text editing model: selection, IME composition, undo |
+| `morpho-core` | Views, the control tree, layout, painting into a display list, input and gestures, theming; re-exports the three above. It contains no Skia or platform code, which CI checks |
 | `morpho-macros` | `#[component]` and `#[preview]` |
 | `morpho-skia` | Draws display lists with Skia, and lays out text with Skia's paragraph module |
 | `morpho-android` | The JNI side of the Android host: the surface, frames from the Choreographer, touches, insets, the keyboard, back, and the wake pipe |
@@ -699,6 +708,7 @@ The [API reference](https://docs.rs/morpho-ui) on docs.rs documents every item. 
 | `morpho-io` | The I/O thread: a Tokio runtime. Only apps that use it include Tokio |
 | `morpho-http` | An HTTP client on `morpho-io`: reqwest with rustls, with certificates checked by the platform (Android's trust manager, Apple's Security framework) |
 | `morpho-sqlite` | SQLite through rusqlite, with the library bundled: one thread per database, migrations, live queries |
+| `morpho-pickers` | The date and time pickers, `Date` and `Time` |
 | `morpho-permissions`, `morpho-notifications` | Runtime permissions and local notifications, through the platform's APIs |
 | `morpho-ui` | Re-exports the above behind features, and the `main!` macro |
 | `morpho-cli` | The `morpho` tool, and `cargo xtask` in the repository |
@@ -746,7 +756,7 @@ When nothing changed, no frame runs.
 - Rendering uses Skia on the CPU; GPU rendering is planned. App size and memory use have not been measured yet.
 - iOS builds target the simulator only. Running on a physical iPhone requires signing, which is not supported yet, and there is no App Store build.
 - The desktop window is a development preview, not a supported platform.
-- There are no date and time pickers, no file pickers and no large navigation titles yet.
+- There are no file pickers and no large navigation titles yet.
 - A scroll container inside a sheet does not hand a drag over to the sheet in the middle of the drag.
 - `.clickable` has no long press; text fields do.
 - `compute` and `sleep` use one thread per call; a worker pool and a timer thread are planned.

@@ -1,6 +1,9 @@
 //! Editable text (text-ime.md): the [`Editor`] model, its [`Command`]s, and
 //! text positions in explicit units. Platform keyboards talk to it through
 //! the host bridges; the `text_field` view draws it.
+//!
+//! The model has no window, fonts or views, so real keyboards' sessions are
+//! replayed against it in plain unit tests.
 
 mod editor;
 mod input;

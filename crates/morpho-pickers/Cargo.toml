@@ -1,0 +1,22 @@
+[package]
+name = "morpho-pickers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Date and time pickers for Morpho, a Rust UI framework for Android and iOS: Material 3's calendar and clock dial, and the iOS ones"
+readme = "README.md"
+keywords = ["gui", "ui", "mobile", "date", "picker"]
+categories = ["gui", "date-and-time"]
+
+[features]
+# Conversions between Date / Time and chrono's NaiveDate / NaiveTime.
+chrono = ["dep:chrono"]
+
+[dependencies]
+morpho-core.workspace = true
+chrono = { version = "0.4", default-features = false, optional = true }
+
+[lints]
+workspace = true

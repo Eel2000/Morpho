@@ -18,7 +18,11 @@ jobs:
         with:
           targets: aarch64-linux-android,aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p morpho-core
+      - run: cargo test -p morpho-runtime -p morpho-draw -p morpho-edit -p morpho-core
+      - run: cargo test -p morpho-pickers --features chrono
+      # The renderer depends on the display list, never on views.
+      - name: morpho-skia does not depend on morpho-core
+        run: '! cargo tree -p morpho-skia -e normal --prefix none | grep "^morpho-core "'
       - run: cargo check -p morpho-core --target aarch64-linux-android
       - run: cargo check -p morpho-core --target aarch64-apple-ios
 

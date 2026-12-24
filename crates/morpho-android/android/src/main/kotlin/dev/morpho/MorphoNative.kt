@@ -16,7 +16,7 @@ internal object MorphoNative {
      * Bumped whenever these signatures or their meaning change. Kotlin and Rust
      * must agree; a stale build stops with a clear message instead of a JNI crash.
      */
-    const val PROTOCOL_VERSION = 11
+    const val PROTOCOL_VERSION = 12
 
     /**
      * Creates the app. [context] is the application context, which Rust hands
@@ -59,6 +59,16 @@ internal object MorphoNative {
         palettes: IntArray?,
         fontScale: Float,
         reduceMotion: Boolean,
+    )
+
+    /**
+     * How the user writes dates and times: one field per line, lists separated
+     * by tabs, in the order of `morpho_core::env::Locale`. [utcOffset] is how
+     * far local time is ahead of UTC, in seconds.
+     */
+    @JvmStatic external fun nativeLocale(
+        locale: String,
+        utcOffset: Int,
     )
 
     /** See [Lifecycle]. */

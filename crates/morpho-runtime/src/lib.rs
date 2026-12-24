@@ -9,6 +9,10 @@
 //! so state does not outlive the component that made it.
 //!
 //! The runtime is thread-local and `!Send`: it belongs to the UI thread.
+//!
+//! This crate knows nothing of views or drawing. `morpho-core` builds
+//! components on it and drives it once per frame through [`host`]. Apps use
+//! it through `morpho-ui`, which re-exports it as `runtime`.
 
 mod derived;
 mod executor;
@@ -16,9 +20,7 @@ mod keyed;
 mod state;
 
 pub use derived::{derived, Derived};
-pub(crate) use executor::{apply_sent, has_work, run_ready, spawn_unowned};
 pub use executor::{compute, set_wake_hook, sleep, spawn, Compute, Task};
-pub use keyed::key;
 pub use state::{State, StateSender};
 
 use std::any::Any;
@@ -26,6 +28,16 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
+
+/// What drives the runtime: the frame loop, and the views that attach state
+/// and tasks to themselves rather than to a component. For `morpho-core`;
+/// apps do not call these, and they may change in any version.
+#[doc(hidden)]
+pub mod host {
+    pub use crate::executor::{apply_sent, has_work, run_ready, spawn_unowned};
+    pub use crate::keyed::grouped;
+    pub use crate::{invalidate_all, recompose_with, request_frame};
+}
 
 pub(crate) type ScopeId = usize;
 
@@ -275,7 +287,7 @@ impl Scope {
 /// The first run calls `init`; later runs return a clone of the stored value.
 /// Identity is the call order inside the body, as in Compose: a `remember`
 /// inside a loop or a condition must run the same number of times each pass;
-/// in loops whose items change, wrap each item in [`key`]. Outside any
+/// in loops whose items change, wrap each item in `key(..)`. Outside any
 /// scope, `init` runs every time.
 ///
 /// `init` may itself call `state`, `derived` or `remember`, to build a model
@@ -409,7 +421,8 @@ pub fn recompose() -> usize {
 /// [`recompose`], calling `apply` after each scope runs. The app applies the
 /// scope's new view there, so a child that its parent removed is dropped
 /// before its turn and never runs.
-pub(crate) fn recompose_with(mut apply: impl FnMut()) -> usize {
+#[doc(hidden)]
+pub fn recompose_with(mut apply: impl FnMut()) -> usize {
     // Ordinary scopes invalid now, and those a `derived` value invalidates
     // during the pass (its readers see the new value in this frame). A
     // `derived` may run again in the pass, a bounded number of times in case
@@ -445,10 +458,10 @@ pub(crate) fn recompose_with(mut apply: impl FnMut()) -> usize {
     }
 }
 
-/// True if any scope is waiting to recompose.
 /// Marks every live scope invalid, so all components run again in the next
 /// frame: for changes that views read outside any tracked read (the theme).
-pub(crate) fn invalidate_all() {
+#[doc(hidden)]
+pub fn invalidate_all() {
     let requester = with_inner(|inner| {
         let Inner { scopes, dirty, .. } = inner;
         let mut any = false;
@@ -483,7 +496,8 @@ pub fn set_frame_requester(requester: impl Fn() + 'static) {
 
 /// Asks the host for a frame for something other than state: a scroll that
 /// moved, an animation still running.
-pub(crate) fn request_frame() {
+#[doc(hidden)]
+pub fn request_frame() {
     // Called outside the borrow: the requester may be host code.
     if let Some(requester) = with_inner(|rt| rt.frame_requester.clone()) {
         requester();

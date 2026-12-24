@@ -2,7 +2,7 @@
 //! (docs/dsl.md §11, docs/architecture.md §11), and the queue other threads
 //! use to reach it (`StateSender`, task wake-ups).
 //!
-//! Futures are polled by [`crate::app::App::frame`]. A future woken from any
+//! Futures are polled by `App::frame` (in `morpho-core`). A future woken from any
 //! thread puts its task in the ready list and calls the host's wake hook,
 //! which schedules a frame on the UI thread.
 
@@ -192,7 +192,7 @@ pub fn spawn(future: impl Future<Output = ()> + 'static) -> Task {
 }
 
 /// [`spawn`] without an owner: the caller cancels it.
-pub(crate) fn spawn_unowned(future: impl Future<Output = ()> + 'static) -> Task {
+pub fn spawn_unowned(future: impl Future<Output = ()> + 'static) -> Task {
     let (task, shared) = with_inner(|rt| (rt.insert_task(Box::pin(future)), rt.shared()));
     shared
         .ready
@@ -206,7 +206,7 @@ pub(crate) fn spawn_unowned(future: impl Future<Output = ()> + 'static) -> Task 
 
 /// Applies values sent from other threads, in the order sent. Returns how
 /// many.
-pub(crate) fn apply_sent() -> usize {
+pub fn apply_sent() -> usize {
     let shared = with_inner(|rt| rt.shared());
     let sent = shared.take_sent();
     let n = sent.len();
@@ -217,7 +217,7 @@ pub(crate) fn apply_sent() -> usize {
 }
 
 /// Polls every task that is ready, once. Returns how many were polled.
-pub(crate) fn run_ready() -> usize {
+pub fn run_ready() -> usize {
     let shared = with_inner(|rt| rt.shared());
     let mut polled = 0;
     for (index, generation) in shared.take_ready() {
@@ -259,7 +259,7 @@ pub(crate) fn run_ready() -> usize {
 
 /// True if values were sent or live tasks woke since the last frame (a
 /// cancelled task's waker may still be called; that wakes nothing).
-pub(crate) fn has_work() -> bool {
+pub fn has_work() -> bool {
     with_inner(|rt| {
         let shared = rt.shared();
         if !shared

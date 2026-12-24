@@ -472,13 +472,6 @@ impl ColorScheme {
     }
 }
 
-impl Color {
-    /// The same colour with alpha `a` (0 transparent to 255 opaque).
-    pub const fn with_alpha(self, a: u8) -> Color {
-        Color::rgba(self.r, self.g, self.b, a)
-    }
-}
-
 // --- Tonal palettes -----------------------------------------------------------
 
 /// The tones of Android's system palettes, in the order of their shades
@@ -765,7 +758,7 @@ pub fn set_app_theme(theme: Theme) {
     if let Some(look) = theme.look {
         crate::env::set_look(look);
     }
-    crate::font::set_default_family(theme.font_family);
+    morpho_draw::font::set_default_family(theme.font_family);
     set_if_changed(theme_state(), theme);
 }
 

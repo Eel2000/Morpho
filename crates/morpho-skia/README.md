@@ -1,6 +1,6 @@
 # morpho-skia
 
-Morpho's renderer. It draws the display lists produced by [`morpho-core`](https://crates.io/crates/morpho-core) with [Skia](https://skia.org), through the `skia-safe` crate, and lays out text with Skia's paragraph module: shaping, line breaking, font fallback and bundled font families. Images are decoded once and cached within a memory budget.
+Morpho's renderer. It draws the display lists of [`morpho-draw`](https://crates.io/crates/morpho-draw), its only dependency from Morpho, with [Skia](https://skia.org), through the `skia-safe` crate, and lays out text with Skia's paragraph module: shaping, line breaking, font fallback and bundled font families. Images are decoded once and cached within a memory budget.
 
 ## About Morpho
 

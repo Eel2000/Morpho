@@ -329,7 +329,7 @@ fn remember_inside_a_key_may_create_state_inside_init() {
     let m = made.clone();
     let _scope = Scope::new(move || {
         if shown.get() {
-            let _ = key(1, || {
+            keyed::grouped(&1, || {
                 m.set(Some(remember(|| (state(1), derived(|| 2)))));
                 assert_eq!(state("next").get(), "next");
             });

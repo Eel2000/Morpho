@@ -12,8 +12,9 @@ categories = ["gui"]
 
 [dependencies]
 morpho-macros.workspace = true
-ropey = { version = "1.6", default-features = false, features = ["simd"] }
-unicode-segmentation = "1"
+morpho-runtime.workspace = true
+morpho-draw.workspace = true
+morpho-edit.workspace = true
 
 # `#[preview]` registers previews at link time; only the desktop shows them.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
