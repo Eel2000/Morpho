@@ -25,6 +25,8 @@ chrono = ["morpho-pickers/chrono"]
 permissions = ["dep:morpho-permissions"]
 # Local notifications, shown now or scheduled.
 notifications = ["permissions", "dep:morpho-notifications"]
+# The system's file and folder pickers.
+files = ["io", "dep:morpho-files"]
 
 [dependencies]
 morpho-core.workspace = true
@@ -34,6 +36,7 @@ morpho-http = { workspace = true, optional = true }
 morpho-sqlite = { workspace = true, optional = true }
 morpho-permissions = { workspace = true, optional = true }
 morpho-notifications = { workspace = true, optional = true }
+morpho-files = { workspace = true, optional = true }
 
 # The platform's host: the one the app is built for.
 [target.'cfg(target_os = "android")'.dependencies]

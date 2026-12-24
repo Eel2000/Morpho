@@ -261,6 +261,23 @@ morpho::ios::with_view_controller(|vc: &UIViewController| { /* call UIKit */ });
 
 These run on the main thread between frames. The future plugin system will be built on the same hooks.
 
+**As built.** The hooks exist in the shape Morpho's own plugin crates (`morpho-permissions`, `morpho-notifications`, `morpho-files`) need:
+
+- **Android: `morpho_android::platform`.** `call_static_void`, `call_static_int` and `call_static_string` call a static method of a Kotlin class through the app's class loader, from any thread: one the JVM does not know, such as a thread of the I/O runtime, is attached for the length of the call. An answer that comes later (a permission dialog, a picker) goes through `nativeCallback(id, code, data, text)` on the main thread, to the closure kept by `on_result` (numbers) or `on_text_result` (a text). The text came with JNI protocol 13.
+- **Android: activity results.** `MorphoActivity` forwards `onRequestPermissionsResult` to `MorphoPermissions` and `onActivityResult` to `MorphoFiles`. An app whose activity overrides `onActivityResult` for its own requests calls `super` for the others.
+- **iOS: `morpho_ios::with_view_controller`.** It calls its closure with the view controller in front, to present another over the app, as `morpho-files` does with the document picker.
+
+**Files (`morpho-files`).** The pickers' bridge does not go through the core: the crate asks the host and awaits the answer (docs/polish.md §8).
+
+| | Android | iOS |
+|---|---|---|
+| The picker | `MorphoFiles.pick`: the Storage Access Framework's activities | `UIDocumentPickerViewController`, from Rust with `objc2` |
+| What it gives | `content://` URIs; any other scheme is refused | Security-scoped `NSURL`s; their access lasts as long as the `PickedFile` or `PickedFolder` |
+| Reading and writing | A `ParcelFileDescriptor` from the `ContentResolver`, read by Rust through its descriptor and closed by Kotlin, so that the provider knows a write is complete | `std::fs`, inside an `NSFileCoordinator` access, which downloads a file still in iCloud |
+| Keeping a folder | `takePersistableUriPermission`; the string is the folder's URI | A bookmark, in Base64 |
+
+Everything but the picker itself runs on the I/O runtime's blocking threads. If Android ends the app's process while a picker is open, the choice is lost: the app starts again without it.
+
 ## 12. Distribution of the platform glue
 
 | Platform | Where the glue lives | How the app gets it |

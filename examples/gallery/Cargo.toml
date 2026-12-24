@@ -35,6 +35,7 @@ morpho-http = { path = "../../crates/morpho-http" }
 morpho-sqlite = { path = "../../crates/morpho-sqlite" }
 morpho-permissions = { path = "../../crates/morpho-permissions" }
 morpho-notifications = { path = "../../crates/morpho-notifications" }
+morpho-files = { path = "../../crates/morpho-files" }
 serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

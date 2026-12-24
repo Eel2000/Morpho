@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/morpho-runtime", "crates/morpho-draw", "crates/morpho-edit", "crates/morpho-core", "crates/morpho-pickers", "crates/morpho-macros", "crates/morpho-skia", "crates/morpho-desktop", "crates/morpho-ios", "crates/morpho-android", "crates/morpho-io", "crates/morpho-http", "crates/morpho-sqlite", "crates/morpho-ui", "crates/morpho-permissions", "crates/morpho-notifications", "crates/morpho-cli", "examples/counter", "examples/clickable", "examples/todo", "examples/gallery", "xtask"]
+members = ["crates/morpho-runtime", "crates/morpho-draw", "crates/morpho-edit", "crates/morpho-core", "crates/morpho-pickers", "crates/morpho-macros", "crates/morpho-skia", "crates/morpho-desktop", "crates/morpho-ios", "crates/morpho-android", "crates/morpho-io", "crates/morpho-http", "crates/morpho-sqlite", "crates/morpho-ui", "crates/morpho-permissions", "crates/morpho-notifications", "crates/morpho-files", "crates/morpho-cli", "examples/counter", "examples/clickable", "examples/todo", "examples/gallery", "xtask"]
 
 [workspace.package]
 version = "0.1.0-alpha.3"
@@ -29,6 +29,7 @@ morpho-desktop = { path = "crates/morpho-desktop", version = "0.1.0-alpha.3" }
 morpho-ui = { path = "crates/morpho-ui", version = "0.1.0-alpha.3" }
 morpho-permissions = { path = "crates/morpho-permissions", version = "0.1.0-alpha.3" }
 morpho-notifications = { path = "crates/morpho-notifications", version = "0.1.0-alpha.3" }
+morpho-files = { path = "crates/morpho-files", version = "0.1.0-alpha.3" }
 
 # Lints every crate inherits (`[lints] workspace = true`). CI runs clippy
 # with `-D warnings`, so these hold for every pull request.

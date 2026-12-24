@@ -62,6 +62,7 @@ pub fn gallery_app() -> impl View {
         Page::Http => pages::http().any(),
         Page::Sqlite => pages::sqlite().any(),
         Page::Device => pages::device().any(),
+        Page::Files => pages::files().any(),
         Page::Navigation(level) => pages::navigation(level).any(),
     })
 }

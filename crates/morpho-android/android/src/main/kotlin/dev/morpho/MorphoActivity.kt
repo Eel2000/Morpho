@@ -1,6 +1,7 @@
 package dev.morpho
 
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -323,6 +324,17 @@ open class MorphoActivity : Activity() {
     ) {
         if (!MorphoPermissions.onResult(requestCode, grantResults)) {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
+    /** What the user chose in a picker of `morpho-files`. */
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
+        if (!MorphoFiles.onResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
         }
     }
 

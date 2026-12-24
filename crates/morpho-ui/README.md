@@ -40,6 +40,7 @@ On a computer, `morpho_ui::preview(counter)` opens the same view in a window. Th
 | `chrono` | `Date` and `Time` convert to and from chrono's `NaiveDate` and `NaiveTime` |
 | `permissions` | Runtime permissions ([`morpho-permissions`](https://crates.io/crates/morpho-permissions)) |
 | `notifications` | Local notifications ([`morpho-notifications`](https://crates.io/crates/morpho-notifications)); enables `permissions` |
+| `files` | The system's file and folder pickers ([`morpho-files`](https://crates.io/crates/morpho-files)) |
 
 ## Platforms
 

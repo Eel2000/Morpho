@@ -31,6 +31,8 @@ mod gpu;
 #[doc(hidden)]
 pub mod host;
 #[cfg(target_os = "ios")]
+pub use host::with_view_controller;
+#[cfg(target_os = "ios")]
 mod input;
 #[cfg(target_os = "ios")]
 mod view;

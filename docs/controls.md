@@ -176,7 +176,33 @@ time_picker("Reminder", reminder).minute_interval(5)
 
 ### File and folder pickers
 
-Planned, not built yet. They will use the system's pickers (Android's document picker, `UIDocumentPickerViewController`), with filters by type or extension.
+```rust
+use morpho_ui::files::{files, FileFilter};    // the `files` feature
+
+let files = files();                          // in a component's body
+spawn(async move {
+    let filter = FileFilter::images().types(["application/pdf"]).extensions(["md"]);
+    if let Some(file) = files.pick_file(filter).await {
+        let bytes = file.read().await;
+    }
+});
+```
+
+These are the system's own screens, not drawn by Morpho: they reach files the app could not read otherwise, such as other apps' documents and cloud storage, and need no permission.
+
+| Call | Gives | Android | iOS |
+|---|---|---|---|
+| `pick_file(filter)` | `Option<PickedFile>` | `ACTION_OPEN_DOCUMENT` | `UIDocumentPickerViewController`, opening in place |
+| `pick_files(filter)` | `Vec<PickedFile>` | The same, with `EXTRA_ALLOW_MULTIPLE` | The same, with multiple selection |
+| `save_file(name, filter)` | `Option<PickedFile>`, empty, to write to | `ACTION_CREATE_DOCUMENT` | The picker, exporting a file |
+| `pick_folder()` | `Option<PickedFolder>` | `ACTION_OPEN_DOCUMENT_TREE` | The picker, on folders |
+
+- `None`, or an empty list, means that the user closed the picker.
+- `FileFilter` takes MIME types (`.types(["image/*"])`), extensions (`.extensions(["md", "csv"])`), or both; `images()`, `videos()`, `audio()`, `pdf()` and `text()` are shortcuts, and `FileFilter::new()` offers every file.
+- Android's picker cannot filter by extension, so it also offers files whose type it does not know. If the user picks one that does not match, using it gives `FileError::WrongType`; `file.check()` tells sooner.
+- A `PickedFile` has a `name()`, a `size()` and a `mime_type()` (the last two when the provider knows them), and `read()`, `open()` (piece by piece) and `write(..)`.
+- A `PickedFolder` has `list(filter)`, `file(name)`, `read(name)`, `create(name)` and `delete(&file)`. `keep()` returns a string to store, which `files.reopen(&kept)` turns back into the folder after a restart.
+- The desktop preview has no pickers: there, each one is closed at once.
 
 ## 5. Text input
 
